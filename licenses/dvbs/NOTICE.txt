@@ -1,0 +1,5 @@
+LeanSDR, Copyright 2016–2018 <pabr@pabr.org>, GPL-3.0-or-later.
+Source and Windows binary stream modifications are reproduced with tools/build_dvbs.py.
+SDRX connects the bundled modems to its VFO and TX mixer over private local pipes.
+
+DVB-S2 uses the same project at revision 84c59e1c7a1a79338d5722d63f28640cc9d350f3. Build with tools/build_dvbs.py --s2. The Windows helper uses its internal FEC decoder.

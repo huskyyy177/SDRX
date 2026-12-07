@@ -1,0 +1,3 @@
+libsgp4 by Daniel Warner and contributors. Apache-2.0.
+Source https://github.com/dnwrnr/sgp4 at b915de601a4af0a9c1c61c54efaafb168ba3defb.
+The core library is included unmodified. The build selects only its propagation, observation and solar position code.

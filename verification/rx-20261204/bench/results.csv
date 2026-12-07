@@ -1,0 +1,5 @@
+kernel,scalar_ns_per_item,avx2_ns_per_item,speedup
+NCO mix,2.968,0.442,6.72
+FM discriminator,13.689,0.880,15.56
+de-emphasis + DC,2.986,0.910,3.28
+noise median 257 bins,179.879,21.934,8.20

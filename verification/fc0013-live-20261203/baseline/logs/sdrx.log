@@ -1,0 +1,10 @@
+[2026-12-03 19:54:30.103] [info] [t:14444] SDRX logging started: <workspace>/build/fc0013-live-20261203/baseline/logs\sdrx.log
+[2026-12-03 19:54:30.103] [info] [t:14444] SDRX starting on Windows 11 Version 26H2 x86_64
+[2026-12-03 19:54:30.109] [info] [t:14444] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-03 19:54:30.109] [info] [t:14444] [plugin:demo-agc] created
+[2026-12-03 19:54:30.109] [info] [t:14444] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-03 19:54:30.110] [error] [t:14444] 信号源打开失败：SDR 设备打开失败: SoapySDR::Device::make() no match
+[2026-12-03 19:54:30.113] [info] [t:14444] SDRX 1.0.0 initialized; config=<workspace>/build/fc0013-live-20261203/baseline/config.toml
+[2026-12-03 19:54:30.114] [error] [t:14444] 信号源打开失败：SDR 设备打开失败: SoapySDR::Device::make() no match
+[2026-12-03 19:54:30.114] [error] [t:14444] 信号源打开失败：SDR 设备打开失败: SoapySDR::Device::make() no match
+[2026-12-03 19:54:30.114] [error] [t:14444] 信号源打开失败：SDR 设备打开失败: SoapySDR::Device::make() no match

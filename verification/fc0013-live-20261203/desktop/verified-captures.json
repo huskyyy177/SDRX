@@ -1,0 +1,35 @@
+{
+  "audio": {
+    "name": "audio_A_20261203_121645_852_95000000Hz.wav",
+    "sample_rate": 48000,
+    "frames": 482304,
+    "seconds": 10.048,
+    "channels": 2,
+    "metadata_type": "int16_le",
+    "wav_type": "int16",
+    "tuned_hz": 95000000,
+    "finished": true,
+    "writer_drops": 0,
+    "rms_dbfs": [
+      -15.15,
+      -13.82
+    ],
+    "fullscale_percent": 0.0054,
+    "lr_difference_rms_dbfs": -23.95
+  },
+  "iq": {
+    "name": "iq_20261203_121648_860_94770000Hz.wav",
+    "sample_rate": 2048000,
+    "frames": 4194304,
+    "seconds": 2.048,
+    "channels": 2,
+    "metadata_type": "float32_le",
+    "wav_type": "float32",
+    "tuned_hz": 95000000,
+    "finished": true,
+    "writer_drops": 0,
+    "center_hz": 94770000,
+    "pilot_Hz": 19000.0,
+    "pilot_vs_nearby_median_db": 37.85
+  }
+}

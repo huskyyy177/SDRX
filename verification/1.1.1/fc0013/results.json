@@ -1,0 +1,46 @@
+{
+  "exe": "<workspace>\\build\\final-1.1.1\\extracted\\sdrx.exe",
+  "sha256": "98f36836a270cf7fb9e829b92f2cfe4b6dcf208182a693ff4ca659e97d75bb95",
+  "iq": {
+    "rate": 1024000.0,
+    "frames": 32768,
+    "rms": 0.023167798241181817,
+    "center": 94770000.0
+  },
+  "audio": {
+    "rate": 48000.0,
+    "frames": 1536,
+    "rms": 0.2856760784635715,
+    "center": 0.0
+  },
+  "rtl_tcp_bytes": 16384,
+  "udp": {
+    "format": "s16le mono 48000",
+    "packets": 24,
+    "frames": 4608,
+    "rms": 11696.058975963973
+  },
+  "live_monitor_targets_ms": [
+    230,
+    25
+  ],
+  "spectrum": {
+    "points": 4194304,
+    "frames": 2,
+    "queue_dropped_samples": 0,
+    "mix_dropped_frames": 0
+  },
+  "source": "rtl_usb",
+  "frequency_hz": 95000000,
+  "dbfs": -31.880537033081055,
+  "stereo": true,
+  "dropped": 0,
+  "sigmf_frames": 3670016,
+  "fc0013_driver_identified": true,
+  "sigmf_replay": {
+    "matching_iq_frames": 4096,
+    "matched_at_sample": 487424,
+    "audio_frames": 192,
+    "sample_rate": 1024000.0
+  }
+}

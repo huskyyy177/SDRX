@@ -1,0 +1,7 @@
+[2026-12-05 16:14:46.459] [info] [t:23416] SDRX starting on Windows 11 Version 26H2 x86_64
+[2026-12-05 16:14:46.535] [info] [t:23416] SDRX 1.2.0 initialized; config=<workspace>/build/receiver-settings-ui/profile/config.toml
+[2026-12-05 16:14:47.061] [info] [t:23416] Receiver started: 内置演示 · 混合频段 @ 240000 Sa/s
+[2026-12-05 16:14:51.075] [info] [t:23416] SDRX 1.2.0 initialized; config=<workspace>/build/receiver-settings-ui/profile/receivers/RX2/config.toml
+[2026-12-05 16:14:51.356] [info] [t:23416] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 16:14:51.851] [info] [t:23416] Opened SoapySDR · sdrx_controller_test / controller test receiver: rate=240000 Sa/s, center=100000000 Hz
+[2026-12-05 16:14:52.183] [info] [t:23416] Receiver started: SoapySDR · sdrx_controller_test / controller test receiver @ 240000 Sa/s

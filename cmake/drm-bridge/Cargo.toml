@@ -1,0 +1,12 @@
+[package]
+name = "sdrx-drm"
+version = "0.5.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+decdrm-engine = { path = "../decdrm-engine" }
+decdrm-station = { path = "../decdrm-station" }

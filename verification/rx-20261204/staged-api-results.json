@@ -1,0 +1,53 @@
+{
+  "executable": "<workspace>\\build\\rx-20261204\\stage\\sdrx.exe",
+  "sha256": "4aa18a3109c3cfe0a72bb16e695e4fb994accd7a2ad59e5a64909aeb49cbe2a9",
+  "hardware": {
+    "frequencyHz": "95000000",
+    "mode": "WFM",
+    "bandwidthHz": 180000,
+    "running": true,
+    "receiving": true,
+    "channelDbfs": -32.974205017089844,
+    "sampleRate": 2048000.0,
+    "dspBackend": "avx2",
+    "source": "rtl_usb",
+    "deviceGainDb": 19.1,
+    "gainStagesDb": {
+      "TUNER": 9.200000000000001
+    },
+    "referenceDbfs": -32.974205017089844,
+    "primaryStereoLocked": true,
+    "calibrationAvailable": true,
+    "id": "",
+    "vfo": 0,
+    "calibrationPoints": 0,
+    "droppedSamples": "0",
+    "calibrationMeasuring": false
+  },
+  "calibration": {
+    "available": true,
+    "started": true,
+    "cancelled_by_tune": true,
+    "stored_points": 0
+  },
+  "ws_tune": "95100000",
+  "grpc_mode": "NFM",
+  "websocket_error": {
+    "error": "receiver rejected operation in current configuration",
+    "id": "bad"
+  },
+  "malformed": {
+    "error": "invalid receiver command JSON",
+    "id": ""
+  },
+  "grpc_errors": [
+    "INVALID_ARGUMENT",
+    "INVALID_ARGUMENT",
+    "INVALID_ARGUMENT",
+    "FAILED_PRECONDITION"
+  ],
+  "reconnected": true,
+  "origin_close": 1008,
+  "parallel_reads": 20,
+  "exit_code": 0
+}

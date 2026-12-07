@@ -1,0 +1,6 @@
+kgoba/ft8_lib 9fec6ca39886edbf96f4f5e71edc76da5074e871 (MIT)
+https://github.com/kgoba/ft8_lib
+Decode, LDPC, CRC and text unpacking files from ft8/. Windows C11 changes
+bound a temporary array in the multi-symbol routine and replace stpcpy.
+SDRX computes the sliding spectrogram and processes candidates per VFO.
+Test audio tests/data/ft8-110145.wav is upstream test/wav/191111_110145.wav.

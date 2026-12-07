@@ -1,0 +1,3 @@
+Angel61 revision 3 WB tier 3 air-interface parameters.
+The cell assignments, QC-LDPC shifts and bit permutation are interoperability data from the generated SDRangel dvangel61tables.h in the supplied reference archive. Copyright SDRangel contributors, GPL-3.0-or-later. See COPYING.
+Only the fixed numeric parameters for this profile are represented here, in SDRX wire order.

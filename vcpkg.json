@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "sdrx",
+  "version-string": "1.2.0",
+  "builtin-baseline": "8f363bdc11359ede4bc51e5eb32a2617538049c8",
+  "dependencies": [
+    "catch2",
+    { "name": "grpc", "features": ["codegen"] },
+    { "name": "ixwebsocket", "default-features": false },
+    "xsimd",
+    "pffft",
+    "miniaudio",
+    "spdlog",
+    "tomlplusplus",
+    "soapysdr"
+  ]
+}

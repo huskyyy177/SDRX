@@ -1,0 +1,342 @@
+{
+    "application_messages": [
+    ],
+    "captures": [
+    ],
+    "case_count": 25,
+    "cases": [
+        {
+            "actual_delay_ms": 1,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 71,
+            "name": "open interface settings at 150 percent in the minimum window",
+            "passed": true,
+            "requested_delay_ms": 0,
+            "start_elapsed_ms": 1,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 154,
+            "condition_timeout_ms": 0,
+            "details": {
+                "font": "Wingdings 2"
+            },
+            "elapsed_ms": 141,
+            "name": "click the font arrow, drag the scrollbar and select a visible font",
+            "passed": true,
+            "requested_delay_ms": 100,
+            "start_elapsed_ms": 227,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 75,
+            "condition_timeout_ms": 0,
+            "details": {
+                "docked": false,
+                "projection": 0
+            },
+            "elapsed_ms": 65,
+            "name": "scroll over the map and check the controls below it",
+            "passed": true,
+            "requested_delay_ms": 75,
+            "start_elapsed_ms": 444,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 75,
+            "condition_timeout_ms": 0,
+            "details": {
+                "docked": false,
+                "projection": 1
+            },
+            "elapsed_ms": 63,
+            "name": "scroll over the map and check the controls below it",
+            "passed": true,
+            "requested_delay_ms": 75,
+            "start_elapsed_ms": 584,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 75,
+            "condition_timeout_ms": 0,
+            "details": {
+                "docked": false,
+                "projection": 2
+            },
+            "elapsed_ms": 78,
+            "name": "scroll over the map and check the controls below it",
+            "passed": true,
+            "requested_delay_ms": 75,
+            "start_elapsed_ms": 723,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 76,
+            "condition_timeout_ms": 0,
+            "details": {
+                "docked": true,
+                "projection": 0
+            },
+            "elapsed_ms": 64,
+            "name": "scroll over the map and check the controls below it",
+            "passed": true,
+            "requested_delay_ms": 75,
+            "start_elapsed_ms": 877,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 75,
+            "condition_timeout_ms": 0,
+            "details": {
+                "docked": true,
+                "projection": 1
+            },
+            "elapsed_ms": 62,
+            "name": "scroll over the map and check the controls below it",
+            "passed": true,
+            "requested_delay_ms": 75,
+            "start_elapsed_ms": 1016,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 76,
+            "condition_timeout_ms": 0,
+            "details": {
+                "docked": true,
+                "projection": 2
+            },
+            "elapsed_ms": 78,
+            "name": "scroll over the map and check the controls below it",
+            "passed": true,
+            "requested_delay_ms": 75,
+            "start_elapsed_ms": 1154,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 60,
+            "condition_timeout_ms": 0,
+            "details": {
+                "frequency_labels": 1
+            },
+            "elapsed_ms": 45,
+            "name": "read frequency labels and scroll the toolbar beside the docked map",
+            "passed": true,
+            "requested_delay_ms": 60,
+            "start_elapsed_ms": 1293,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 100,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 146,
+            "name": "open Signal Tools from More and switch to IF processing",
+            "passed": true,
+            "requested_delay_ms": 100,
+            "start_elapsed_ms": 1439,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 80,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 193,
+            "name": "recording choices follow the actual VFOs, including removed slots",
+            "passed": true,
+            "requested_delay_ms": 80,
+            "start_elapsed_ms": 1665,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 31,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 24,
+            "name": "select language and open workbench features",
+            "passed": true,
+            "requested_delay_ms": 30,
+            "start_elapsed_ms": 1889,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 7,
+            "name": "measure feature selector and open RF metrics",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 2033,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+                "language": "zh_CN",
+                "scale": 1
+            },
+            "elapsed_ms": 1,
+            "name": "measure RF selector at this scale and language",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 2160,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 30,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 75,
+            "name": "select language and open workbench features",
+            "passed": true,
+            "requested_delay_ms": 30,
+            "start_elapsed_ms": 2192,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 7,
+            "name": "measure feature selector and open RF metrics",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 2388,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 121,
+            "condition_timeout_ms": 0,
+            "details": {
+                "language": "zh_CN",
+                "scale": 1.5
+            },
+            "elapsed_ms": 1,
+            "name": "measure RF selector at this scale and language",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 2516,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 30,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 123,
+            "name": "select language and open workbench features",
+            "passed": true,
+            "requested_delay_ms": 30,
+            "start_elapsed_ms": 2547,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 7,
+            "name": "measure feature selector and open RF metrics",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 2791,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+                "language": "en",
+                "scale": 1
+            },
+            "elapsed_ms": 25,
+            "name": "measure RF selector at this scale and language",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 2919,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 31,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 61,
+            "name": "select language and open workbench features",
+            "passed": true,
+            "requested_delay_ms": 30,
+            "start_elapsed_ms": 2975,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 9,
+            "name": "measure feature selector and open RF metrics",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 3156,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 120,
+            "condition_timeout_ms": 0,
+            "details": {
+                "language": "en",
+                "scale": 1.5
+            },
+            "elapsed_ms": 1,
+            "name": "measure RF selector at this scale and language",
+            "passed": true,
+            "requested_delay_ms": 120,
+            "start_elapsed_ms": 3285,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 40,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 311,
+            "name": "run and tune two independent native receiver banks",
+            "passed": true,
+            "requested_delay_ms": 40,
+            "start_elapsed_ms": 3327,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 48,
+            "condition_timeout_ms": 0,
+            "details": {
+                "displayed_reference": "100.024000 MHz   ·   Gain 20.00 dB   ·   Correction -41.94 dB"
+            },
+            "elapsed_ms": 3110,
+            "name": "measure a known power from Settings and display the saved reference",
+            "passed": true,
+            "requested_delay_ms": 0,
+            "start_elapsed_ms": 3687,
+            "waited_for_condition": false
+        }
+    ],
+    "created_utc": "2026-12-04T16:10:06.141Z",
+    "elapsed_ms": 6797,
+    "failed_cases": 0,
+    "kind": "ui-smoke-test",
+    "operation_timings": [
+    ],
+    "passed": true,
+    "rendered_frames": 292,
+    "schedule": "relative delays after each completed action",
+    "unexpected_application_errors": 0
+}

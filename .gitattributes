@@ -1,0 +1,12 @@
+* text=auto
+
+# Keep packaged sample bytes intact on Windows checkouts.
+*.bin binary
+*.ci8 binary
+*.eti binary
+*.ico binary
+*.jpg binary
+*.png binary
+*.sdriq binary
+*.wav binary
+demo/television.ts binary

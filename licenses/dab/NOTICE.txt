@@ -1,0 +1,8 @@
+SDRX DAB audio receiver, optional runtime
+
+The SDRX C ABI adapter lives in cmake/dab-bridge. The receiver library is
+JvanKatwijk/dab-cmdline at 8b8230526a68d9ec52911dae0bd455cf1bb2fbad.
+It uses FFTW 3.3.10, FAAD2 2.11.2 and zlib 1.3.1. tools/build_dab.py
+identifies and verifies the exact source archives, applies the adapter's
+shutdown and audio buffer fixes, and rebuilds the Windows library.
+See the accompanying notices and the original sources for their licenses.

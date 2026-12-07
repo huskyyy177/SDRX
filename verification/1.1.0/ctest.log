@@ -1,0 +1,13 @@
+Test project <workspace>/build
+    Start 1: sdrx_tests
+1/4 Test #1: sdrx_tests .......................   Passed   40.20 sec
+    Start 2: sdrx_controller_tests
+2/4 Test #2: sdrx_controller_tests ............   Passed   41.64 sec
+    Start 3: sdrx_workbench_ui
+3/4 Test #3: sdrx_workbench_ui ................   Passed   11.67 sec
+    Start 4: sdrx_receiver_settings_ui
+4/4 Test #4: sdrx_receiver_settings_ui ........   Passed    7.81 sec
+
+100% tests passed out of 4
+
+Total Test time (real) = 101.32 sec

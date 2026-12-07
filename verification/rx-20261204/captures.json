@@ -1,0 +1,81 @@
+{
+  "start": "2026-12-04T11:47:58.472775+08:00",
+  "tuner": 3,
+  "captures": [
+    {
+      "file": "95000000-94770000-197.cu8",
+      "hz": 95000000,
+      "lo": 94770000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 16384000,
+      "rails_fraction": 0.0,
+      "sha256": "f1d212b1a8dd656907f674d7a700154531d9129b96b3894a74d33712cc611303"
+    },
+    {
+      "file": "95000000-94770000--99.cu8",
+      "hz": 95000000,
+      "lo": 94770000,
+      "hz_requested_gain_tenths_db": -99,
+      "tuner_readback_tenths_db": -99,
+      "fs": 2048000,
+      "samples": 16384000,
+      "rails_fraction": 0.0,
+      "sha256": "5d51feee059ae864e6a5d09e6b67087bcd1cb05c591b21f302d8a2b706469e3c"
+    },
+    {
+      "file": "98800000-98570000-197.cu8",
+      "hz": 98800000,
+      "lo": 98570000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 16384000,
+      "rails_fraction": 0.0,
+      "sha256": "5dadac33b378af9aff6a19439e246e6dafd49cc69e27cfa65b96523be19cf162"
+    },
+    {
+      "file": "93100000-92870000-197.cu8",
+      "hz": 93100000,
+      "lo": 92870000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 16384000,
+      "rails_fraction": 0.0,
+      "sha256": "078f9a88bccd5de6e394d4247917666981a82575cfdd839417c1fb33ea5e2dac"
+    },
+    {
+      "file": "90400000-90170000-197.cu8",
+      "hz": 90400000,
+      "lo": 90170000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 16384000,
+      "rails_fraction": 0.0,
+      "sha256": "4bad3a0e037dbc0d38b550b5464f7212642fa9783e70b87f08b6837f129e14a0"
+    },
+    {
+      "file": "104300000-104070000-197.cu8",
+      "hz": 104300000,
+      "lo": 104070000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 16384000,
+      "rails_fraction": 0.0,
+      "sha256": "56f1b48460e2d3df6756dad0d6af909b503af6cd5304dc0cb5e52a9e4c98a2ce"
+    },
+    {
+      "file": "am-1-9600000-alt.cu8",
+      "hz": 9600000,
+      "lo": 9707000,
+      "direct": 1,
+      "fs": 2048000,
+      "samples": 8192000,
+      "sha256": "1f1d1c7c3cecbf37ed9881829d1583d9feec6036e1c22c391553ed42dd5dacfc"
+    }
+  ]
+}

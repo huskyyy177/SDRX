@@ -1,0 +1,71 @@
+syntax = "proto3";
+package sdrx.v1;
+
+// All frequencies and bandwidths are in Hz. VFO indices start at zero.
+service Receiver {
+  rpc Execute(Command) returns (State);
+  rpc StreamIQ(Empty) returns (stream SampleBlock);
+  rpc StreamAudio(Empty) returns (stream SampleBlock);
+}
+// pairs contains little-endian float32 I/Q or left/right, interleaved.
+message SampleBlock {
+  uint64 sequence = 1; uint64 session = 2; double sample_rate = 3;
+  double center_hz = 4; uint64 skipped_blocks = 5; bytes pairs = 6;
+}
+message Switch { bool enabled = 1; }
+message Gain { double db = 1; string stage = 2; }
+message Recording { enum Kind { IQ = 0; AUDIO = 1; } Kind kind = 1; bool enabled = 2; }
+message Option {
+  string key = 1;
+  oneof value { bool flag = 2; double number = 3; string text = 4; }
+}
+message BookmarkAction {
+  enum Action { RECALL = 0; ADD_CURRENT = 1; REMOVE = 2; }
+  Action action = 1; uint32 index = 2; string name = 3;
+}
+message Empty {}
+message Tune { int64 frequency_hz = 1; }
+message Mode { string name = 1; uint32 bandwidth_hz = 2; } // zero requests the mode default
+message PowerReference { optional double dbm = 1; }
+message Vfo { uint32 index = 1; }
+message Command {
+  string id = 1;
+  oneof operation {
+    Empty get_state = 2;
+    Tune tune = 3;
+    Mode set_mode = 4;
+    Vfo select_vfo = 5;
+    PowerReference measure_power_reference = 6;
+    Recording set_recording = 7; Switch set_scanning = 8; Gain set_gain = 9;
+    BookmarkAction bookmark = 10; Option set_option = 11; Option set_if_option = 12;
+    Switch set_receiving = 13; Empty add_vfo = 14; Vfo remove_vfo = 15;
+    Empty stop_tx = 16;
+    Empty start_tx = 17; // Consume one locally armed, bounded hardware transmission.
+  }
+}
+message State {
+  string id = 1;
+  uint32 vfo = 2;
+  int64 frequency_hz = 3;
+  string mode = 4;
+  uint32 bandwidth_hz = 5;
+  bool running = 6;
+  bool receiving = 7;
+  optional double channel_dbfs = 8;
+  double sample_rate = 9;
+  string dsp_backend = 10;
+  string source = 11;
+  optional double device_gain_db = 12;
+  map<string, double> gain_stages_db = 13;
+  optional double reference_dbfs = 14;
+  optional double curve_offset_db = 15;
+  uint32 calibration_points = 16;
+  uint64 dropped_samples = 17;
+  bool primary_stereo_locked = 18;
+  bool calibration_available = 19;
+  bool calibration_measuring = 20;
+  bool recording_iq = 21; bool recording_audio = 22; bool scanning = 23; uint32 bookmark_count = 24;
+  uint64 spectrum_frames = 25; uint64 spectrum_queue_dropped_samples = 26;
+  uint64 mix_dropped_frames = 27; uint32 fft_size = 28;
+  bool gpu_fft = 29; uint32 channelized_vfos = 30;
+}

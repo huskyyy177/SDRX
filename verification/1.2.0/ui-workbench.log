@@ -1,0 +1,7 @@
+[2026-12-05 16:14:34.421] [info] [t:21644] SDRX starting on Windows 11 Version 26H2 x86_64
+[2026-12-05 16:14:34.490] [info] [t:21644] SDRX 1.2.0 initialized; config=<workspace>/build/native-workbench-ui/profile/config.toml
+[2026-12-05 16:14:35.332] [info] [t:21644] Receiver started: 内置演示 · 混合频段 @ 240000 Sa/s
+[2026-12-05 16:14:35.508] [info] [t:21644] Receiver started: SDRangel I/Q · rtty_sdrx.sdriq @ 48000 Sa/s
+[2026-12-05 16:14:37.912] [info] [t:21644] Receiver started: SDRangel I/Q · tx_dceff40afdff4163a44cbac8ce1e6db8.sdriq @ 48000 Sa/s
+[2026-12-05 16:14:40.113] [info] [t:21644] Receiver started: SDRangel I/Q · tx_22d3efd2b0e8471b95bde74475e4510d.sdriq @ 48000 Sa/s
+[2026-12-05 16:14:44.096] [info] [t:21644] Receiver started: 内置演示 · 混合频段 @ 240000 Sa/s

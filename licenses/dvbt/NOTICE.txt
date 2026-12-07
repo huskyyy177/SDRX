@@ -1,0 +1,3 @@
+DVB-T/T2 modem for SDRX. The Rust DSP crates are from DecDVB-T, Copyright CasualArclamp and contributors, GPL-3.0-or-later.
+Source revision aa721993b5e45b0654094648c42dc39cbaf76a92 at https://github.com/CasualArclamp/DecDVB-T
+The SDRX adapter and its reproducible source build are in cmake/terrestrial-bridge and tools/build_terrestrial.py.

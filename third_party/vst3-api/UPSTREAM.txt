@@ -1,0 +1,3 @@
+Steinberg VST 3 C ABI headers
+https://github.com/steinbergmedia/vst3_c_api
+Revision 93a116f7c6c52a317ec3aaee9b13789068b5234e

@@ -1,0 +1,46 @@
+[
+  {
+    "file": "25800000-25941000-197.cu8",
+    "hz": 25800000,
+    "lo": 25941000,
+    "hz_requested_gain_tenths_db": 197,
+    "tuner_readback_tenths_db": 197,
+    "fs": 2048000,
+    "samples": 8192000,
+    "rails_fraction": 0.0,
+    "sha256": "810641852a585c254bd6bf22e918f5de521a64d97983d3da82533f507e9a22f3"
+  },
+  {
+    "file": "95000000-94770000--99.cu8",
+    "hz": 95000000,
+    "lo": 94770000,
+    "hz_requested_gain_tenths_db": -99,
+    "tuner_readback_tenths_db": -99,
+    "fs": 2048000,
+    "samples": 8192000,
+    "rails_fraction": 0.0,
+    "sha256": "542ffa65731bc2e656fafdc0af0b1e61cec6b158d8d173135a3b193a354948c7"
+  },
+  {
+    "file": "95000000-94770000-58.cu8",
+    "hz": 95000000,
+    "lo": 94770000,
+    "hz_requested_gain_tenths_db": 58,
+    "tuner_readback_tenths_db": 58,
+    "fs": 2048000,
+    "samples": 8192000,
+    "rails_fraction": 0.0,
+    "sha256": "a084dd68c57092d17c7e19fd265c2a7000e87243fe6d04caa396177a12744c57"
+  },
+  {
+    "file": "93100000-92870000-197.cu8",
+    "hz": 93100000,
+    "lo": 92870000,
+    "hz_requested_gain_tenths_db": 197,
+    "tuner_readback_tenths_db": 197,
+    "fs": 2048000,
+    "samples": 8192000,
+    "rails_fraction": 0.0,
+    "sha256": "a1acbf74167b6bb1ffdd77f34376198e992a975567c6663b09e31baafc130aa7"
+  }
+]

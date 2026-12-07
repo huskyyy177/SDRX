@@ -1,0 +1,1954 @@
+{
+  "abseil_dll.dll": {
+    "sha256": "d4dcea745ac7ac78008479ea5b8bad32af206ebf2c3ae6e6852d9dc353fa8c7a",
+    "bytes": 2006528
+  },
+  "api/receiver.proto": {
+    "sha256": "86c429e7b1419a22a8996c5a7a8012793b970fff1aab1038b66574d546a274f0",
+    "bytes": 2604
+  },
+  "avcodec-61.dll": {
+    "sha256": "a689e471103715354102366d5b9db08ef05cca6786c730e93d6ccdab71b10318",
+    "bytes": 13599880
+  },
+  "avformat-61.dll": {
+    "sha256": "c20981f412106f6daa4c54ba9fc0406a144507a1fe3e1b5c32ee93590a445b4a",
+    "bytes": 2582664
+  },
+  "avutil-59.dll": {
+    "sha256": "2ec506ddd253d3366dfc223d5bb62a30488700b966541287c499764c0a8df782",
+    "bytes": 1162376
+  },
+  "cares.dll": {
+    "sha256": "c2028cf1614c277ecc898585e906e3bbe5eafeae600789b6ae3569a09d0d2c80",
+    "bytes": 206336
+  },
+  "CHANGELOG.md": {
+    "sha256": "c1f15ee00996e91f50bd08e25c17327618c5e4a9f9d0b226d90d7dfdd50fe9a5",
+    "bytes": 18059
+  },
+  "concrt140.dll": {
+    "sha256": "2405355f0a58067b258f8df33c327e3a3d716eaac5a3a5aebb757842d85bd376",
+    "bytes": 324208
+  },
+  "D3Dcompiler_47.dll": {
+    "sha256": "e994847e01a6f1e4cbdc5a864616ac262f67ee4f14db194984661a8d927ab7f4",
+    "bytes": 4173928
+  },
+  "demo/dab_sdrx.eti": {
+    "sha256": "63d0555cd17aaa853cc15e065ca5e8d8c37b8c3657dffc431f21688c6fb18264",
+    "bytes": 49152
+  },
+  "demo/demo_nfm_240k.wav": {
+    "sha256": "4dd7aa7055eab088b7b348cb51f9fce22e3592c305617cd2185d1efe16e37c04",
+    "bytes": 4800044
+  },
+  "demo/rtty_sdrx.sdriq": {
+    "sha256": "d1a30deca3fd95f31967efdf544be392e9a93e2404a646b7ad9bb687774051ee",
+    "bytes": 456268
+  },
+  "demo/television.ts": {
+    "sha256": "39b5cde33de47ed118bd3a7f5abce9128b0ee9e81db62721c0d821851008f3dc",
+    "bytes": 121072
+  },
+  "dxcompiler.dll": {
+    "sha256": "495033935c058fc6d318ac257afdfa910795bf41b7e5ba905a0e7191dc8bd4fa",
+    "bytes": 14261232
+  },
+  "dxil.dll": {
+    "sha256": "db108ffef7bcecb984bdccf2b4725719d65b2ce7f1ebc40019dbe6c5a7016e09",
+    "bytes": 1503656
+  },
+  "fmt.dll": {
+    "sha256": "437cd19eb7f84cd3f855bffd2ca703fa06ff1aca357bf25c963f58490ecf28db",
+    "bytes": 131072
+  },
+  "generic/qtuiotouchplugin.dll": {
+    "sha256": "8e123c011d13ddf884d33f6fba50182d6525a3a7504b7eac0788ef45ab2f2cb1",
+    "bytes": 102024
+  },
+  "iconengines/qsvgicon.dll": {
+    "sha256": "6418cb7f188af89fc6876059692d3940377a80bbdb55d70ab907406b46f671d0",
+    "bytes": 77448
+  },
+  "imageformats/qgif.dll": {
+    "sha256": "0ee32e5b48bf1404532842862045c523e0c915f223e34ea900c709e7c72b0b1e",
+    "bytes": 47752
+  },
+  "imageformats/qico.dll": {
+    "sha256": "30b344703bccbf4bf70809cb9b6ce0075b74bdc765d18e539339190b095bb552",
+    "bytes": 46216
+  },
+  "imageformats/qjpeg.dll": {
+    "sha256": "1c3f3996b18b9a6d3f2690ef333843c9195bec2a4eb08f6e68a3b3bc7f097c32",
+    "bytes": 575624
+  },
+  "imageformats/qsvg.dll": {
+    "sha256": "d901931d7f5da8b408f9fcfcfe9e53a4d2247b5fa391fd67ac22a9e9f13c1636",
+    "bytes": 39048
+  },
+  "lib/SoapySDR/modules0.8/rtlsdrSupport.dll": {
+    "sha256": "dab973100457b19111e8c05b158329324f6b147ce27b73d8fb3d516ff6637494",
+    "bytes": 100864
+  },
+  "libcodec2.dll": {
+    "sha256": "add06e4c62f9120b865d1f10a07130a80218e7c97c5c4c040fee73f2d0bcff76",
+    "bytes": 1608010
+  },
+  "libcrypto-3-x64.dll": {
+    "sha256": "8fa5736eed5eb512bea5c61391b5537237367f14e712d5ea67dd0922959e77a4",
+    "bytes": 5226496
+  },
+  "libliquid.dll": {
+    "sha256": "d61afdbb29a3f25af34f7773cb8a12abb87df811c42b90fe11a5f410886e6396",
+    "bytes": 1464921
+  },
+  "libprotobuf.dll": {
+    "sha256": "25394e43e7ecf25803484d22836eada438381e406c5dba7d2d772f57bb086c07",
+    "bytes": 11938304
+  },
+  "libssl-3-x64.dll": {
+    "sha256": "16960643c4c5e802a54c5efc6216fc1576b013f904a30a38aa18f62dd087623e",
+    "bytes": 859136
+  },
+  "libusb-1.0.dll": {
+    "sha256": "777589ef242bdf837b92036cc2cd0617fe2008da38a09d17f0b12c804312113f",
+    "bytes": 166400
+  },
+  "libz.dll": {
+    "sha256": "384e0e8362a6bbd186785065eb89284fc2fd6b04e550b1e8e2088f79ce385b08",
+    "bytes": 91648
+  },
+  "licenses/abseil/copyright": {
+    "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
+    "bytes": 11361
+  },
+  "licenses/angel61/COPYING": {
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "bytes": 35149
+  },
+  "licenses/angel61/NOTICE.txt": {
+    "sha256": "36b9a15ee1087a3400e4814fc4c242f7504f2f99707cdfd88affe0f2bb132ad7",
+    "bytes": 379
+  },
+  "licenses/angel61/opus.txt": {
+    "sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+    "bytes": 1945
+  },
+  "licenses/c-ares/copyright": {
+    "sha256": "460f5e768fda3752ca2169a95df062578a10fb126bfd65f3b9b1a1bed2f84807",
+    "bytes": 1211
+  },
+  "licenses/codec2.txt": {
+    "sha256": "2e628c1f39cb91c933883654e90536674a8f58e4dda6ce8f1225501cc9b308b3",
+    "bytes": 26964
+  },
+  "licenses/dab/dab-cmdline.txt": {
+    "sha256": "189b1af95d661151e054cea10c91b3d754e4de4d3fecfb074c1fb29476f7167b",
+    "bytes": 18431
+  },
+  "licenses/dab/faad2.txt": {
+    "sha256": "d3baf3a54943cf12a994c85867a18dec84f810901b2f2878ddfd77efcc3c150f",
+    "bytes": 18272
+  },
+  "licenses/dab/fftw-copyright.txt": {
+    "sha256": "8a74b35d541d93fdf58a22a3d3baa48ae3edbf6d715edfeb6457c21968ae43ac",
+    "bytes": 844
+  },
+  "licenses/dab/fftw.txt": {
+    "sha256": "231f7edcc7352d7734a96eef0b8030f77982678c516876fcb81e25b32d68564c",
+    "bytes": 18002
+  },
+  "licenses/dab/NOTICE.txt": {
+    "sha256": "8e83b42806e94a491687ac49d84c7a1451d32cfba62fbe88e250508c8a7db4ff",
+    "bytes": 470
+  },
+  "licenses/dab/zlib.txt": {
+    "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+    "bytes": 1002
+  },
+  "licenses/dab-tx/DecDAB.txt": {
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "bytes": 35149
+  },
+  "licenses/dab-tx/NOTICE.txt": {
+    "sha256": "daac738ef6e9304ef255c86f6791d07547db7f17c21757f33c30e719cf98f465",
+    "bytes": 326
+  },
+  "licenses/drm/decdrm.txt": {
+    "sha256": "67f82e045cf7acfef853ea0f426575a8359161a0a325e19f02b529a87c4b6c34",
+    "bytes": 15131
+  },
+  "licenses/drm/fdk-aac.txt": {
+    "sha256": "95ec80da40b4af12ad4c4f3158c9cfb80f2479f3246e4260cb600827cc8c7836",
+    "bytes": 4447
+  },
+  "licenses/drm/libxaac.txt": {
+    "sha256": "e9bfdabc6c9e85a9bdae4c7194d5228ee10cc39603c57aa12cb03c36463d16ad",
+    "bytes": 10782
+  },
+  "licenses/drm/NOTICE.txt": {
+    "sha256": "627b5620585c58ce4b1394d7f92f8e3d49f54f267b65277a2fd6f7eae6b2320a",
+    "bytes": 526
+  },
+  "licenses/drm/opus.txt": {
+    "sha256": "01e1167d54a096d123cf6dfbbeb19587278845c6481d2d66d545669846079551",
+    "bytes": 1945
+  },
+  "licenses/dsdcc.txt": {
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "bytes": 35149
+  },
+  "licenses/dvbs/leansdr.txt": {
+    "sha256": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
+    "bytes": 35821
+  },
+  "licenses/dvbs/NOTICE.txt": {
+    "sha256": "9f3be8ce5a65df68d95ce7072cd83251f40c51018ab77c3bd16b1ba769f35f2f",
+    "bytes": 413
+  },
+  "licenses/dvbt/DecDVB-T.txt": {
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "bytes": 35149
+  },
+  "licenses/dvbt/NOTICE.txt": {
+    "sha256": "c245c83cf25d4ab54b4160d142b71556416914780ea9c67271eb10406040d48b",
+    "bytes": 342
+  },
+  "licenses/fmt/copyright": {
+    "sha256": "a65fcc5a1095fc33cc37e4fff69366e49d7e92f613558a2b95ed1b70e33758b4",
+    "bytes": 1094
+  },
+  "licenses/ft8-lib.txt": {
+    "sha256": "4c816505e73feef31f1ffafcf70d51e2aae65a88296e77d6c37715f31ce63230",
+    "bytes": 1069
+  },
+  "licenses/grpc/copyright": {
+    "sha256": "58c86a3f2b5cca0ebdf9ed3e7f4e6dc38e3b38796d8c3dc92064c62a4e39d0dd",
+    "bytes": 30191
+  },
+  "licenses/ixwebsocket/copyright": {
+    "sha256": "9cc46d4265f18ab959b75c44102285dc04bb04ea2bb696b1858f5c38f7ebaca0",
+    "bytes": 1506
+  },
+  "licenses/libairspy.txt": {
+    "sha256": "957492a0898a62860f67ae86fe74027d4a672e1ecaf4dea3f1fb1fb75650c452",
+    "bytes": 1735
+  },
+  "licenses/libm17.txt": {
+    "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+    "bytes": 18092
+  },
+  "licenses/libsgp4.txt": {
+    "sha256": "af1626c47ca23f04d204f31cdb7cb59b1623e274e567798a90351c27e1f8885b",
+    "bytes": 11543
+  },
+  "licenses/liquid-dsp/LICENSE": {
+    "sha256": "26dee6300588ba8e1d855cbe02819d6c65d59c9d9323ebd3b2203c3302ae67c9",
+    "bytes": 1087
+  },
+  "licenses/mbelib.txt": {
+    "sha256": "59df7c481fca54d6ccab5ef36fe1ae6a8217b7f5e13ee4d18f63684a29871b8b",
+    "bytes": 794
+  },
+  "licenses/miniaudio/copyright": {
+    "sha256": "457f1b500e0adf6bc059edddfa78a2f62012e7c3bb43476c20e0bd23b25ba0eb",
+    "bytes": 2597
+  },
+  "licenses/openssl/copyright": {
+    "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+    "bytes": 10175
+  },
+  "licenses/pffft/copyright": {
+    "sha256": "6896cf1e6bf5d8aeaf35f114a503bfff13c79e7ace2769ec9c4a77e39919fc6c",
+    "bytes": 2176
+  },
+  "licenses/protobuf/copyright": {
+    "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+    "bytes": 1732
+  },
+  "licenses/qt-media/qtmultimedia-6.8.3.source.spdx": {
+    "sha256": "353d16e08f0cec2bd90aa981162eb76b57144f230b0dd83afb9b21ed88fb302b",
+    "bytes": 1239305
+  },
+  "licenses/qt-media/qtmultimedia-6.8.3.spdx": {
+    "sha256": "6973625e3d63c1bac3923e0113f4ae0b73b6be147564bc55d8c4d5986119ff42",
+    "bytes": 439769
+  },
+  "licenses/qt-media/qtmultimedia-6.8.3.spdx.json": {
+    "sha256": "c3e105598aa7a32073e4d2d7bfbf18c037ecfc12b753fec84e9e710cb2858be6",
+    "bytes": 708703
+  },
+  "licenses/re2/copyright": {
+    "sha256": "6040cda75d90b1738292a631d89934c411ef7ffd543c4d6a1b7edfc8edf29449",
+    "bytes": 1558
+  },
+  "licenses/rtl-sdr/librtlsdr.txt": {
+    "sha256": "ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+    "bytes": 17987
+  },
+  "licenses/rtl-sdr/libusb.txt": {
+    "sha256": "5df07007198989c622f5d41de8d703e7bef3d0e79d62e24332ee739a452af62a",
+    "bytes": 26436
+  },
+  "licenses/rtl-sdr/SoapyRTLSDR.txt": {
+    "sha256": "04fdaeddf37568243786b68b07bd670f83ba3d1a9a1bf9e688c3ed34481086d7",
+    "bytes": 1083
+  },
+  "licenses/soapysdr/copyright": {
+    "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+    "bytes": 1338
+  },
+  "licenses/spdlog/copyright": {
+    "sha256": "d678c20826e1392578508e1c78649a1e3c31bda05ef4388d967dbd654461b140",
+    "bytes": 1323
+  },
+  "licenses/tomlplusplus/copyright": {
+    "sha256": "529bc3900a9571e49db285b0df432397e70b881cc3bf48de6667ae74ff4b06d8",
+    "bytes": 1094
+  },
+  "licenses/utf8-range/copyright": {
+    "sha256": "02de69b64fc36d9e938f418e52723e42f0b2b226d58a9cb3c8dcbdf7059f5074",
+    "bytes": 1091
+  },
+  "licenses/vst3-api.txt": {
+    "sha256": "facf3001018f7b873c04f24e41d903a3cd85154ed53206d74ef044d612bbfe54",
+    "bytes": 1856
+  },
+  "licenses/xsimd/copyright": {
+    "sha256": "501352acba62cc54e8e3d293754d606f919c9b425b962193c211f9fa29cd9940",
+    "bytes": 1606
+  },
+  "licenses/zlib/copyright": {
+    "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2",
+    "bytes": 1002
+  },
+  "msvcp140.dll": {
+    "sha256": "0f885b509a685d2bbfa652fed26b5fb31d88fbdab0a978c641d1c7b8aa460aa9",
+    "bytes": 557728
+  },
+  "msvcp140_1.dll": {
+    "sha256": "bfad5aef4c63a669e3c140655cdfdf395b6c979b400a447bd5dcb65ed8826c3d",
+    "bytes": 35952
+  },
+  "msvcp140_2.dll": {
+    "sha256": "3ea06f0ee098b4823cb79599df3780e7f23cce52c19aac31d2a0d47efe33a5e9",
+    "bytes": 280200
+  },
+  "msvcp140_atomic_wait.dll": {
+    "sha256": "640b2aefced484d0368eea5bdd06addd0658a3a70a49256e560d6923b404a479",
+    "bytes": 50304
+  },
+  "msvcp140_codecvt_ids.dll": {
+    "sha256": "f2069a52880ec885ee7f0511186100eb7fada0411a2b4948fafea7735b878a18",
+    "bytes": 31872
+  },
+  "multimedia/ffmpegmediaplugin.dll": {
+    "sha256": "0b3b9830bcb9cdaff2d9f9f71dd0b6aa6b48c54531cd0cbd60e19a9100e1e89f",
+    "bytes": 540808
+  },
+  "networkinformation/qnetworklistmanager.dll": {
+    "sha256": "9950a4a34df745df88b84bb605982999332f27217cba5802c2c30df5197db247",
+    "bytes": 71304
+  },
+  "opengl32sw.dll": {
+    "sha256": "b04de4541863bc7d8879040a78889c4849c1b1da2784c4630f734c146c2998ce",
+    "bytes": 20639888
+  },
+  "platforms/qoffscreen.dll": {
+    "sha256": "733d193144fb9c8a00b6d5e96c730668c86aef16db63754914d11e135d56e5a2",
+    "bytes": 109192
+  },
+  "platforms/qwindows.dll": {
+    "sha256": "12577a7c4f2230bbea53f279573d7e3d1a08d631197855481e1e1580f61bb877",
+    "bytes": 907912
+  },
+  "plugins/burst_statistics.dll": {
+    "sha256": "1a854d77af14ae830b55df6826410a68efd217e05e7ca2cc7dad8980ef666301",
+    "bytes": 13824
+  },
+  "plugins/cw_decoder.dll": {
+    "sha256": "fd7ea27837282f5047046ba2510e55b461850a1fa2c90c7e015e8752a3597ef3",
+    "bytes": 15360
+  },
+  "plugins/demo_agc.dll": {
+    "sha256": "4693e3606d5d41a1fca4386045e2de2cae937ba1b4dbb66a896e0f90d886fda6",
+    "bytes": 13824
+  },
+  "plugins/dtmf_monitor.dll": {
+    "sha256": "30ce6b4fdd949e46f7243be9bba9adacb19b2844ee333e4587edf2ff118cf67e",
+    "bytes": 26624
+  },
+  "plugins/envelope_demod.dll": {
+    "sha256": "8a2350fe928ab4b9cccabab7b371ad5097399bf636f3663c874ccef4aebc5f46",
+    "bytes": 12288
+  },
+  "qml/QML/qmldir": {
+    "sha256": "0ba0b60157111b988cc583b73ceb445a2d0c8633179513e284ede7a2794bce70",
+    "bytes": 114
+  },
+  "qml/Qt/labs/folderlistmodel/qmldir": {
+    "sha256": "a021e22347bac8943e441bca5a4018328b252278dba053501854a92604098bd0",
+    "bytes": 266
+  },
+  "qml/Qt/labs/folderlistmodel/qmlfolderlistmodelplugin.dll": {
+    "sha256": "c826bfe878b2f840dbd978ea510fbda9079482e076d4d73262802c45e4708fd5",
+    "bytes": 30856
+  },
+  "qml/QtMultimedia/qmldir": {
+    "sha256": "f78dcc1d89d32903ad93d28f3d3880eb503aea643b2abb879e847758d9f26d91",
+    "bytes": 270
+  },
+  "qml/QtMultimedia/quickmultimediaplugin.dll": {
+    "sha256": "22b63e150e7980c5672e191407a92f3ae9ebef8e23596aa9c4a36a05b63519dd",
+    "bytes": 32904
+  },
+  "qml/QtMultimedia/Video.qml": {
+    "sha256": "62c5ed8a0d190095ea553b35d742b9eedc57c2cf084744ddc7f0f72b3d3cc433",
+    "bytes": 11323
+  },
+  "qml/QtQml/Models/modelsplugin.dll": {
+    "sha256": "0152d46d72902cdae64a5d612ea88c5a4b4ecbc50cccd1b107bca79c40f49217",
+    "bytes": 30856
+  },
+  "qml/QtQml/Models/qmldir": {
+    "sha256": "313cec98e20382271b7627998f3afba3cbb1c69bc05204728406517000db0247",
+    "bytes": 222
+  },
+  "qml/QtQml/qmldir": {
+    "sha256": "4487f30737a083fa69c5b9d408fc29856908cb50956a0652db50c47b9683a289",
+    "bytes": 253
+  },
+  "qml/QtQml/qmlplugin.dll": {
+    "sha256": "53ba192916ace1433806bbb3283601bb39228b8c5ba34be6fa82d72d475af497",
+    "bytes": 30856
+  },
+  "qml/QtQml/WorkerScript/qmldir": {
+    "sha256": "7e930397861106a9a5931f5448f76b3e981c0bc0c150a1e7bc6fbe6a049f9ed8",
+    "bytes": 252
+  },
+  "qml/QtQml/WorkerScript/workerscriptplugin.dll": {
+    "sha256": "a08fe7f3941602c9df04055c3b75df716b6ae98c741a8b9e052b56532ad982ce",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Controls/Basic/AbstractButton.qml": {
+    "sha256": "5f25819786382927d780a6b5a2b7c03a32c61178e5414f488f7e1a3905491412",
+    "bytes": 561
+  },
+  "qml/QtQuick/Controls/Basic/Action.qml": {
+    "sha256": "b458b122b7f11edf54c2be5452c501590ce78143faf4de2d1c5b0d651adaedc4",
+    "bytes": 211
+  },
+  "qml/QtQuick/Controls/Basic/ActionGroup.qml": {
+    "sha256": "df3d6ec96ad33d36f7e1d651457a1ea6a49f687e7af47868f9546482b346c48e",
+    "bytes": 216
+  },
+  "qml/QtQuick/Controls/Basic/ApplicationWindow.qml": {
+    "sha256": "85842243642b31825032ead6fdf922d704b51bd7e6bd3f5742126460f04dc8c6",
+    "bytes": 305
+  },
+  "qml/QtQuick/Controls/Basic/BusyIndicator.qml": {
+    "sha256": "ea5f95ace79cda59b8a9b53aa90b9043c98a4c620297961def0cc4f94b1674dd",
+    "bytes": 934
+  },
+  "qml/QtQuick/Controls/Basic/Button.qml": {
+    "sha256": "85faa6d482a67cf9394de727abae8bcf4c717a37c02c266b17aae8deeee8ffce",
+    "bytes": 1927
+  },
+  "qml/QtQuick/Controls/Basic/ButtonGroup.qml": {
+    "sha256": "e7335aae72f3b5ab7482e3c230595ce9e5faf2689af37c29e60087ea98283b06",
+    "bytes": 216
+  },
+  "qml/QtQuick/Controls/Basic/Calendar.qml": {
+    "sha256": "612e8507f9de54fe3abfaf71622c763054b6a7abaec9a8bf1bdccdb8f67e232d",
+    "bytes": 216
+  },
+  "qml/QtQuick/Controls/Basic/CalendarModel.qml": {
+    "sha256": "f5603ffac82dc59d74a8c89015ef2ea141c300beca1b95cfedcdaffbdf0877fa",
+    "bytes": 201
+  },
+  "qml/QtQuick/Controls/Basic/CheckBox.qml": {
+    "sha256": "82f34e380c06238cc94c7592dce6e17f917900a3c9b0c4020e6d29d8c5d940b3",
+    "bytes": 2356
+  },
+  "qml/QtQuick/Controls/Basic/CheckDelegate.qml": {
+    "sha256": "3aab407e474467e53c2f457a85da4da80b5567aa9bc284e1d60ca48124ebf29c",
+    "bytes": 2812
+  },
+  "qml/QtQuick/Controls/Basic/ComboBox.qml": {
+    "sha256": "4efe0c51ac943be70ad87c2917c41498aec29def1a04fe5ceadbf33041165346",
+    "bytes": 4263
+  },
+  "qml/QtQuick/Controls/Basic/Container.qml": {
+    "sha256": "98f5ed783febb55e7a282898d232e7cc8810447ed34564963a2768d50d93505d",
+    "bytes": 540
+  },
+  "qml/QtQuick/Controls/Basic/Control.qml": {
+    "sha256": "127501b4b0385f6d31fc19130bb9d94249c610df36ad5d943ef29a135d189dde",
+    "bytes": 554
+  },
+  "qml/QtQuick/Controls/Basic/DayOfWeekRow.qml": {
+    "sha256": "642a3042db9249944da27bacddb76d88f0fc2f357f89169c2bba5883ed82bc09",
+    "bytes": 1126
+  },
+  "qml/QtQuick/Controls/Basic/DelayButton.qml": {
+    "sha256": "fca6af9de0b6976d732f203767bcf4475dabf3ecdb89863349a51f0412a5c5f0",
+    "bytes": 2493
+  },
+  "qml/QtQuick/Controls/Basic/Dial.qml": {
+    "sha256": "6bf3feb7961f14fe5972131e06fe066766ea2a40a6dfc86565c90bd6500be075",
+    "bytes": 1928
+  },
+  "qml/QtQuick/Controls/Basic/Dialog.qml": {
+    "sha256": "bdea60306a83b1d289be8ca674ba7b6b988515290107d220851633cc3b5ee73d",
+    "bytes": 1678
+  },
+  "qml/QtQuick/Controls/Basic/DialogButtonBox.qml": {
+    "sha256": "6c7e55279effd43c85f63fa9331d22c20d21e5815f143ab37c15d9fdba4d6649",
+    "bytes": 1341
+  },
+  "qml/QtQuick/Controls/Basic/Drawer.qml": {
+    "sha256": "5c10098b64a7e469a0bb93c3d7d95360cee6c65bfb2ae506b3da4b8aabe9c4d2",
+    "bytes": 1631
+  },
+  "qml/QtQuick/Controls/Basic/Frame.qml": {
+    "sha256": "be87a7b36fc689f693cc6e7cbd36950d62eeedf925f21749a6c81adcd3681ccb",
+    "bytes": 696
+  },
+  "qml/QtQuick/Controls/Basic/GroupBox.qml": {
+    "sha256": "50fa4e5db1e5a17da70bc21044bdf47406ef3fbc754fb9a25a11620a665b9af6",
+    "bytes": 1322
+  },
+  "qml/QtQuick/Controls/Basic/HorizontalHeaderView.qml": {
+    "sha256": "a20e12d2e657e69060ec6b823bd111c4689e45553be5bdea2c492fe6f0200499",
+    "bytes": 1515
+  },
+  "qml/QtQuick/Controls/Basic/impl/qmldir": {
+    "sha256": "89daa248ee0544aa92530173d3e969d4c5b05ac2122d836173cc50d069805cc8",
+    "bytes": 305
+  },
+  "qml/QtQuick/Controls/Basic/impl/qtquickcontrols2basicstyleimplplugin.dll": {
+    "sha256": "ff62fb5708dd80da649f3524799fc5f3b30317da00bd06a83b6d3c8322949fe9",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Controls/Basic/ItemDelegate.qml": {
+    "sha256": "214aa637fd80ebbe65c9b695047093e5e07dcc96da93d469deffc25b4741ce0b",
+    "bytes": 1617
+  },
+  "qml/QtQuick/Controls/Basic/Label.qml": {
+    "sha256": "b9d39a0b40f5cb60161517ee58a5305d68d26e147685a3dbb5b12e622945dce7",
+    "bytes": 336
+  },
+  "qml/QtQuick/Controls/Basic/Menu.qml": {
+    "sha256": "75fb5fbcc3e62659da00b29a983ab393487a64dafeed9226e82e5dfacf6b36ed",
+    "bytes": 1422
+  },
+  "qml/QtQuick/Controls/Basic/MenuBar.qml": {
+    "sha256": "3b78209dcc8efefa0a3680377b1d89ba69b5ff487416b0a8901931134c6c6714",
+    "bytes": 845
+  },
+  "qml/QtQuick/Controls/Basic/MenuBarItem.qml": {
+    "sha256": "94113232b1dc2d3c961d757c82339ca7cd486933bd9b8cbc1054effe0f3c5f46",
+    "bytes": 1324
+  },
+  "qml/QtQuick/Controls/Basic/MenuItem.qml": {
+    "sha256": "c9b1e22f238bf97a400faac8bba6706a7357726a4f2c8f8fb244c075e6328881",
+    "bytes": 2717
+  },
+  "qml/QtQuick/Controls/Basic/MenuSeparator.qml": {
+    "sha256": "eacc98fffc00abab53ba267d66560b45b062f0c3f4ccfdb345cdbc0e3c471936",
+    "bytes": 772
+  },
+  "qml/QtQuick/Controls/Basic/MonthGrid.qml": {
+    "sha256": "43a4472b431cffba430eff9f768594ad8e14cc5996916412737c7ff701581894",
+    "bytes": 1193
+  },
+  "qml/QtQuick/Controls/Basic/Page.qml": {
+    "sha256": "592b807bc9b8c52a4a3e353b0f34f7f992921706c8085736997276a2fd754cfd",
+    "bytes": 934
+  },
+  "qml/QtQuick/Controls/Basic/PageIndicator.qml": {
+    "sha256": "978bdc7bd76df7f7fe3b42adb489543d08cb30ddaa827416ddccf5ee966e5b88",
+    "bytes": 1142
+  },
+  "qml/QtQuick/Controls/Basic/Pane.qml": {
+    "sha256": "de75ce767ad3680ef1b1ea849f30c45c6647a494d13e7f13cf2f4aaae01995ab",
+    "bytes": 661
+  },
+  "qml/QtQuick/Controls/Basic/Popup.qml": {
+    "sha256": "c3c90311cbd82995027aabfa2bab9a8554a38bab48d09e2e32ed3f79145f5998",
+    "bytes": 922
+  },
+  "qml/QtQuick/Controls/Basic/ProgressBar.qml": {
+    "sha256": "988b5563ba4db763cbf33cf8037b6528f4d7817bda0655ced468bb7cd268c3f1",
+    "bytes": 1071
+  },
+  "qml/QtQuick/Controls/Basic/qmldir": {
+    "sha256": "a1ab2bf547c76966736e7894b90d7cde236384a51fcf64dabc43e5391c81be4e",
+    "bytes": 4045
+  },
+  "qml/QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll": {
+    "sha256": "77aacba2ed59b401269ad026ddcbdc5436b5f7c8874cb12113a738ecfe5e3a3a",
+    "bytes": 31880
+  },
+  "qml/QtQuick/Controls/Basic/RadioButton.qml": {
+    "sha256": "8c4700f6f454730fe19f072c6f921ac5f1ccc3e04f5c24cc08cbdf18c780668e",
+    "bytes": 2043
+  },
+  "qml/QtQuick/Controls/Basic/RadioDelegate.qml": {
+    "sha256": "9a9d794d56af96a21361fb29c98ad775ac618598ef8f3a83903000c7e2261ad9",
+    "bytes": 2499
+  },
+  "qml/QtQuick/Controls/Basic/RangeSlider.qml": {
+    "sha256": "bdbead55f5a49eddd6c61d7749d361dcc5a1e07aa4b4b53159fd79f71b8cc0b7",
+    "bytes": 3335
+  },
+  "qml/QtQuick/Controls/Basic/RoundButton.qml": {
+    "sha256": "dfd0aa2e498e8d12d9a5093bf9627b103bbe6e7aff231e5450a3df2167606f7a",
+    "bytes": 1963
+  },
+  "qml/QtQuick/Controls/Basic/ScrollBar.qml": {
+    "sha256": "f199cf86d387cea7009aaa11f2e6367c0b33f84d0111f4bb5ea5af843833423d",
+    "bytes": 1533
+  },
+  "qml/QtQuick/Controls/Basic/ScrollIndicator.qml": {
+    "sha256": "cfb20b93a3558ddede35fe3c9fedc7d17039e28ab8dfd2c4244b563f97b094e0",
+    "bytes": 1302
+  },
+  "qml/QtQuick/Controls/Basic/ScrollView.qml": {
+    "sha256": "40824260bb7b20a47eacbe189d9db84db8cdf5c5bf2e34f5ff49d3ae27453e92",
+    "bytes": 1055
+  },
+  "qml/QtQuick/Controls/Basic/SelectionRectangle.qml": {
+    "sha256": "29c1329550838c46adb7cc3683ae2968db3fa67c146847f63dd778429795daae",
+    "bytes": 815
+  },
+  "qml/QtQuick/Controls/Basic/Slider.qml": {
+    "sha256": "2af56aafda0a9575cd651668918f816b42a5ef66485a4edd9f5dd9c728905cc0",
+    "bytes": 2253
+  },
+  "qml/QtQuick/Controls/Basic/SpinBox.qml": {
+    "sha256": "eb01ac7454d58bc81baa0cad22442e574e32118205c88ac8d0efc5d4876219d4",
+    "bytes": 3504
+  },
+  "qml/QtQuick/Controls/Basic/SplitView.qml": {
+    "sha256": "5d9570da4f3c81bfa6d6b84970deabbceec30773372b3dae52b89a5b4a3975c6",
+    "bytes": 935
+  },
+  "qml/QtQuick/Controls/Basic/StackView.qml": {
+    "sha256": "98a088aa1b04dabdd010922be24691f9a36a9416edc1b897c40bd32e38f010c9",
+    "bytes": 1214
+  },
+  "qml/QtQuick/Controls/Basic/SwipeDelegate.qml": {
+    "sha256": "791e31c6ef1e86c1187bc11ab88ba25f6ecafcb132f1d2e7a3f1a893d8f74abb",
+    "bytes": 1592
+  },
+  "qml/QtQuick/Controls/Basic/SwipeView.qml": {
+    "sha256": "fbc75418409191b4b4ae5fd4531426cc71e8b03161e360eb2b42497eeceea9e1",
+    "bytes": 1156
+  },
+  "qml/QtQuick/Controls/Basic/Switch.qml": {
+    "sha256": "9920acf5932bd16003fcaab07850ab3594d3e9e6f1ef764d8ac992bd861a3755",
+    "bytes": 2277
+  },
+  "qml/QtQuick/Controls/Basic/SwitchDelegate.qml": {
+    "sha256": "eab165c82b3b39c92f008de7dc27e40365d20d0ce384a3440613d3cff89d7eb9",
+    "bytes": 2819
+  },
+  "qml/QtQuick/Controls/Basic/TabBar.qml": {
+    "sha256": "496c221520e5951f107717d618f4e46c7631f84d8cf3f01728c55e9304cdb7f5",
+    "bytes": 1138
+  },
+  "qml/QtQuick/Controls/Basic/TabButton.qml": {
+    "sha256": "c16e3ae3c4bb05fba3bc8ae55cfc272dcf0145afd0b6e0995d456b2bcfe0f20b",
+    "bytes": 1317
+  },
+  "qml/QtQuick/Controls/Basic/TextArea.qml": {
+    "sha256": "087a43001e0d64235219347849515a5712fa9d95d90d93a4ae781cb281a136c3",
+    "bytes": 1637
+  },
+  "qml/QtQuick/Controls/Basic/TextField.qml": {
+    "sha256": "8cc91bcebda17c5a6079d05e5de45670eb494a68b1422d1e403f50cff02836b7",
+    "bytes": 1895
+  },
+  "qml/QtQuick/Controls/Basic/ToolBar.qml": {
+    "sha256": "dbb29d2d348caba33fab0927a15bfabf69fa2cdfb3ecfe343343cb6ef922c14a",
+    "bytes": 673
+  },
+  "qml/QtQuick/Controls/Basic/ToolButton.qml": {
+    "sha256": "4a0acfa77d931f042b736c2104e84a26437cbef6b355608faabc93104b8fda8e",
+    "bytes": 1328
+  },
+  "qml/QtQuick/Controls/Basic/ToolSeparator.qml": {
+    "sha256": "506775120cefee574ccd79596b5cea40c9cb61b65914eb0d07beeca0d3f32d80",
+    "bytes": 838
+  },
+  "qml/QtQuick/Controls/Basic/ToolTip.qml": {
+    "sha256": "87e119b868bc67e0c0e0d249de4fd6ebfcdcb5d37e58f8db3f8303759791fe44",
+    "bytes": 1093
+  },
+  "qml/QtQuick/Controls/Basic/TreeViewDelegate.qml": {
+    "sha256": "1484ee0152420f67e0535ecd0f31720da46cc9baec3b57f629155b0e64401a05",
+    "bytes": 4061
+  },
+  "qml/QtQuick/Controls/Basic/Tumbler.qml": {
+    "sha256": "226db2e956bf71d99c1848e48c45867f4500368c2306ff10e8287492a062b917",
+    "bytes": 1803
+  },
+  "qml/QtQuick/Controls/Basic/VerticalHeaderView.qml": {
+    "sha256": "1e8b6ac222f9b63a397b410f3a0c81ed67144a2f73ec00e12ecbc433ea76205e",
+    "bytes": 1506
+  },
+  "qml/QtQuick/Controls/Basic/WeekNumberColumn.qml": {
+    "sha256": "41d1b700e9c24d941c7ec7936f40cc467c0b1e2f481938f09bfdceb3905d624c",
+    "bytes": 1132
+  },
+  "qml/QtQuick/Controls/impl/qmldir": {
+    "sha256": "f3ebc3b855ee44e22e0bcd3f030a52e29655ae037322d66663eba35ea05d01ea",
+    "bytes": 312
+  },
+  "qml/QtQuick/Controls/impl/qtquickcontrols2implplugin.dll": {
+    "sha256": "51c7a7270eae364360924d385cc8d22003945d4011b52d9a436fcdcd5d0a861e",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Controls/qmldir": {
+    "sha256": "8404e905753f645286ed7fa68335969106b58b7bd5ceadf89b7bc89dbfa9ba8c",
+    "bytes": 667
+  },
+  "qml/QtQuick/Controls/qtquickcontrols2plugin.dll": {
+    "sha256": "459fd8258994a19865f5e81ccda1d4a2cd6c0eb51c609bf692c31f3daa157db4",
+    "bytes": 40584
+  },
+  "qml/QtQuick/Dialogs/qmldir": {
+    "sha256": "079af6ad9deb12e4ee6db3e693e954caf25acbbb51052b1a1d93f92e6b10df2b",
+    "bytes": 290
+  },
+  "qml/QtQuick/Dialogs/qtquickdialogsplugin.dll": {
+    "sha256": "d0280acb6728066c5d62888ff33340228b1775157493aeaf9a837d39bd4f196d",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/ColorDialog.qml": {
+    "sha256": "512436395b590cfd54bb5079f4c300d4815573c874d61f7a4c9e3f93ce128626",
+    "bytes": 9013
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/ColorInputs.qml": {
+    "sha256": "f1e924de9c11a2faaf29be14ac9ddf313427cb5632d7aee9f337951518e2e890",
+    "bytes": 11050
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FileDialog.qml": {
+    "sha256": "53deead780cb120f4f1e1f518c142a0a191913afdcbb359893a86154c0c94d56",
+    "bytes": 6742
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FileDialogDelegate.qml": {
+    "sha256": "5478946e006d1fd0ca05a4bbdd9c4fbf547550281280ad0f2cdf5285a3b3f3fd",
+    "bytes": 2114
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FileDialogDelegateLabel.qml": {
+    "sha256": "ca2a512cae4305580219aeebe6f771a4d11e172863c6d2cfd21349c98e9f75dc",
+    "bytes": 2448
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FolderBreadcrumbBar.qml": {
+    "sha256": "03a617c2e8acb276abdbc60b93ee1c029c42a6a972daa3ec69278ad2972217b8",
+    "bytes": 2435
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FolderDialog.qml": {
+    "sha256": "28b9bfd72827f25336acebf8bf145104a5682ddf58789f5dd34ab6af26389b79",
+    "bytes": 3557
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FolderDialogDelegate.qml": {
+    "sha256": "0d7f14aa0aa1eb5da1f27d9f031dbfa50873e653ef2c27bcbdc65a03767dc9f3",
+    "bytes": 1914
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FolderDialogDelegateLabel.qml": {
+    "sha256": "606deba7269983f8371effb7e24312b29f967b0d375be91c65df015e30263afe",
+    "bytes": 1687
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FontDialog.qml": {
+    "sha256": "4c894a6bb6a1d724a0fe27e3ded21cd1c3b9ed62de534d8eba0f7bfc586a77af",
+    "bytes": 3788
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/FontDialogContent.qml": {
+    "sha256": "b8d3b3c0c8ec7811e6441c54c950263942c50157dd5668bb117037741d7d4239",
+    "bytes": 6745
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/HueGradient.qml": {
+    "sha256": "5a3960bb74d1a7411773839a4be7c194a3160f502dc230d8ee772b52eae29e2f",
+    "bytes": 729
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/MessageDialog.qml": {
+    "sha256": "e1f8f6279a687d0dcde457cdadd947a20770ee01892a2146db93ddbc08d98b99",
+    "bytes": 4159
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/PickerHandle.qml": {
+    "sha256": "cd70570a3f0ef2acb23537c3da959cbea67e56ab8b4e355d2e1df5365c1d17c4",
+    "bytes": 813
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qml/SaturationLightnessPicker.qml": {
+    "sha256": "f9b116435d4ddca5af8be58ad6cf9cad3ee10cc76600ef546bdbcb64230458ab",
+    "bytes": 1339
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qmldir": {
+    "sha256": "47efaad4823ea99fc4d2f890822acad912053a0982e421a44eb0f2ccdf80a188",
+    "bytes": 2749
+  },
+  "qml/QtQuick/Dialogs/quickimpl/qtquickdialogs2quickimplplugin.dll": {
+    "sha256": "84fc40687225e175b215c35095fe5cce3bae1c918c8d23f04d95555d8f6acd37",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Effects/effectsplugin.dll": {
+    "sha256": "cba2f1089a2e99d610fefa5bd0b6cd0602fa326abf8fc460ae5504ca1c730b44",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Effects/qmldir": {
+    "sha256": "ac0c9015d65b328279eb9f39ffd189ce79cf4991b4d3be44ce4e9db0a975676c",
+    "bytes": 219
+  },
+  "qml/QtQuick/Layouts/qmldir": {
+    "sha256": "be7bc0d0defd3037fd4493987ade323210f191bad527255eb32d1df15b1b8edf",
+    "bytes": 250
+  },
+  "qml/QtQuick/Layouts/qquicklayoutsplugin.dll": {
+    "sha256": "298df7ebb2dde96c7a97619c5e38e7d69eafaec3c4b1f64f029caca2cd4d5909",
+    "bytes": 30856
+  },
+  "qml/QtQuick/NativeStyle/qmldir": {
+    "sha256": "97ea95c631cd762b3e1692bea005372953c728c0a65a9d5a238faf2a594c1e2c",
+    "bytes": 2236
+  },
+  "qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll": {
+    "sha256": "7f5ed5fd69f4bfa798f794d86b1b9d90819f176890513ba5fd4aef4b6025d4e2",
+    "bytes": 786056
+  },
+  "qml/QtQuick/qmldir": {
+    "sha256": "137c386f9b2ba49fb3a3417b55096f6f1bd15a794a98613a862b490a6fe4fa79",
+    "bytes": 215
+  },
+  "qml/QtQuick/qtquick2plugin.dll": {
+    "sha256": "11506e9a11d12fe8957b8f0daf1a00f50e5230ec5a838f19109b08e1e9554e0b",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Shapes/qmldir": {
+    "sha256": "de2dab12c07574207db93315ebf5bd6ec6656d1aa506df756328f73342b2a7f9",
+    "bytes": 207
+  },
+  "qml/QtQuick/Shapes/qmlshapesplugin.dll": {
+    "sha256": "f9e2e18842d780f4c1992f6b2ef76c77901b9a4d29e69b48a3341a09037c6d82",
+    "bytes": 30856
+  },
+  "qml/QtQuick/Templates/qmldir": {
+    "sha256": "1ca5f55cfb61a44c09dda0ce92f7ccc76eaae7464cc9d049bdf726a3c7326d47",
+    "bytes": 254
+  },
+  "qml/QtQuick/Templates/qtquicktemplates2plugin.dll": {
+    "sha256": "89be9c2dd571418961451d8ec9ead8fbc3e7cd50c2a95c63474da6b7da97395e",
+    "bytes": 31368
+  },
+  "qml/QtQuick/Window/qmldir": {
+    "sha256": "cf518c3574e25f91acaec7ad8831e28c18fccfe15411672ea56809b2eb94077c",
+    "bytes": 213
+  },
+  "qml/QtQuick/Window/quickwindowplugin.dll": {
+    "sha256": "c6a6c889f24656c53001725245257f1fc068b9bc9a3d6cc905b73f99f3b2fa04",
+    "bytes": 31880
+  },
+  "qt.conf": {
+    "sha256": "9f8c895693d7d3b1afcba7a93a4fd26989caf2a018f6da282c72fc2cefe27dcb",
+    "bytes": 46
+  },
+  "Qt6Concurrent.dll": {
+    "sha256": "1967edf825a01350740017d223593cc86ea82dbf48f8be41cbbc2226306a22f8",
+    "bytes": 35464
+  },
+  "Qt6Core.dll": {
+    "sha256": "0cc62e841959fb8f6d366ea116c6f6bbc273e30f0ef90d8aa2e4adeb81fd63f8",
+    "bytes": 6159496
+  },
+  "Qt6Gui.dll": {
+    "sha256": "ca9f20d9b59d5bc321a87005b926b853ebcd6a2394823e14d3c8b5fc5702fa8c",
+    "bytes": 9285768
+  },
+  "Qt6LabsFolderListModel.dll": {
+    "sha256": "55fb45369b529bbf0334d5dbd452349961962cf5b094f14c09060534dc060c25",
+    "bytes": 110216
+  },
+  "Qt6Multimedia.dll": {
+    "sha256": "94802f20522ff2d64004265b579a7228e7377cdf38144a5d55275e5083341a15",
+    "bytes": 976520
+  },
+  "Qt6MultimediaQuick.dll": {
+    "sha256": "dd5b6f6adf94b6e1c5b8bf6f3396016d5f9bfe85f80487058b71c3203dbd4933",
+    "bytes": 262792
+  },
+  "Qt6Network.dll": {
+    "sha256": "2c2f65c70989646f06d668883c031f06fac3f8de1f459278c94cc50dfe89988d",
+    "bytes": 1755784
+  },
+  "Qt6OpenGL.dll": {
+    "sha256": "85fdcd74cd4a8f6a25a0a4adc7f1e83a1a6e7c17f85b4aec06ad0c80bf827a50",
+    "bytes": 1970824
+  },
+  "Qt6Qml.dll": {
+    "sha256": "5a322b9ea0d262dc7f9c88960a2ceb5ad353911c21f52feba2935a4e67f5f6b9",
+    "bytes": 5250184
+  },
+  "Qt6QmlMeta.dll": {
+    "sha256": "329ff4a43416da0050118aa3d215a588653b580f270d85ccb6472ac9495e12e5",
+    "bytes": 150152
+  },
+  "Qt6QmlModels.dll": {
+    "sha256": "389367c7afbbb4c5703f97bbc03440370482dd1ce4dc8b80a226c2f0b975c6b2",
+    "bytes": 739464
+  },
+  "Qt6QmlWorkerScript.dll": {
+    "sha256": "a208b780f9f9a6a9bf767ae16f2991e9f9c57c5a8fb7a1043b56e29b694a8a5c",
+    "bytes": 75400
+  },
+  "Qt6Quick.dll": {
+    "sha256": "e20c0c68f756af02fcc8603a3bcf45db1649ce5c3f42d92bddff23b04e661cc0",
+    "bytes": 6281352
+  },
+  "Qt6QuickControls2.dll": {
+    "sha256": "531924111c72eca55e3f7ec27f10980c1c12e33242888494489cdeea9b5c0493",
+    "bytes": 97928
+  },
+  "Qt6QuickControls2Basic.dll": {
+    "sha256": "e5e2b2a73573e891f9be6593ea70b9c85550612d8b446410b2dc39c765af075c",
+    "bytes": 1351304
+  },
+  "Qt6QuickControls2BasicStyleImpl.dll": {
+    "sha256": "18c5ee438603dcc4bf695c7a499d06748744355c2600945b8cd29e208359c786",
+    "bytes": 62600
+  },
+  "Qt6QuickControls2Impl.dll": {
+    "sha256": "db97d9d8758e0da7abb723b2559bfc4dcc02c9a5c908ffe04620c84bdc12446c",
+    "bytes": 288904
+  },
+  "Qt6QuickDialogs2.dll": {
+    "sha256": "552926012b90096e65fe42b17caac7280168cb60bdd120c1af85dd658881071d",
+    "bytes": 154760
+  },
+  "Qt6QuickDialogs2QuickImpl.dll": {
+    "sha256": "3e8b0b1b0c154da12cfe9b3044c07111776e04add6207f08eec38c994bdd2283",
+    "bytes": 2041992
+  },
+  "Qt6QuickDialogs2Utils.dll": {
+    "sha256": "641bfa734311887d7b0dfe295b8f6458c4e496cca0a594deb175a432da70f4ec",
+    "bytes": 47752
+  },
+  "Qt6QuickEffects.dll": {
+    "sha256": "37a870ea3a51e8c140d2c0ea21fafd62b381f381a13a57dc28f0e83fb618ff99",
+    "bytes": 389256
+  },
+  "Qt6QuickLayouts.dll": {
+    "sha256": "010bfdadd5c1c1a58df239095d12346628483b4e1b7c943c2b8d96671a961752",
+    "bytes": 205448
+  },
+  "Qt6QuickShapes.dll": {
+    "sha256": "f0d04343cbc7d643d8d901cd2353de183a11250afac1aac96614cde0afc536f1",
+    "bytes": 330888
+  },
+  "Qt6QuickTemplates2.dll": {
+    "sha256": "12abebf6cff2d266138aed8596a862770647486265037565eb2b624ac3b87775",
+    "bytes": 1868936
+  },
+  "Qt6Sql.dll": {
+    "sha256": "1cc82a24399b904b955465810f89218f485dd8227fbc625a7da36ebcce55c480",
+    "bytes": 307848
+  },
+  "Qt6Svg.dll": {
+    "sha256": "efaf94c5c757a430ec5b89fc209089b14171b5cce945db961c32264f1cc99f80",
+    "bytes": 528520
+  },
+  "re2.dll": {
+    "sha256": "079ab29d2ab0a79c2a8759b326d6f71825aa4285ca4c46dd0183abf1480225eb",
+    "bytes": 1205760
+  },
+  "README.md": {
+    "sha256": "361508509bdbd38338e3d0d12e4d22419ee8567aaa280920a5dd5c5bd8f3e5f4",
+    "bytes": 72481
+  },
+  "receivers/hfdl/dumphfdl.exe": {
+    "sha256": "76261f8bd21b3b74db265ac128325ce62a2dd635d4c2a8a722ea28ad0ca3e580",
+    "bytes": 1188864
+  },
+  "receivers/hfdl/libacars-2.dll": {
+    "sha256": "18b25456d09b15a8b306000287ee82f39f5d4c4eb2cfa35d90608ad55c60af7c",
+    "bytes": 884736
+  },
+  "receivers/hfdl/libairspyhf.dll": {
+    "sha256": "c3a4751714a91cfa3641e492623e7f8e5157063d8c6f2a8ec9d1485508d6203c",
+    "bytes": 67593
+  },
+  "receivers/hfdl/libconfig-15.dll": {
+    "sha256": "e581282cb4b44359d48c27a10139ac84ace30974cb2062d7bc6a66f137ee9096",
+    "bytes": 83823
+  },
+  "receivers/hfdl/libfftw3f-3.dll": {
+    "sha256": "0081b2b07af774467e9a8ab3b611834b616b75af8c76a6a6271c9d8fd5dc938a",
+    "bytes": 4553354
+  },
+  "receivers/hfdl/libfftw3f_threads-3.dll": {
+    "sha256": "f55ca5ab252ff35e54125f6069504331e53023fbb9110d007011b004366f9871",
+    "bytes": 35277
+  },
+  "receivers/hfdl/libgcc_s_seh-1.dll": {
+    "sha256": "6c6d3c746aa89b3a2f9f315923d58e92c2c294199d08dec78079ec4324022120",
+    "bytes": 149364
+  },
+  "receivers/hfdl/librtlsdr.dll": {
+    "sha256": "1a0857a2efd96309a66e4c72c413d87a66df701ed6c36d6f0beb2f1e10961b45",
+    "bytes": 109464
+  },
+  "receivers/hfdl/libSoapySDR.dll": {
+    "sha256": "f6904d502cf12474bc8b40ab37faaa0da3e3e0159a52cf1bf11506bf3882faf7",
+    "bytes": 678130
+  },
+  "receivers/hfdl/libstdc++-6.dll": {
+    "sha256": "d3c73ba0b5489ccf74e7bef052734731c2e6ad68a817b59858ba0c76ddb6439b",
+    "bytes": 2659216
+  },
+  "receivers/hfdl/libusb-1.0.dll": {
+    "sha256": "9858e2381221619e26a78a2824e5970c2a7ec48cdb75071c19eb7b61baa268e2",
+    "bytes": 246863
+  },
+  "receivers/hfdl/libwinpthread-1.dll": {
+    "sha256": "72bf8802de3a99d28f0bc2db9a11f281a9f9f3fa83dab2bc67e69fac3bd3d9c0",
+    "bytes": 66333
+  },
+  "receivers/hfdl/LICENSE-dumphfdl.txt": {
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "bytes": 35147
+  },
+  "receivers/hfdl/SOURCE.txt": {
+    "sha256": "9d3ab779435e801559d7e9971effaeb9c6c4d42342b69764bad25fe4cce8ede3",
+    "bytes": 184
+  },
+  "receivers/hfdl/systable.conf": {
+    "sha256": "de1ced15a2be5b948583dc7c18f8993e5c7eeacda23b1cbc0a2ce752ced17640",
+    "bytes": 3068
+  },
+  "receivers/p25/cygao-4.dll": {
+    "sha256": "e54109d748ec73543f6ed4e2a6d8c0fd9405d2e5d3dc0afad832518639b4d734",
+    "bytes": 56851
+  },
+  "receivers/p25/cygarchive-13.dll": {
+    "sha256": "d0d426eb8d2a292b4c01453e43185e67c34584fe34bb0bc48e291b964433a6a3",
+    "bytes": 770067
+  },
+  "receivers/p25/cygargp-0.dll": {
+    "sha256": "4ad16545e6b4d876d038f56218f2eed8b8a968b116c5ccf10f900e0b41d8f471",
+    "bytes": 45075
+  },
+  "receivers/p25/cygassuan-0.dll": {
+    "sha256": "a17a4ca0332c1704c8e423cf3330a225294d03669cb1819c20d3b2cbcd7f0822",
+    "bytes": 68115
+  },
+  "receivers/p25/cygassuan-9.dll": {
+    "sha256": "540f7aac0bdaac07137ec28f2be6f8cb142c6a08392434863e0702c5f42b20b8",
+    "bytes": 68627
+  },
+  "receivers/p25/cygasyncns-0.dll": {
+    "sha256": "16e7f89097f4b6ec8181bc6a360995b7f338bb2b252ae3a3b3b3d8acfd5172dd",
+    "bytes": 19987
+  },
+  "receivers/p25/cygatomic-1.dll": {
+    "sha256": "b674341fa99c8a72be61fd3b3bb6a6f3669d0da2e4e86563e63afe406be05d99",
+    "bytes": 28691
+  },
+  "receivers/p25/cygattr-1.dll": {
+    "sha256": "be8b08ef57445109bc9b418ea2e5eddcda6d8c7501578ba6c14f170d306a25ef",
+    "bytes": 16915
+  },
+  "receivers/p25/cygavahi-client-3.dll": {
+    "sha256": "4e7b54df264e050b9406363adf4c682d1fb73f6cbc05ee0b9a0f5ae99284b9ba",
+    "bytes": 63507
+  },
+  "receivers/p25/cygavahi-common-3.dll": {
+    "sha256": "c4480b49eb1419c3690d61f5cb5b0a3272e0691ad9c202af79e238d2bb01751c",
+    "bytes": 44051
+  },
+  "receivers/p25/cygavahi-wrap.dll": {
+    "sha256": "b693eef20837de68cdc04351021886ae7d83991bcdc2e3590976c2e0f84585ce",
+    "bytes": 11795
+  },
+  "receivers/p25/cygblkid-1.dll": {
+    "sha256": "e431acc89d16d022e82cd0856b1de005c054f8755be18daed77023965ff5a1ac",
+    "bytes": 292883
+  },
+  "receivers/p25/cygbrotlicommon-1.dll": {
+    "sha256": "12418733fe4e78e4b544113ed390562b7dd9fdf4f56b98aba7e7db22fb9ca890",
+    "bytes": 136723
+  },
+  "receivers/p25/cygbrotlidec-1.dll": {
+    "sha256": "6849001b8a7f9257ddcb383af38fb1071f1eeb43abfce5312fb4b41b173b66e7",
+    "bytes": 50707
+  },
+  "receivers/p25/cygbz2-1.dll": {
+    "sha256": "11d0b99a555eb6d209df5e761237622188b8cbddb931857bfd278bac31790aa1",
+    "bytes": 68115
+  },
+  "receivers/p25/cygcares-2.dll": {
+    "sha256": "abcc2efca55a2bb5614564fcaa59358c6ca616b8d3c0eadc37bdac5e0ebf2b06",
+    "bytes": 194067
+  },
+  "receivers/p25/cygcli.dll": {
+    "sha256": "cd8fbab7a1625cca255bf0b9f1bac2df3ad2d31cee21b7cb79831007e8d52ccc",
+    "bytes": 12307
+  },
+  "receivers/p25/cygcodec2-1.2.dll": {
+    "sha256": "8aacf239f70cd01f0e8a5b9965512f123d757c09b249d92771051b84675595d8",
+    "bytes": 2286567
+  },
+  "receivers/p25/cygcom_err-2.dll": {
+    "sha256": "af11e5590d862ca057f4ab3263ef60aea45295f65e0ef7ab6693f8691e4cfd79",
+    "bytes": 12819
+  },
+  "receivers/p25/cygcrypt-2.dll": {
+    "sha256": "593f3450dc4cce77f315ce44153fa215691ccf337098025cf1677ed1fac272e0",
+    "bytes": 221715
+  },
+  "receivers/p25/cygcrypto-1.1.dll": {
+    "sha256": "e82da2c0284178edc5015989f6473f400e56e585ad48f3ecc9ef68690740b05b",
+    "bytes": 2546707
+  },
+  "receivers/p25/cygcrypto-3.dll": {
+    "sha256": "326f06a31a53b5bb4300ec87ccd57c8c8ff1dc11c28dcb47066823dc79974afc",
+    "bytes": 5330963
+  },
+  "receivers/p25/cygcurl-4.dll": {
+    "sha256": "e45fe1ba257caa88935b60f26cb3c5f6e704a99fe68ed01baee7b2515d8179d2",
+    "bytes": 849939
+  },
+  "receivers/p25/cygdb-5.3.dll": {
+    "sha256": "5184353544ed347dcf8093ee81013a8e665296e33445df12369c90db74577602",
+    "bytes": 1588755
+  },
+  "receivers/p25/cygdb_cxx-5.3.dll": {
+    "sha256": "a185d090cb35750ff93e2308ead770a8858f63e56a03eb9f0a833685abe83b47",
+    "bytes": 121363
+  },
+  "receivers/p25/cygdb_sql-5.3.dll": {
+    "sha256": "24afcf8a00d2f65adbc1219d90bdc23b20635e2b7342114385f08d864dd6349b",
+    "bytes": 582675
+  },
+  "receivers/p25/cygdbus-1-3.dll": {
+    "sha256": "5a3de8e11d17b7a4025de1446e75c3a19e6de84e9354d0dd0d3a124ae27e1ed5",
+    "bytes": 297491
+  },
+  "receivers/p25/cygedit-0.dll": {
+    "sha256": "8e6f1cb283bd74816293a54b56bdcc08e229ace7005cb3adcbcfa6db904d2112",
+    "bytes": 176659
+  },
+  "receivers/p25/cygexpat-1.dll": {
+    "sha256": "819242a92aacffabf2950140f65e821ab80e3e4969ab9ed0ba11932b3aea386f",
+    "bytes": 163347
+  },
+  "receivers/p25/cygfdisk-1.dll": {
+    "sha256": "f7f210bee6444574c368e8e67a3709419d5e540c5d83aa378947a553ae4de568",
+    "bytes": 400915
+  },
+  "receivers/p25/cygffi-6.dll": {
+    "sha256": "8283870a76bd0c344b2444351eac29e08a78da90833ee9474bf5c100d27f08da",
+    "bytes": 27155
+  },
+  "receivers/p25/cygffi-8.dll": {
+    "sha256": "6b81532b79a696de0c1141de7c5240c2d47323a94868425191eb83e462f39a1a",
+    "bytes": 30227
+  },
+  "receivers/p25/cygfftw3-3.dll": {
+    "sha256": "8918551e88537e118cc3d109c676e0ef0ec85561a8bb4a3403735df98bc0882a",
+    "bytes": 2179603
+  },
+  "receivers/p25/cygfftw3_threads-3.dll": {
+    "sha256": "3b859d8abce570c40d841d28dc50cfb37822792d3d836e7ae5c96fcc1b2e00e6",
+    "bytes": 26131
+  },
+  "receivers/p25/cygfftw3f-3.dll": {
+    "sha256": "172999b59f07ac02ac344e831455c16e39e13d1014ba80b9a617001697ecec4a",
+    "bytes": 2202643
+  },
+  "receivers/p25/cygfftw3f_threads-3.dll": {
+    "sha256": "865d103ece12c0e402e19cecf61c9c176b2270a6f2f0e7891eb1efa08014f751",
+    "bytes": 26131
+  },
+  "receivers/p25/cygfftw3l-3.dll": {
+    "sha256": "0c368cee47a3509e9f11c89bf6c83f06216df2e59d69ab09f988179d0a36c0db",
+    "bytes": 889875
+  },
+  "receivers/p25/cygfftw3l_threads-3.dll": {
+    "sha256": "5667df36d6138b73a829333f83dd5a95cbbe5109757de0c5cfaf37c87562ec92",
+    "bytes": 26131
+  },
+  "receivers/p25/cygfido2-1.dll": {
+    "sha256": "de523e59c5a22ce075a3a01535ca72afb91c9ec9e914da2b8d9a6d97e2dd8f50",
+    "bytes": 218643
+  },
+  "receivers/p25/cygFLAC++-11.dll": {
+    "sha256": "e228c8bc38a9059109dda49e4d31c214f6ad4bff1015847a52cb1e51093af1da",
+    "bytes": 76307
+  },
+  "receivers/p25/cygFLAC-14.dll": {
+    "sha256": "7eb2d509e17235ff132f64f90855974e2d0610cfc8fd2450a84e974a557000a8",
+    "bytes": 399891
+  },
+  "receivers/p25/cygFLAC-8.dll": {
+    "sha256": "b831ffb7afcd873ccbec415738031558f3087e9e250e0fc7eb035ba7b6dbdb53",
+    "bytes": 483859
+  },
+  "receivers/p25/cygformw-10.dll": {
+    "sha256": "623c6c1a0c7b8e0c602ffb97391e1d314f03672d227964c29cf9982d74699abd",
+    "bytes": 61459
+  },
+  "receivers/p25/cyggc-1.dll": {
+    "sha256": "48366a8064274e9d1949f665f94cc19daccb7c23279a93a253e047a46ae55b2b",
+    "bytes": 145939
+  },
+  "receivers/p25/cyggcc_s-seh-1.dll": {
+    "sha256": "a91fd8cc452a5624b5befd8d372aee50f228e0e64e2cf6aa2fed6c3c20db8294",
+    "bytes": 142867
+  },
+  "receivers/p25/cyggcrypt-20.dll": {
+    "sha256": "9d82bd7500e253dbe71643346c4cb8e4eb977225f29371361de29c71002d7a0f",
+    "bytes": 1031187
+  },
+  "receivers/p25/cyggdbm-6.dll": {
+    "sha256": "c5afce0ae1f52677a22d63d6f7ffc06ad204a872c132045e03635863725396ad",
+    "bytes": 58899
+  },
+  "receivers/p25/cyggdbm_compat-4.dll": {
+    "sha256": "dae83aac659b1f060baee070ba414b8fa205d7da6f7619c44cbae142d634037f",
+    "bytes": 13331
+  },
+  "receivers/p25/cyggio-2.0-0.dll": {
+    "sha256": "6cdb291e8a54ab374f4d3fac60949e9647e466851c42e8e6b66c9514eaa66b77",
+    "bytes": 1780243
+  },
+  "receivers/p25/cygglib-2.0-0.dll": {
+    "sha256": "53ddf3bb98b65aa484b2ad70b40363310a28818321b8936a8e5abb7297990e87",
+    "bytes": 1293843
+  },
+  "receivers/p25/cyggmodule-2.0-0.dll": {
+    "sha256": "f34c7ee90322f9f95cbfe6e52ef4659b4da643f8f0cc98108acb632c605e7a1f",
+    "bytes": 15891
+  },
+  "receivers/p25/cyggmp-10.dll": {
+    "sha256": "9472f30c7f9e61c01e410a81bfe7027aa78a073544491c8ab750299e7625129d",
+    "bytes": 604691
+  },
+  "receivers/p25/cyggnutls-30.dll": {
+    "sha256": "4e294331cca319b0c16a751377ce5a6f3727e4da4a8296265ee2bfff3c00a5aa",
+    "bytes": 2026003
+  },
+  "receivers/p25/cyggobject-2.0-0.dll": {
+    "sha256": "cc13497d787a3c0c979d5062b2e42afa18993ccc56cec585585c4e0cf8b2fabc",
+    "bytes": 339475
+  },
+  "receivers/p25/cyggomp-1.dll": {
+    "sha256": "3b1858b1de9cb0766badb7a2844cd4b07cb0b4b679fcf0174c199045410bf879",
+    "bytes": 268819
+  },
+  "receivers/p25/cyggpg-error-0.dll": {
+    "sha256": "5b15fe903b2dce31383508c8e86b86d82f59090e7319708d2f677db9a1259636",
+    "bytes": 153619
+  },
+  "receivers/p25/cyggpgme-11.dll": {
+    "sha256": "be63430b021d1b191aa68de36eb4dec907c0d032074daf85cb4f2a5847de81b9",
+    "bytes": 327187
+  },
+  "receivers/p25/cyggsm-1.dll": {
+    "sha256": "e059b8c967e9983ca00a1da50f26e67e01239f5efd4bc12820bda344dbe0402f",
+    "bytes": 50707
+  },
+  "receivers/p25/cyggssapi_krb5-2.dll": {
+    "sha256": "fce274e1939b48967e786217cded4a311e5162a17533cf687def51a408ee51b1",
+    "bytes": 280595
+  },
+  "receivers/p25/cyggthread-2.0-0.dll": {
+    "sha256": "d9c590a48bd88be27fbda1fb037b1b2e9aa08620715c88b0cbd2a68f88f2aeab",
+    "bytes": 8723
+  },
+  "receivers/p25/cygguile-3.0-1.dll": {
+    "sha256": "a753a5c251ce46714156bc0905a81e7c97b055ecda1eb0b2eba90948836a68e7",
+    "bytes": 1211923
+  },
+  "receivers/p25/cyghistory7.dll": {
+    "sha256": "87e788e95bba908549c239632c1ca6997f34f1dab5a2e4375e4a097f0b1a4dca",
+    "bytes": 36883
+  },
+  "receivers/p25/cyghistory8.dll": {
+    "sha256": "c0f2d57a468455c7a5094e7b175c2db427f258f65da6881f33bc7e8e025f72f6",
+    "bytes": 40979
+  },
+  "receivers/p25/cyghogweed-7.dll": {
+    "sha256": "533726f7a5572a8919001c867f57c2bbe88184b8c86604409f986fba946b0b42",
+    "bytes": 264211
+  },
+  "receivers/p25/cygICE-6.dll": {
+    "sha256": "359c8db99cf9c50fd485b6df78c210d6ae707db313bf2cf9f872ebbbe1d314b4",
+    "bytes": 85011
+  },
+  "receivers/p25/cygiconv-2.dll": {
+    "sha256": "87fc74dfe2163ac92fa84bee47a6027345e0643a277d23a7011f693d5cc51969",
+    "bytes": 1104915
+  },
+  "receivers/p25/cygid3tag-0.dll": {
+    "sha256": "d4b49fed33b50d05ed7189d61a01b8c64658d06c8a7f81408a08375eeae5b538",
+    "bytes": 68627
+  },
+  "receivers/p25/cygidn2-0.dll": {
+    "sha256": "b3be2ed5235fe99885370ad9af084dd305d768f7299e315ce37138e6f2f5047d",
+    "bytes": 350739
+  },
+  "receivers/p25/cygintl-8.dll": {
+    "sha256": "a5c9bb48a445a426168897d873d76094ce2cd6b608bb8ed4541173a86e4ab7ec",
+    "bytes": 108051
+  },
+  "receivers/p25/cygisl-23.dll": {
+    "sha256": "5a37b9639d27aed9c918827154ea8644456504646c815a440d37c7a3e40dd82c",
+    "bytes": 1750035
+  },
+  "receivers/p25/cygjsoncpp-26.dll": {
+    "sha256": "b68238c132ed7ccd15c00b946ff5f8ff7ad80c4f811f4dcb0b8dc653d77f4e4a",
+    "bytes": 194579
+  },
+  "receivers/p25/cygk5crypto-3.dll": {
+    "sha256": "a63a6f92ad42b3aeef4600024969a3d3462a4fd286632ad128814ebe51df82bb",
+    "bytes": 196115
+  },
+  "receivers/p25/cygkrb5-3.dll": {
+    "sha256": "ff82f984da344b581ff6e2fadcb96406bf83b46b3227f5f470ba955c661099d3",
+    "bytes": 772115
+  },
+  "receivers/p25/cygkrb5support-0.dll": {
+    "sha256": "a4cb81f060ad42f8887c75a3bdcaa2d47e500decf430f134bf6bccb8ff22c77b",
+    "bytes": 37907
+  },
+  "receivers/p25/cyglber-2-4-2.dll": {
+    "sha256": "412ca921ae9786020feadb275c04fa469d83539f5ab70554e51c351ce8efa2e4",
+    "bytes": 48659
+  },
+  "receivers/p25/cyglber-2.dll": {
+    "sha256": "8f75f7cb0fd2dd9783f7af58823095e2654c2764913a638ae15be3dbe5ab64d0",
+    "bytes": 48659
+  },
+  "receivers/p25/cygldap-2-4-2.dll": {
+    "sha256": "0eabaebc7f4131783c007b2e801bcf99d48c7dbbfff83fe24d2c9d9a34f4b2c8",
+    "bytes": 331283
+  },
+  "receivers/p25/cygldap-2.dll": {
+    "sha256": "6908c027c15ce78c9fb08fe978658c1ced00f42c6c7c01b2b57ca49118817494",
+    "bytes": 331283
+  },
+  "receivers/p25/cygldap_r-2-4-2.dll": {
+    "sha256": "b2f9c750e02791cd9be5f17ae552d29381dc15c2b4d85d46ab4c6fbac63eeba3",
+    "bytes": 331283
+  },
+  "receivers/p25/cygltdl-7.dll": {
+    "sha256": "1fc1bfcee9a84cfcbcfd6248983f5724865407cc326384bcaae2a3d4cb9f7820",
+    "bytes": 36371
+  },
+  "receivers/p25/cyglz4-1.dll": {
+    "sha256": "3e3dfc59ae25614f6cce649f6881ef9dbdea04bb0fd0e029a77edad3c34da266",
+    "bytes": 138771
+  },
+  "receivers/p25/cyglzma-5.dll": {
+    "sha256": "3db1f3c8bfad81f9d0c9cbcc7c921f4067890a8ba1d303c7202efeaacc7714b7",
+    "bytes": 178195
+  },
+  "receivers/p25/cyglzo2-2.dll": {
+    "sha256": "2d3555c3cd3b5e294c95f7c5c8609bd212349632505ececdd2799f255e4c084f",
+    "bytes": 134675
+  },
+  "receivers/p25/cygmad-0.dll": {
+    "sha256": "d8306973be450c72e4241cd78850b461dbda20eadd40f56817acff9ff1107784",
+    "bytes": 125971
+  },
+  "receivers/p25/cygmagic-1.dll": {
+    "sha256": "69c4e7de6a1d73bdfd27e10c1e695044bb7cbbf0dd2cae916005ab0e7e1afd98",
+    "bytes": 161299
+  },
+  "receivers/p25/cygman-2-13-1.dll": {
+    "sha256": "57f927cd9431067a1d315e0c30f0e643839e4af6e4d4c41d5dac855437b35fdf",
+    "bytes": 305171
+  },
+  "receivers/p25/cygmandb-2-13-1.dll": {
+    "sha256": "1323d26eb9d4d43d99b3b6eafdfbffea33b3703254994d0c9933235bdb6162df",
+    "bytes": 24083
+  },
+  "receivers/p25/cygmbe-1.dll": {
+    "sha256": "9ebcf33187cc41b936504abc331883bfdad906ac6075bf1a41f13e6818a9436d",
+    "bytes": 184872
+  },
+  "receivers/p25/cygmenuw-10.dll": {
+    "sha256": "59f4ef5304b68ed0c1e40d0cf6a053ac45590bce902943f1bbb665bf9f4ca4f0",
+    "bytes": 29715
+  },
+  "receivers/p25/cygmetalink-3.dll": {
+    "sha256": "6d3a4c50d5e93b936c675c221601e13b89ea718e68918c2036ed1a00c92603d7",
+    "bytes": 46611
+  },
+  "receivers/p25/cygmp3lame-0.dll": {
+    "sha256": "882dc37e5df38069cf43a22253e6917fc6530af4886ca34fd364efac7fced1cb",
+    "bytes": 286227
+  },
+  "receivers/p25/cygmpc-3.dll": {
+    "sha256": "1d167e7c29aef1fa578e26ae9fd505dd2ce5c0f49eb50c9b560a2c1a33f8d9ee",
+    "bytes": 124947
+  },
+  "receivers/p25/cygmpfr-6.dll": {
+    "sha256": "26079e55fb0d43811387f9d4b9504cb20a871028db4002cfc40622c61212cc89",
+    "bytes": 669203
+  },
+  "receivers/p25/cygmpg123-0.dll": {
+    "sha256": "b5df69a8c9e77bbcf6d928e3649d828f75861b54d69c32422a49c73aef05b98f",
+    "bytes": 354835
+  },
+  "receivers/p25/cygncurses++w-10.dll": {
+    "sha256": "1ba20c93208f4c341b0c79ad2f945578fe925c6d42e6d0303c55217188fc75d3",
+    "bytes": 56851
+  },
+  "receivers/p25/cygncursesw-10.dll": {
+    "sha256": "16e16118c54a1edc8181ef481b11585011f1c6c19668b11399742fde5c6f1f45",
+    "bytes": 345107
+  },
+  "receivers/p25/cygnettle-8.dll": {
+    "sha256": "3fdecbff1fe4dd184701a383993a7406f4ce935ff9b0dd1f79f3f06cb95a43e1",
+    "bytes": 301075
+  },
+  "receivers/p25/cygnettle-9.dll": {
+    "sha256": "cc1e80c85d60aeb4c9a2b8da44c99ab8baf2732224c432893bfd24f63b9ddb0a",
+    "bytes": 315411
+  },
+  "receivers/p25/cygnghttp2-14.dll": {
+    "sha256": "853e08203e7f113bfa401a262210afeb123f85f9660ae0dd70538ad4364d5608",
+    "bytes": 169491
+  },
+  "receivers/p25/cygobjc-4.dll": {
+    "sha256": "4655018dd42f003ed4e7bf845e238f02569dbdcde3ab829f8505b574c6b5ba5e",
+    "bytes": 68627
+  },
+  "receivers/p25/cygogg-0.dll": {
+    "sha256": "d3771d6c68faf191ebf4a2fdac47fd1ddd727ae01d15a7da0142991060e637b6",
+    "bytes": 28691
+  },
+  "receivers/p25/cygopus-0.dll": {
+    "sha256": "99c0ac99b61e75a34792c863c64602394eae37bcd9bfcc5d8ba7d2975a5e9025",
+    "bytes": 608768
+  },
+  "receivers/p25/cygopusfile-0.dll": {
+    "sha256": "40492d4994704e7d46824f7c55dead0c918e774576ef16a7fac0db8abffc87a3",
+    "bytes": 45075
+  },
+  "receivers/p25/cygopusurl-0.dll": {
+    "sha256": "2eaece6f820eeed8037904e016a0b5c23c69a402395f0197eab889f2f3e48890",
+    "bytes": 35859
+  },
+  "receivers/p25/cygorc-0.4-0.dll": {
+    "sha256": "e56976401bbd6a2b19f51cba05754a9397b7dd0c18e2a8e2a559e1567aec6161",
+    "bytes": 986643
+  },
+  "receivers/p25/cygorc-test-0.4-0.dll": {
+    "sha256": "af07e776d3644ae0f74d8ef2548e7be9174ec3cca9f6b34b076cc94655376041",
+    "bytes": 32275
+  },
+  "receivers/p25/cygp11-kit-0.dll": {
+    "sha256": "4a37979b9412093f9663bf5fe4b0489da6b35d80efcc6be54f85db709ea3ecec",
+    "bytes": 1044499
+  },
+  "receivers/p25/cygpanelw-10.dll": {
+    "sha256": "3e06bf284bfe3fbc7c4ce8c07946ad6dce8b2544cb94246280ae01ae2fb8456b",
+    "bytes": 13331
+  },
+  "receivers/p25/cygpcre-1.dll": {
+    "sha256": "879ce1d884eea971a40fc2acbfe5939c53c3391f7113d6cdfd2eab7e0c732294",
+    "bytes": 508947
+  },
+  "receivers/p25/cygpcre2-16-0.dll": {
+    "sha256": "002ddd290f1ff49696f51b6128f03eeef2d95833e504f1fb75b0823b5759d190",
+    "bytes": 640531
+  },
+  "receivers/p25/cygpcre2-32-0.dll": {
+    "sha256": "b11efdc1f40a2365522a071861a2c1c8a38c50ecacfa9220489b7d50353580b1",
+    "bytes": 608787
+  },
+  "receivers/p25/cygpcre2-8-0.dll": {
+    "sha256": "c4e4285d5c757b20d0067cf53c727eb485c3d4a90fe98daf201c127e06d54ba2",
+    "bytes": 696339
+  },
+  "receivers/p25/cygpcre2-posix-3.dll": {
+    "sha256": "effd28993594e70df19061701357d3dd6cc598fa9ba2a9af9c06bd1f63d5d525",
+    "bytes": 10259
+  },
+  "receivers/p25/cygperl5_40.dll": {
+    "sha256": "25d0d79a3b4e2bc128d48b4c95cdd54140564a4bcd3c90fcb38c2642cd983491",
+    "bytes": 3921939
+  },
+  "receivers/p25/cygpipeline-1.dll": {
+    "sha256": "e717ba7a2f0a119cdb329711e01baaddff047cb9226eb4df6e1e283a4f1665e0",
+    "bytes": 66067
+  },
+  "receivers/p25/cygpkgconf-7.dll": {
+    "sha256": "e01b3daffd8730d7d79e2c4b483294ec17f285d613ea032e6e3b2d8117e5ea93",
+    "bytes": 70163
+  },
+  "receivers/p25/cygpng16-16.dll": {
+    "sha256": "d3e8d68a6d70098b515af94884519227bacff9f8776dfa1463bd0dc923fb166a",
+    "bytes": 195603
+  },
+  "receivers/p25/cygpopt-0.dll": {
+    "sha256": "c2da8f536bb18bf88f488c63287285c67fded43f6200b98113b515ccc879417f",
+    "bytes": 43027
+  },
+  "receivers/p25/cygprotocol-cli.dll": {
+    "sha256": "2a6190aee6dfaeda3c92b8f9b0bdb44ffec0ac5b2514211ff52ce3c5eb8d0446",
+    "bytes": 12307
+  },
+  "receivers/p25/cygprotocol-http.dll": {
+    "sha256": "0432d50bca2cb5a256c81711b045e4a8b00b90506afbabb9b49866e42ca6fe6b",
+    "bytes": 30739
+  },
+  "receivers/p25/cygprotocol-native.dll": {
+    "sha256": "ee29e57af39d8b3f7347d0fcf44ec96a1f1680b62ce2686a41fb735ee1526e17",
+    "bytes": 136211
+  },
+  "receivers/p25/cygprotocol-simple.dll": {
+    "sha256": "4cc025e849c8614b9d79820e2fe2c9eea1e4fd0d8dd8e6bf3e2539b6cfa5f81c",
+    "bytes": 28691
+  },
+  "receivers/p25/cygpsl-5.dll": {
+    "sha256": "047e6b19b4aee43dd800d378df4ce6ff05750a75967db141e90f311904670f06",
+    "bytes": 70675
+  },
+  "receivers/p25/cygpulse-0.dll": {
+    "sha256": "30c1e3d76736cf6af283b3986d165ae7e22bb78d05a10a25f27ee11f8b4d29d2",
+    "bytes": 311315
+  },
+  "receivers/p25/cygpulse-mainloop-glib-0.dll": {
+    "sha256": "bddad27eaab86799528f9210433e763cfca9be18b594d364bdd1236ea6a48820",
+    "bytes": 17427
+  },
+  "receivers/p25/cygpulse-simple-0.dll": {
+    "sha256": "058a2a55b9768e8b8226ebf3bc52b040482d2e1a60ae6896eccf72b123871ad8",
+    "bytes": 16403
+  },
+  "receivers/p25/cygpulsecommon-17.0.dll": {
+    "sha256": "d3c911d9168904fdc59c14c88cd074bb913be7374c3f9fe78dbeee00163c408c",
+    "bytes": 480787
+  },
+  "receivers/p25/cygpulsecore-17.0.dll": {
+    "sha256": "bc082c93966e907935401fddbf2044982988fd1714e5030ab131e7201c560970",
+    "bytes": 728595
+  },
+  "receivers/p25/cygquadmath-0.dll": {
+    "sha256": "1d0279d2b969626d6e7b1da230ca8810484f0592682bc3ecfb585058671090d2",
+    "bytes": 366099
+  },
+  "receivers/p25/cygreadline7.dll": {
+    "sha256": "7be2304a90085391f5014450a7c949e14a002f79e2864a3e1e977bcf6c057e27",
+    "bytes": 262675
+  },
+  "receivers/p25/cygreadline8.dll": {
+    "sha256": "4041e822bb31161addc1f3eec0bb1676b05a64929e15567aaf56aaa87e834f1b",
+    "bytes": 277523
+  },
+  "receivers/p25/cygrhash-0.dll": {
+    "sha256": "1ffcf148c0689774ee8b1c403c3d527e64bb327f52f3cdfbd3fc3ddb02dffa86",
+    "bytes": 194560
+  },
+  "receivers/p25/cygrtlsdr-0.dll": {
+    "sha256": "2366e2b41fb518ad71429e12aa815279632dcbad5dc60e6916942225aa511e24",
+    "bytes": 132141
+  },
+  "receivers/p25/cygsamplerate-0.dll": {
+    "sha256": "35cd0a58d32f0febbb74090fb66bb4db954c4bd97e057a54e25c27cb84622a28",
+    "bytes": 1494035
+  },
+  "receivers/p25/cygsasl2-3.dll": {
+    "sha256": "c3b73c16533352a7ba35f3cd2603f49c62abafd302c57f614520e8d1e623ffc7",
+    "bytes": 101395
+  },
+  "receivers/p25/cygSM-6.dll": {
+    "sha256": "91ff494aef8d5072cd789ac4220edbb2469e54bac800ea4079dd170fd224eed2",
+    "bytes": 30739
+  },
+  "receivers/p25/cygsmartcols-1.dll": {
+    "sha256": "6433561b1a85fce2fa61728bd4881d6e45cea4a5e5ea12119655a731eeddc557",
+    "bytes": 227859
+  },
+  "receivers/p25/cygsndfile-1.dll": {
+    "sha256": "c91c2366114dfbe4b724cffa50c9145f6feaf20b6d06f14972303fa4658de2ce",
+    "bytes": 502291
+  },
+  "receivers/p25/cygsox-3.dll": {
+    "sha256": "393452b1982dcab9aad99866878302816ca585169f3ccd54280446be27b92cfd",
+    "bytes": 549907
+  },
+  "receivers/p25/cygsoxr-0.dll": {
+    "sha256": "3ce8c0c6da036670ebd7efe9f89680777d9f9ef8e57b82e32ea10e45ab97532d",
+    "bytes": 199699
+  },
+  "receivers/p25/cygspeexdsp-1.dll": {
+    "sha256": "0cba650c89064e8345a138e215a458eb650fa936dd5487d1a1f50df0074b1096",
+    "bytes": 72723
+  },
+  "receivers/p25/cygsqlite3-0.dll": {
+    "sha256": "8b8818fd96b8bd31fa664527ba923ec4517050f7122ec1e8aebc423c05b39828",
+    "bytes": 1482259
+  },
+  "receivers/p25/cygssh2-1.dll": {
+    "sha256": "6f7494bc88b9e449559503f190f8f47e5d66f30a5e334a70666e3dbb55e6acf7",
+    "bytes": 253459
+  },
+  "receivers/p25/cygssl-1.1.dll": {
+    "sha256": "c3059c56ca15d482934f2c6e724554523b6d3684a62d27810373b7cec61c2229",
+    "bytes": 523795
+  },
+  "receivers/p25/cygssl-3.dll": {
+    "sha256": "d9c5d081c2dd33c4353301f2f24525ae46f4fefbe7a253b1b2e61b9a78164e54",
+    "bytes": 973843
+  },
+  "receivers/p25/cygstdc++-6.dll": {
+    "sha256": "94e07a199797ee0bd4b2d772fb90e0a471c6b7690c1ae4cab778b9525429fa50",
+    "bytes": 2316819
+  },
+  "receivers/p25/cygtasn1-6.dll": {
+    "sha256": "105e41d94eb3174bec990d20f64345c41ad8dcddae2f1809f346de1a7cf126a6",
+    "bytes": 72723
+  },
+  "receivers/p25/cygtdb-1.dll": {
+    "sha256": "4a99a05e0db1e274b19e3c82bab3fba9fa1770f981c868893e9c541346e9189b",
+    "bytes": 76307
+  },
+  "receivers/p25/cygticw-10.dll": {
+    "sha256": "fe78a49139b51f4fa93624df9e5ebb0d6138bc2d3f1e027e9fb825bb59430150",
+    "bytes": 60435
+  },
+  "receivers/p25/cygtwolame-0.dll": {
+    "sha256": "b0e3c5d1f230b47bd432f1a665a1d3092cb1f5f189b6e9b23e7e80237d06b27a",
+    "bytes": 126995
+  },
+  "receivers/p25/cygunistring-5.dll": {
+    "sha256": "1aca982745281a1344b8773f8631e93b8a411343fe1cf37c427a5b5df2633b79",
+    "bytes": 2119699
+  },
+  "receivers/p25/cygusb-1.0.dll": {
+    "sha256": "8c1ff2829ceabb3c9abc7683106b08cd0eabc1eb607c263193c8be1e47367d96",
+    "bytes": 126483
+  },
+  "receivers/p25/cygusb0.dll": {
+    "sha256": "e4fc921c52a58bf7ddf73dcbe5298adb6d225f748d1aabdb33eecf08cf8ea862",
+    "bytes": 74771
+  },
+  "receivers/p25/cyguuid-1.dll": {
+    "sha256": "9301d11485416cd1471f04b75b5ed2bb752e3d615174eae168b45c221ac9a49e",
+    "bytes": 28179
+  },
+  "receivers/p25/cyguv-1.dll": {
+    "sha256": "39a8c5396c4b323c45968039d20494ccfd21b9fbd177fa0fd15390f7a9ac49b9",
+    "bytes": 157203
+  },
+  "receivers/p25/cygvorbis-0.dll": {
+    "sha256": "9f6523f60ae002a40f6e5762bc78b6bf2fb83c4b81d1a0e2e245143337d89500",
+    "bytes": 168979
+  },
+  "receivers/p25/cygvorbisenc-2.dll": {
+    "sha256": "6268cc9a5070fe34c465290900adb2c71d0bc9f3640b036f299b2a87c20a9146",
+    "bytes": 620563
+  },
+  "receivers/p25/cygvorbisfile-3.dll": {
+    "sha256": "8c4752084dff268d78d50a2bd030ca2c71887ead84e6bb2945dd1c954aabe3d5",
+    "bytes": 30739
+  },
+  "receivers/p25/cygwavpack-1.dll": {
+    "sha256": "512c831634a006407aa65a341f8261b20c9804393cabe1e78258982e11d37e4b",
+    "bytes": 176659
+  },
+  "receivers/p25/cygwin1.dll": {
+    "sha256": "d66788fce4ef1ce787fc1a83f2dd1e063e58bbf0d48ad93164ee195a983c035e",
+    "bytes": 3234357
+  },
+  "receivers/p25/cygwrap-0.dll": {
+    "sha256": "e647a472e69e721f40435a5c9413febc6f3538f894949a6263b0ea912d4c3369",
+    "bytes": 31763
+  },
+  "receivers/p25/cygX11-6.dll": {
+    "sha256": "032ce4b80d774a960489c763d3783dd65cf96c0a768a9ad679a10deb56d8bb23",
+    "bytes": 1201171
+  },
+  "receivers/p25/cygX11-xcb-1.dll": {
+    "sha256": "2f8f66b7c67cac55df39d17c10077ad7da61b0ba1254a8612b0d998516332324",
+    "bytes": 8211
+  },
+  "receivers/p25/cygXau-6.dll": {
+    "sha256": "21b3941b1652c43d1b4b6c89f60db6f5513f9a7de6762b4e0682af78b067efa9",
+    "bytes": 12307
+  },
+  "receivers/p25/cygxcb-1.dll": {
+    "sha256": "9c00d655117145870337732e4d2d57313e6c3021a148fe17d522496547bce582",
+    "bytes": 137235
+  },
+  "receivers/p25/cygXdmcp-6.dll": {
+    "sha256": "c573e638447b782e529bfe8b1bcbd1020844f7ea53db8b793f7d9abe7d670dc9",
+    "bytes": 21011
+  },
+  "receivers/p25/cygXext-6.dll": {
+    "sha256": "67067e7bfb5c105d06c16985bd74d2859226b9b5aef3d3eb62f7c596e02a35da",
+    "bytes": 61971
+  },
+  "receivers/p25/cygxml2-2.dll": {
+    "sha256": "1dd278116d31aad839106b431cbf5c62f8f935dcb3e52bcd2830ca1785cf4cab",
+    "bytes": 1260051
+  },
+  "receivers/p25/cygXtst-6.dll": {
+    "sha256": "74c7908262f44273d6c54a4447256b8b82c29f4e1f8e87421d032c0857ec09d9",
+    "bytes": 21523
+  },
+  "receivers/p25/cygxxhash-0.dll": {
+    "sha256": "30f04a3f6d4163d601a5821fc136c5070b399b5f96ef12bdf749b67168389883",
+    "bytes": 34323
+  },
+  "receivers/p25/cygz.dll": {
+    "sha256": "45d631e9fa617848e34d43b08bbb2c8fe978dd3263773d704a40646cc7d0e252",
+    "bytes": 90643
+  },
+  "receivers/p25/cygzstd-1.dll": {
+    "sha256": "1ccec2e0b78dfb5aa54972f9ee3ea721195367e81b88ceb4a297471f9d53855e",
+    "bytes": 680467
+  },
+  "receivers/p25/dsd-fme.exe": {
+    "sha256": "28992d572b7196d601f6df79608cdd51ecc6ebc183939d2ac5a2d254cdd8d2b5",
+    "bytes": 1672943
+  },
+  "receivers/p25/SOURCE.txt": {
+    "sha256": "abe84441bebfb95bc92d39d1ed9d3fbcbb77c22acb8011b2019994e1b0e85278",
+    "bytes": 155
+  },
+  "receivers/pager/multimon-ng.exe": {
+    "sha256": "a9e31708caf7b85852aef822d1b4b4d0fb77965b4c527f25343348a5c1350009",
+    "bytes": 739969
+  },
+  "receivers/pager/SOURCE.txt": {
+    "sha256": "16c1430769729344450f764eefd2c9d5ed683461298fcf8fcee38ef8f2ff6442",
+    "bytes": 161
+  },
+  "receivers/vdl2/dumpvdl2.exe": {
+    "sha256": "c3ce62a2bd104fddf4713fea1854f5b2f4244ef8eb845ba7cc2e3200765a2976",
+    "bytes": 3926301
+  },
+  "receivers/vdl2/libacars-2.dll": {
+    "sha256": "66df47cfbb90ebb14339459b77cba358b840162a1d5f3d72135ef226311867b1",
+    "bytes": 1026398
+  },
+  "receivers/vdl2/libgcc_s_seh-1.dll": {
+    "sha256": "68ca4574b331402879dec403ba4f14491c9b8fc4aa3f4a41432008714b9bc5df",
+    "bytes": 150537
+  },
+  "receivers/vdl2/libglib-2.0-0.dll": {
+    "sha256": "642d4da7a378374a84b1edc30100b9e9c7b798e53347853aadd1c86691a81468",
+    "bytes": 1568604
+  },
+  "receivers/vdl2/libiconv-2.dll": {
+    "sha256": "94ec68fb8d342b6c91b6b48a8d95092819cdcd006a7166e0b68062f946afd08a",
+    "bytes": 1141951
+  },
+  "receivers/vdl2/libintl-8.dll": {
+    "sha256": "0e5a178731e6be6d115442a6ade3df7f03265cd1fc4338f8b6f86a8001cbf582",
+    "bytes": 298164
+  },
+  "receivers/vdl2/libpcre2-8-0.dll": {
+    "sha256": "752f04bb7a60d2a049788ffaec14b45602c4dec4c29534001dfcf434d26da19c",
+    "bytes": 706534
+  },
+  "receivers/vdl2/libprotobuf-c-1.dll": {
+    "sha256": "3ae50aab558a5f7b256460017b2e8770825186536c19b7691bf9fb2b3b241ab7",
+    "bytes": 46304
+  },
+  "receivers/vdl2/librtlsdr.dll": {
+    "sha256": "72038a30c62eab46d18bf03304d9e0a4d97a388a366ddbedda0aff05e244e541",
+    "bytes": 106294
+  },
+  "receivers/vdl2/libsodium-26.dll": {
+    "sha256": "4090a35deeb8450b24502593901aab4387713cce3a0cb0ab1decf55de7bee65c",
+    "bytes": 451415
+  },
+  "receivers/vdl2/libsqlite3-0.dll": {
+    "sha256": "12b2e294fc93a175dcb6789e6b503780d899df668f717fa55fbeac97f4e3ebe9",
+    "bytes": 1595634
+  },
+  "receivers/vdl2/libstdc++-6.dll": {
+    "sha256": "b30dbd914d903992acb28b38455947153886656beafbd91c465c31aa258f9c45",
+    "bytes": 2659194
+  },
+  "receivers/vdl2/libusb-1.0.dll": {
+    "sha256": "bc18f430b2639c2f63961a51724adb910ac8ed4a045ad2dcfd504e67ea52c460",
+    "bytes": 244884
+  },
+  "receivers/vdl2/libwinpthread-1.dll": {
+    "sha256": "d1b3564a65a000a4eab341641d1f4f1a9c80ca91cc69b20e79999e55ef0b1613",
+    "bytes": 64574
+  },
+  "receivers/vdl2/libzmq.dll": {
+    "sha256": "6cdd06bfee2f1b4e1eb17d9d92245b0f743a40140a32db8c8fef452de7775675",
+    "bytes": 655133
+  },
+  "receivers/vdl2/LICENSE": {
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "bytes": 35147
+  },
+  "receivers/vdl2/sdrx_vdl2.exe": {
+    "sha256": "edae20ea99de9590b7daeb0349cb45357862cf2d3bdb3eb28d048b3e5bd3f4d1",
+    "bytes": 3955828
+  },
+  "receivers/vdl2/SOURCE.txt": {
+    "sha256": "b245d92a39f68b8ebe19f8afd12556e5b5cf8635444b50f1e5ee05d8dceaf36c",
+    "bytes": 171
+  },
+  "receivers/vdl2/zlib1.dll": {
+    "sha256": "11cd91171765cd65f1c3362e3df67e5f5a618a6b88c8cdec899b802eaf1c7b0d",
+    "bytes": 127291
+  },
+  "rtlsdr.dll": {
+    "sha256": "f6957ed8d5bafb12d23578038202867ec20326d33c46590f55b5d3a845eedc35",
+    "bytes": 56320
+  },
+  "sdk/include/PluginApi.h": {
+    "sha256": "9b0c52e58b117d9e68ce1daf3e9a8098be6790acc090ab2d2051002b40adc4e0",
+    "bytes": 4006
+  },
+  "sdk/monitor_tools/burst_statistics.cpp": {
+    "sha256": "619985e1d2488ae4e2ea7e99242192ebbb9fe86e2ce2b8dba477fe35c1bfdea4",
+    "bytes": 1725
+  },
+  "sdk/monitor_tools/CMakeLists.txt": {
+    "sha256": "de8ad3609866ef59c512dcf0ac9c2f305a55f624a30cf050e61ff37b42f954ab",
+    "bytes": 865
+  },
+  "sdk/monitor_tools/dtmf_monitor.cpp": {
+    "sha256": "1cdb4117e8aab6ab0974bddeaa31b27a1e60f43d033524ca466137783c577503",
+    "bytes": 2197
+  },
+  "sdk/monitor_tools/envelope_demod.cpp": {
+    "sha256": "d4c4ec3d4a6065a586ce62c34adbfde1b9d8dc492e3e96e1b17bf7b141a09879",
+    "bytes": 1115
+  },
+  "sdk/SDK.md": {
+    "sha256": "a9f55d5af253fc4d089c129358fbf38b269f4b32634128e7cdcc4cb04cdf6ff6",
+    "bytes": 3061
+  },
+  "sdrx.exe": {
+    "sha256": "da9933de7b9d99d54ca1e8974fea6328b1de6b5bc4f46582963e09fa23788040",
+    "bytes": 18875904
+  },
+  "sdrx_dab.dll": {
+    "sha256": "b0f2a229dd7ae8b830ccf11517b7237fd4056933d02677f428e11d4f49de2c8d",
+    "bytes": 2785494
+  },
+  "sdrx_drm.dll": {
+    "sha256": "a8a13e3b580858eb0172bbaa1673848d7a6281dbcc56cff3b7a43d72ae3d7113",
+    "bytes": 10781696
+  },
+  "sdrx_dvbs2_rx.exe": {
+    "sha256": "7de899e6d7a1aec04c1649a31972ffa53a3dea8d1d18816b6d4f37b42615aed7",
+    "bytes": 759068
+  },
+  "sdrx_dvbs2_tx.exe": {
+    "sha256": "d58afe941cdb31309573512c835caf46d986579b63e15a26a0ebf426509cd16d",
+    "bytes": 606662
+  },
+  "sdrx_dvbs_rx.exe": {
+    "sha256": "4a3d74774c982d0e3c58aa4ee4ae66d3bc1b9aaa9c32037ecd688daa3104c42d",
+    "bytes": 538787
+  },
+  "sdrx_dvbs_tx.exe": {
+    "sha256": "d06d42f49681755efdc155ff259bd8ad0878abfffa506d301795e266bb66ffca",
+    "bytes": 430735
+  },
+  "sdrx_dvoice.dll": {
+    "sha256": "0a213452de754ffd01ce82aaf2bad526762dbbe14aaa182a8fa29918928454f8",
+    "bytes": 3211558
+  },
+  "sdrx_eti.dll": {
+    "sha256": "6597739a74f59a5223b6ff46e0460b4b67a6a01f617045efcde562981b47ba58",
+    "bytes": 1058816
+  },
+  "sdrx_opus.dll": {
+    "sha256": "6aa45510c3a01a3d5596319a510739dc5fa803c36074b27fcfc9d1f8f482be14",
+    "bytes": 456192
+  },
+  "sdrx_terrestrial.dll": {
+    "sha256": "429fbb5fc00557e1dadbeb67236f028b09cac56d7cd950d45262a392f39eb4ea",
+    "bytes": 2697728
+  },
+  "SdrxSharpBridge.exe": {
+    "sha256": "682eb915b8d70ac70f7811d6a34a3b5bf73c78bd82b47ad875b341045616e20a",
+    "bytes": 12288
+  },
+  "SdrxSharpBridge32.exe": {
+    "sha256": "ae8b78d39af64b13ec9ce79394f2e1ebb4f33396f43458985733866e68e4f9cc",
+    "bytes": 12800
+  },
+  "SoapySDR.dll": {
+    "sha256": "94ececdc148eac1e84e43b2dcc7b466880b5f90f128e06b68a4b291096fc59c7",
+    "bytes": 324608
+  },
+  "spdlog.dll": {
+    "sha256": "b63b4e7b63839ee85c8bf3b869d43aae165ffe78af6f91ec333ceffeb877d4d5",
+    "bytes": 286208
+  },
+  "sqldrivers/qsqlite.dll": {
+    "sha256": "07f1a8082ebbf088b8c08a83e386eb8b9db3efb79a55e125481ca80a40c4fd2f",
+    "bytes": 1978504
+  },
+  "swresample-5.dll": {
+    "sha256": "f40248ac7148815185848b638e79174996573c3ea4473429a35c251b5d66f4ba",
+    "bytes": 243848
+  },
+  "swscale-8.dll": {
+    "sha256": "7b09dfd98afb18386c4b30e61641866be375c2f2f12b9515e032d5fb487176fd",
+    "bytes": 750216
+  },
+  "tls/qcertonlybackend.dll": {
+    "sha256": "063f369b7975c97fb989eda88f7a78896e7c6d5de2b73cccf30aefa92b608aff",
+    "bytes": 102024
+  },
+  "tls/qschannelbackend.dll": {
+    "sha256": "c58ab3c5873d3d5187ff1e6703662810f555ebe60c532e025250c47bbac2e50c",
+    "bytes": 254600
+  },
+  "tomlplusplus-3.dll": {
+    "sha256": "fbe3ed2ecea811d3d9d3acf9f0aab1f20ff8fd395c5eeee7797306511b92cfaf",
+    "bytes": 385024
+  },
+  "tools/read_shared_iq.py": {
+    "sha256": "e09b4aacab1acb77fe8168c109d57cf50c4c3e4139a87fe40659b239a02b8743",
+    "bytes": 2621
+  },
+  "tools/rtl_carrier_calibration.py": {
+    "sha256": "f3b3dc83e7c893e2ed2dd14390600a898e54fb1185a65931a810204538a91ac5",
+    "bytes": 10108
+  },
+  "tools/tdoa_export.py": {
+    "sha256": "ce03c2721110f65d5e7a6981da3e8d56038e6cc67b1e2949c83c200364dd2e19",
+    "bytes": 3577
+  },
+  "VALIDATION.md": {
+    "sha256": "52e6a19d1ac2fa65cd28df67c0c65c1387a5c6bf1b8d36378696bcdd948df5ff",
+    "bytes": 43516
+  },
+  "vccorlib140.dll": {
+    "sha256": "74d9db82c959836391c363ddbb7a847393b9f5edad9211d6dea5608032b2a1a2",
+    "bytes": 343008
+  },
+  "vcruntime140.dll": {
+    "sha256": "d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066",
+    "bytes": 124544
+  },
+  "vcruntime140_1.dll": {
+    "sha256": "1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f",
+    "bytes": 49792
+  },
+  "vcruntime140_threads.dll": {
+    "sha256": "fd04f51314a88c768ee80ccabc1d65a6e79be2c7c2f4f6e4d9e81726ebd815bf",
+    "bytes": 29168
+  }
+}

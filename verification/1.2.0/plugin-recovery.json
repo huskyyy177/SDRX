@@ -1,0 +1,14 @@
+{
+  "sha256": "da9933de7b9d99d54ca1e8974fea6328b1de6b5bc4f46582963e09fa23788040",
+  "custom_mode": {
+    "frames": 47513,
+    "peak_hz": 179.8,
+    "rms": 0.04700666346009594
+  },
+  "builtin_after_worker_exit": {
+    "frames": 47513,
+    "peak_hz": 179.8,
+    "rms": 0.10572851737279122
+  },
+  "spectrum_frames_after_exit": 77
+}

@@ -1,0 +1,13 @@
+{
+  "file_version": "1.2.0",
+  "product_version": "1.2.0",
+  "file_windows_fixed": "1.2.0.0",
+  "platform": "Windows x64",
+  "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+  "gpus": [
+    "NVIDIA GeForce RTX 5080 Laptop GPU",
+    "Intel(R) Graphics"
+  ],
+  "cuda_toolkit": "v13.4",
+  "exe_sha256": "da9933de7b9d99d54ca1e8974fea6328b1de6b5bc4f46582963e09fa23788040"
+}

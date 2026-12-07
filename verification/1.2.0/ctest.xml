@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="4"
+	failures="0"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="84"
+	timestamp="2026-12-05T16:13:31"
+	>
+	<testcase name="sdrx_tests" classname="sdrx_tests" time="21.4661" status="run">
+		<properties/>
+		<system-out>Randomness seeded to: 383203381
+[2026-12-05 16:13:31.031] [info] Loaded plugin Burst statistics 1.0 (1 processor(s))
+[2026-12-05 16:13:31.031] [info] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-05 16:13:31.032] [info] [plugin:demo-agc] created
+[2026-12-05 16:13:31.032] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 16:13:31.032] [info] Loaded plugin DTMF monitor 1.0 (1 processor(s))
+[2026-12-05 16:13:31.032] [info] Loaded plugin Envelope demodulator 1 (1 processor(s))
+[2026-12-05 16:13:31.037] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 16:13:31.047] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 16:13:31.060] [info] Receiver started:  @ 240000 Sa/s
+DSDDstar::reset_header_strings
+DSDDecoder::resetFrameSync: symbol 0 (0)
+PhaseLock::configure: freq: 0.100000 bandwidth: 0.003000 minsignal: 0.250000, m_lock_delay: 333
+DSDDMR::processVoiceEmbeddedSignalling: decode error
+DSDDstar::reset_header_str...
+[This part of the test output was removed since it exceeds the threshold of 1024 bytes.]
+</system-out>
+	</testcase>
+	<testcase name="sdrx_controller_tests" classname="sdrx_controller_tests" time="41.9098" status="run">
+		<properties/>
+		<system-out>Found Fitipower FC0013 tuner
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+Disabled direct sampling mode
+[INFO] Using format CF32.
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+Disabled direct sampling mode
+[INFO] Using format CF32.
+</system-out>
+	</testcase>
+	<testcase name="sdrx_workbench_ui" classname="sdrx_workbench_ui" time="12.0354" status="run">
+		<properties/>
+		<system-out>[mpegts @ 000001E0C94D6D40] start time for stream 0 is not set in estimate_timings_from_pts
+[mpegts @ 000001E0C94D6D40] Could not find codec parameters for stream 2 (Unknown: none ([5][0][0][0] / 0x0005)): unknown codec
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+Input #0, mpegts, from '&lt;workspace&gt;/build/bin/Release/demo/television.ts':
+  Duration: 00:00:02.80, start: 1.500000, bitrate: 345 kb/s
+  Program 1 
+    Metadata:
+      service_name    : SDRX TV
+      service_provider: SDRX
+  Stream #0:1[0x100]: Video: mpeg2video (Main) ([2][0][0][0] / 0x0002), yuv420p(tv, progressive), 160x96 [SAR 1:1 DAR 5:3], 10 fps, 10 tbr, 90k tbn
+      Side data:
+        cpb: bitrate max/min/avg: 0/0/0 buffer size: 32768 vbv_delay: N/A
+  Stream #0:2[0x111]: Unknown: none ([5][0][0][0] / 0x0005)
+  No Program
+  Stream #0:0[0x12]: Data: epg
+[mpeg2video @ 000001E0C5B16A00] too many threads/slices (7), reducing to 6
+</system-out>
+	</testcase>
+	<testcase name="sdrx_receiver_settings_ui" classname="sdrx_receiver_settings_ui" time="8.63897" status="run">
+		<properties/>
+		<system-out>Found Fitipower FC0013 tuner
+</system-out>
+	</testcase>
+</testsuite>

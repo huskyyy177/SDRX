@@ -1,0 +1,662 @@
+{
+  "start": "2026-12-03T21:38:41.719923+08:00",
+  "tuner": 3,
+  "gains": [
+    -99,
+    -73,
+    -65,
+    -63,
+    -60,
+    -58,
+    -54,
+    58,
+    61,
+    63,
+    65,
+    67,
+    68,
+    70,
+    71,
+    179,
+    181,
+    182,
+    184,
+    186,
+    188,
+    191,
+    197
+  ],
+  "captures": [
+    {
+      "file": "95000000-94770000-197.cu8",
+      "hz": 95000000,
+      "lo": 94770000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "487b4e90a37082c7e307fc2be464ca9465a2a4a56459c2828ed0ad148a3d436b"
+    },
+    {
+      "file": "89600000-89370000-197.cu8",
+      "hz": 89600000,
+      "lo": 89370000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "0977232e6f58f9e91959983324720443886c50c5f0151ae928d8bb8f9c5d6d7f"
+    },
+    {
+      "file": "98800000-98570000-197.cu8",
+      "hz": 98800000,
+      "lo": 98570000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "865d9420cec1bf7d7526399fefbd8a557aacb101808cd3e0cbaf9a0563bd07b7"
+    },
+    {
+      "file": "102400000-102170000-197.cu8",
+      "hz": 102400000,
+      "lo": 102170000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "80908a683928bc454a0b6de2536097cc78178cf522ed86bd0af750bbdee0f2c7"
+    },
+    {
+      "file": "104300000-104070000-197.cu8",
+      "hz": 104300000,
+      "lo": 104070000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "d08f436e7f873b5402efb73bc2aea8976f05d452fa924f585280f14bb388cb40"
+    },
+    {
+      "file": "90400000-90170000-197.cu8",
+      "hz": 90400000,
+      "lo": 90170000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "28d249fcdaca8d0775ca80ed4c07f8b6e2601543a2f59e3160450c332706b609"
+    },
+    {
+      "file": "25800000-26100000-197.cu8",
+      "hz": 25800000,
+      "lo": 26100000,
+      "hz_requested_gain_tenths_db": 197,
+      "tuner_readback_tenths_db": 197,
+      "fs": 2048000,
+      "samples": 8192000,
+      "rails_fraction": 0.0,
+      "sha256": "4a9e070a525670780847e5887fc577db8eae73804658df79499cfbc0f5f34e73"
+    }
+  ],
+  "relative_sweep": [
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -99,
+      "level_dbfs": -51.84299850463867,
+      "readback_tenths_db": -99
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -73,
+      "level_dbfs": -52.10599899291992,
+      "readback_tenths_db": -73
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -65,
+      "level_dbfs": -52.21900177001953,
+      "readback_tenths_db": -65
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -63,
+      "level_dbfs": -52.215999603271484,
+      "readback_tenths_db": -63
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -60,
+      "level_dbfs": -52.09700012207031,
+      "readback_tenths_db": -60
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -58,
+      "level_dbfs": -52.229000091552734,
+      "readback_tenths_db": -58
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -54,
+      "level_dbfs": -52.18899917602539,
+      "readback_tenths_db": -54
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 58,
+      "level_dbfs": -48.215999603271484,
+      "readback_tenths_db": 58
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 61,
+      "level_dbfs": -47.88199996948242,
+      "readback_tenths_db": 61
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 63,
+      "level_dbfs": -47.89699935913086,
+      "readback_tenths_db": 63
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 65,
+      "level_dbfs": -47.678001403808594,
+      "readback_tenths_db": 65
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 67,
+      "level_dbfs": -47.4640007019043,
+      "readback_tenths_db": 67
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 68,
+      "level_dbfs": -47.40800094604492,
+      "readback_tenths_db": 68
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 70,
+      "level_dbfs": -46.902000427246094,
+      "readback_tenths_db": 70
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 71,
+      "level_dbfs": -46.94300079345703,
+      "readback_tenths_db": 71
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 179,
+      "level_dbfs": -37.49300003051758,
+      "readback_tenths_db": 179
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 181,
+      "level_dbfs": -36.678001403808594,
+      "readback_tenths_db": 181
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 182,
+      "level_dbfs": -36.176998138427734,
+      "readback_tenths_db": 182
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 184,
+      "level_dbfs": -35.69599914550781,
+      "readback_tenths_db": 184
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 186,
+      "level_dbfs": -35.63600158691406,
+      "readback_tenths_db": 186
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 188,
+      "level_dbfs": -35.24100112915039,
+      "readback_tenths_db": 188
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 191,
+      "level_dbfs": -34.020999908447266,
+      "readback_tenths_db": 191
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 197,
+      "level_dbfs": -33.93899917602539,
+      "readback_tenths_db": 197
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 197,
+      "level_dbfs": -33.75400161743164,
+      "readback_tenths_db": 197
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 191,
+      "level_dbfs": -34.57899856567383,
+      "readback_tenths_db": 191
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 188,
+      "level_dbfs": -34.2599983215332,
+      "readback_tenths_db": 188
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 186,
+      "level_dbfs": -35.77299880981445,
+      "readback_tenths_db": 186
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 184,
+      "level_dbfs": -36.231998443603516,
+      "readback_tenths_db": 184
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 182,
+      "level_dbfs": -36.26300048828125,
+      "readback_tenths_db": 182
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 181,
+      "level_dbfs": -36.75400161743164,
+      "readback_tenths_db": 181
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 179,
+      "level_dbfs": -38.125,
+      "readback_tenths_db": 179
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 71,
+      "level_dbfs": -47.01300048828125,
+      "readback_tenths_db": 71
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 70,
+      "level_dbfs": -47.18899917602539,
+      "readback_tenths_db": 70
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 68,
+      "level_dbfs": -47.37699890136719,
+      "readback_tenths_db": 68
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 67,
+      "level_dbfs": -47.46699905395508,
+      "readback_tenths_db": 67
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 65,
+      "level_dbfs": -47.779998779296875,
+      "readback_tenths_db": 65
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 63,
+      "level_dbfs": -48.13600158691406,
+      "readback_tenths_db": 63
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 61,
+      "level_dbfs": -47.9640007019043,
+      "readback_tenths_db": 61
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": 58,
+      "level_dbfs": -48.40800094604492,
+      "readback_tenths_db": 58
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -54,
+      "level_dbfs": -52.090999603271484,
+      "readback_tenths_db": -54
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -58,
+      "level_dbfs": -52.23500061035156,
+      "readback_tenths_db": -58
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -60,
+      "level_dbfs": -52.20000076293945,
+      "readback_tenths_db": -60
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -63,
+      "level_dbfs": -52.165000915527344,
+      "readback_tenths_db": -63
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -65,
+      "level_dbfs": -52.231998443603516,
+      "readback_tenths_db": -65
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -73,
+      "level_dbfs": -52.071998596191406,
+      "readback_tenths_db": -73
+    },
+    {
+      "hz": 95000000,
+      "requested_tenths_db": -99,
+      "level_dbfs": -51.805999755859375,
+      "readback_tenths_db": -99
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -99,
+      "level_dbfs": -51.86399841308594,
+      "readback_tenths_db": -99
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -73,
+      "level_dbfs": -52.08000183105469,
+      "readback_tenths_db": -73
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -65,
+      "level_dbfs": -51.8849983215332,
+      "readback_tenths_db": -65
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -63,
+      "level_dbfs": -51.97700119018555,
+      "readback_tenths_db": -63
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -60,
+      "level_dbfs": -52.097999572753906,
+      "readback_tenths_db": -60
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -58,
+      "level_dbfs": -51.95600128173828,
+      "readback_tenths_db": -58
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -54,
+      "level_dbfs": -51.790000915527344,
+      "readback_tenths_db": -54
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 58,
+      "level_dbfs": -47.12300109863281,
+      "readback_tenths_db": 58
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 61,
+      "level_dbfs": -46.66899871826172,
+      "readback_tenths_db": 61
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 63,
+      "level_dbfs": -45.691001892089844,
+      "readback_tenths_db": 63
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 65,
+      "level_dbfs": -45.72800064086914,
+      "readback_tenths_db": 65
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 67,
+      "level_dbfs": -44.98500061035156,
+      "readback_tenths_db": 67
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 68,
+      "level_dbfs": -45.59299850463867,
+      "readback_tenths_db": 68
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 70,
+      "level_dbfs": -45.16299819946289,
+      "readback_tenths_db": 70
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 71,
+      "level_dbfs": -44.55699920654297,
+      "readback_tenths_db": 71
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 179,
+      "level_dbfs": -35.47999954223633,
+      "readback_tenths_db": 179
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 181,
+      "level_dbfs": -34.492000579833984,
+      "readback_tenths_db": 181
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 182,
+      "level_dbfs": -34.10499954223633,
+      "readback_tenths_db": 182
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 184,
+      "level_dbfs": -34.76900100708008,
+      "readback_tenths_db": 184
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 186,
+      "level_dbfs": -34.48099899291992,
+      "readback_tenths_db": 186
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 188,
+      "level_dbfs": -33.689998626708984,
+      "readback_tenths_db": 188
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 191,
+      "level_dbfs": -33.67399978637695,
+      "readback_tenths_db": 191
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 197,
+      "level_dbfs": -33.19499969482422,
+      "readback_tenths_db": 197
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 197,
+      "level_dbfs": -33.071998596191406,
+      "readback_tenths_db": 197
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 191,
+      "level_dbfs": -33.930999755859375,
+      "readback_tenths_db": 191
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 188,
+      "level_dbfs": -34.494998931884766,
+      "readback_tenths_db": 188
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 186,
+      "level_dbfs": -35.334999084472656,
+      "readback_tenths_db": 186
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 184,
+      "level_dbfs": -36.027000427246094,
+      "readback_tenths_db": 184
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 182,
+      "level_dbfs": -36.097999572753906,
+      "readback_tenths_db": 182
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 181,
+      "level_dbfs": -37.029998779296875,
+      "readback_tenths_db": 181
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 179,
+      "level_dbfs": -37.89899826049805,
+      "readback_tenths_db": 179
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 71,
+      "level_dbfs": -46.27299880981445,
+      "readback_tenths_db": 71
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 70,
+      "level_dbfs": -46.638999938964844,
+      "readback_tenths_db": 70
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 68,
+      "level_dbfs": -46.125,
+      "readback_tenths_db": 68
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 67,
+      "level_dbfs": -46.49300003051758,
+      "readback_tenths_db": 67
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 65,
+      "level_dbfs": -47.14400100708008,
+      "readback_tenths_db": 65
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 63,
+      "level_dbfs": -47.209999084472656,
+      "readback_tenths_db": 63
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 61,
+      "level_dbfs": -47.40599822998047,
+      "readback_tenths_db": 61
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": 58,
+      "level_dbfs": -47.85200119018555,
+      "readback_tenths_db": 58
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -54,
+      "level_dbfs": -52.334999084472656,
+      "readback_tenths_db": -54
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -58,
+      "level_dbfs": -52.354000091552734,
+      "readback_tenths_db": -58
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -60,
+      "level_dbfs": -52.29999923706055,
+      "readback_tenths_db": -60
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -63,
+      "level_dbfs": -52.2599983215332,
+      "readback_tenths_db": -63
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -65,
+      "level_dbfs": -52.35300064086914,
+      "readback_tenths_db": -65
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -73,
+      "level_dbfs": -52.20399856567383,
+      "readback_tenths_db": -73
+    },
+    {
+      "hz": 104300000,
+      "requested_tenths_db": -99,
+      "level_dbfs": -51.98099899291992,
+      "readback_tenths_db": -99
+    }
+  ]
+}

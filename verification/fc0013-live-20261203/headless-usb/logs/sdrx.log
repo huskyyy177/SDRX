@@ -1,0 +1,9 @@
+[2026-12-03 20:01:25.580] [info] [t:1768] SDRX logging started: <workspace>/build/fc0013-live-20261203/headless-usb/logs\sdrx.log
+[2026-12-03 20:01:25.580] [info] [t:1768] SDRX starting on Windows 11 Version 26H2 x86_64
+[2026-12-03 20:01:25.580] [info] [t:1768] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-03 20:01:25.581] [info] [t:1768] [plugin:demo-agc] created
+[2026-12-03 20:01:25.581] [info] [t:1768] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-03 20:01:26.555] [info] [t:1768] Opened SoapySDR · RTLSDR / FC0013: rate=1024000 Sa/s, center=94770000 Hz
+[2026-12-03 20:01:26.559] [info] [t:1768] SDRX 1.0.0 initialized; config=<workspace>/build/fc0013-live-20261203/headless-usb/config.toml
+[2026-12-03 20:01:26.563] [info] [t:1768] Receiver started: SoapySDR · RTLSDR / FC0013 @ 1024000 Sa/s
+[2026-12-03 20:01:26.563] [info] [t:1768] Headless RX ready on 127.0.0.1:49731

@@ -1,0 +1,13 @@
+[
+  {
+    "direct": 2,
+    "band": 3900000,
+    "hz": 3959437,
+    "score0": 12.27,
+    "score1": 11.44,
+    "file": "am-2-3959437.cu8",
+    "lo": 3816437,
+    "sha256": "b4f4e5c406f704b2ea17a4df9ea40ccba9af15fbd26adb70ed6538d316f2f218",
+    "samples": 8192000
+  }
+]

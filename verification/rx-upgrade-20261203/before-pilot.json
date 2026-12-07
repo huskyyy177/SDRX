@@ -1,0 +1,298 @@
+{
+  "95000000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -31.6491,
+      "audio_rms_dbfs": -12.832237514641724,
+      "samples": 168000,
+      "pilot_db_over_floor": 25.914388804479845,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.9748858447488584,
+      "mean_blend": 0.9530465591324202
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -32.48185,
+      "audio_rms_dbfs": -12.971039965161584,
+      "samples": 168000,
+      "pilot_db_over_floor": 28.98207328992424,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 1.0,
+      "mean_blend": 0.9994348493150684
+    }
+  ],
+  "89600000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -27.1076,
+      "audio_rms_dbfs": -10.50387546279066,
+      "samples": 168000,
+      "pilot_db_over_floor": 31.850433644083438,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -27.5371,
+      "audio_rms_dbfs": -10.518649833426409,
+      "samples": 168000,
+      "pilot_db_over_floor": 38.48036539948043,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 1.0,
+      "mean_blend": 0.9992659269406392
+    }
+  ],
+  "98800000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -31.9473,
+      "audio_rms_dbfs": -12.897234897433936,
+      "samples": 168000,
+      "pilot_db_over_floor": 21.79959552753898,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -33.28335,
+      "audio_rms_dbfs": -12.854327924307817,
+      "samples": 168000,
+      "pilot_db_over_floor": 23.671063503527463,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    }
+  ],
+  "102400000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -33.894149999999996,
+      "audio_rms_dbfs": -14.343369513831572,
+      "samples": 168000,
+      "pilot_db_over_floor": 21.148907596651362,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -35.1605,
+      "audio_rms_dbfs": -14.729242962071309,
+      "samples": 168000,
+      "pilot_db_over_floor": 22.053709006283732,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    }
+  ],
+  "104300000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -32.331149999999994,
+      "audio_rms_dbfs": -13.384209243258942,
+      "samples": 168000,
+      "pilot_db_over_floor": 16.88877072269367,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -33.8271,
+      "audio_rms_dbfs": -13.513425743643328,
+      "samples": 168000,
+      "pilot_db_over_floor": 16.254962838245888,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    }
+  ],
+  "90400000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -40.78515,
+      "audio_rms_dbfs": -15.173402238889288,
+      "samples": 168000,
+      "pilot_db_over_floor": 1.5000956356577766,
+      "pilot_hz": 19031.25,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -43.18735,
+      "audio_rms_dbfs": -14.842990939910212,
+      "samples": 168000,
+      "pilot_db_over_floor": 1.132353386390208,
+      "pilot_hz": 18984.375,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    }
+  ],
+  "95000000--99": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -50.8839,
+      "audio_rms_dbfs": -15.837803932100202,
+      "samples": 168000,
+      "pilot_db_over_floor": 4.240922218016006,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -53.3143,
+      "audio_rms_dbfs": -15.519411845951815,
+      "samples": 168000,
+      "pilot_db_over_floor": 3.3974512604263696,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    }
+  ],
+  "95000000-58": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -42.8587,
+      "audio_rms_dbfs": -14.377028886070828,
+      "samples": 168000,
+      "pilot_db_over_floor": 25.392277494665368,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.9383561643835616,
+      "mean_blend": 0.9164228289954338
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -43.96085,
+      "audio_rms_dbfs": -14.272006953188175,
+      "samples": 168000,
+      "pilot_db_over_floor": 25.645675919469685,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.9840182648401826,
+      "mean_blend": 0.9611342442922375
+    }
+  ],
+  "93100000-197": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -33.8306,
+      "audio_rms_dbfs": -15.849618363699083,
+      "samples": 168000,
+      "pilot_db_over_floor": 13.950548725276635,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -36.14145,
+      "audio_rms_dbfs": -16.787282293180525,
+      "samples": 168000,
+      "pilot_db_over_floor": 14.016207097594545,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0
+    }
+  ],
+  "echo-24": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -32.2803,
+      "audio_rms_dbfs": -12.366643901120295,
+      "samples": 168000,
+      "pilot_db_over_floor": 23.77130676503441,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0,
+      "audio_error_db": -8.712184617069994,
+      "audio_correlation": 0.9376882271186107
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -33.39125,
+      "audio_rms_dbfs": -13.013405711744632,
+      "samples": 168000,
+      "pilot_db_over_floor": 29.176637796609263,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 1.0,
+      "mean_blend": 0.9978016347031964,
+      "audio_error_db": -11.61027787747546,
+      "audio_correlation": 0.9649804055738116
+    }
+  ],
+  "cochannel-minus8": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -30.867649999999998,
+      "audio_rms_dbfs": -13.406585070983537,
+      "samples": 168000,
+      "pilot_db_over_floor": 21.767534363979543,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0,
+      "audio_error_db": -7.652008025404381,
+      "audio_correlation": 0.9104622356717186
+    },
+    {
+      "feature": "echo",
+      "level_dbfs": -32.1567,
+      "audio_rms_dbfs": -13.95404426266307,
+      "samples": 168000,
+      "pilot_db_over_floor": 22.887724902083004,
+      "pilot_hz": 19000.0,
+      "lock_fraction": 0.0,
+      "mean_blend": 0.0,
+      "audio_error_db": -8.214436216433533,
+      "audio_correlation": 0.9225262893003187
+    }
+  ],
+  "am-reference": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -26.87345,
+      "audio_rms_dbfs": -34.86052586107361,
+      "samples": 168000
+    },
+    {
+      "feature": "sync",
+      "level_dbfs": -26.87345,
+      "audio_rms_dbfs": -34.86052579582848,
+      "samples": 168000
+    },
+    {
+      "feature": "fade",
+      "level_dbfs": -26.87345,
+      "audio_rms_dbfs": -35.86571449044859,
+      "samples": 168000
+    }
+  ],
+  "am-fade-noise-interference": [
+    {
+      "feature": "bypass",
+      "level_dbfs": -31.36825,
+      "audio_rms_dbfs": -37.48189126763222,
+      "samples": 168000,
+      "audio_error_db": -2.6177900165869876,
+      "audio_correlation": 0.6758380392628728
+    },
+    {
+      "feature": "sync",
+      "level_dbfs": -31.36825,
+      "audio_rms_dbfs": -36.86269231283782,
+      "samples": 168000,
+      "audio_error_db": -3.1056820379634753,
+      "audio_correlation": 0.7187135833286235
+    },
+    {
+      "feature": "fade",
+      "level_dbfs": -31.36825,
+      "audio_rms_dbfs": -36.95588351313378,
+      "samples": 168000,
+      "audio_error_db": -2.898666654853024,
+      "audio_correlation": 0.7027488921415547
+    }
+  ]
+}

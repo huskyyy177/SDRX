@@ -1,0 +1,12 @@
+{
+  "source": "rtl_usb",
+  "mode": "WFM",
+  "receiving": true,
+  "channel_dbfs": -34.3369140625,
+  "device_gain_db": 19.1,
+  "cross_transport_roundtrip_hz": [
+    95100000,
+    95000000
+  ],
+  "closed": 0
+}

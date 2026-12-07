@@ -1,0 +1,32 @@
+{
+  "reference_hz": 98816000,
+  "time": "2026-12-04T12:24:48.995226+08:00",
+  "direct": 0,
+  "stages": [
+    {
+      "stage": "initial",
+      "ppm": 0,
+      "measurements": [
+        {
+          "lo_hz": 98628500,
+          "peak_hz": 98816002.743121,
+          "spread_hz": 4.854509383440018,
+          "peak_floor_db": 16.11152923308795,
+          "peak_competitor_db": 8.795817868396643
+        },
+        {
+          "lo_hz": 99052000,
+          "peak_hz": 98831366.05317572,
+          "spread_hz": 5.620776951313019,
+          "peak_floor_db": 22.40312148317189,
+          "peak_competitor_db": 7.300577546955722
+        }
+      ]
+    }
+  ],
+  "serial": "redacted",
+  "initial_ppm": 0,
+  "sample_rate": 2048000,
+  "gain_db": 19.7,
+  "error": "Retuning the LO changes the apparent RF carrier frequency"
+}

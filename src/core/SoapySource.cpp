@@ -1,0 +1,1058 @@
+#include "core/SoapySource.h"
+#include "dsp/ReferenceCanceller.h"
+#include "core/AirspyGainTable.h"
+#include "dsp/DspUtil.h"
+#include "dsp/Fir.h"
+
+#include <bit>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <exception>
+#include <limits>
+#include <mutex>
+#include <stdexcept>
+#include <string_view>
+#include <utility>
+
+#include <spdlog/spdlog.h>
+
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+#include <SoapySDR/Constants.h>
+#include <SoapySDR/Device.hpp>
+#include <SoapySDR/Errors.hpp>
+#include <SoapySDR/Formats.hpp>
+#include <SoapySDR/Types.hpp>
+#endif
+
+namespace sdrx {
+namespace {
+constexpr const char* kUnavailable =
+    "此构建未包含 SoapySDR。请安装 SoapySDR 与对应设备驱动后重新构建；当前没有硬件接收源。";
+
+bool validFrequency(double hz) { return std::isfinite(hz) && hz >= 0.0 && hz <= 100.0e9; }
+
+bool approximatelyEqual(double left, double right) {
+    return std::abs(left - right) <= std::max({1.0, std::abs(left), std::abs(right)}) * 1.0e-9;
+}
+
+bool containsValue(const SoapyValueRange& range, double value) {
+    if (value < range.minimum && !approximatelyEqual(value, range.minimum)) return false;
+    if (value > range.maximum && !approximatelyEqual(value, range.maximum)) return false;
+    if (range.step <= 0.0) return true;
+    const double steps = (value - range.minimum) / range.step;
+    return approximatelyEqual(value, range.minimum + std::round(steps) * range.step);
+}
+
+bool supportsValue(double value, const std::vector<double>& presets, const std::vector<SoapyValueRange>& ranges) {
+    if (!ranges.empty())
+        return std::any_of(ranges.begin(), ranges.end(), [value](const auto& range) { return containsValue(range, value); });
+    return std::any_of(presets.begin(), presets.end(), [value](double preset) { return approximatelyEqual(value, preset); });
+}
+
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+std::string valueOr(const SoapySDR::Kwargs& values, const std::string& key, const std::string& fallback = {}) {
+    const auto found = values.find(key);
+    return found != values.end() && !found->second.empty() ? found->second : fallback;
+}
+
+bool inRanges(double value, const SoapySDR::RangeList& ranges) {
+    // Some drivers expose no range metadata. In that case the setter is the
+    // authority; its exception is surfaced to the caller.
+    if (ranges.empty()) return true;
+    return std::any_of(ranges.begin(), ranges.end(), [value](const SoapySDR::Range& range) {
+        return value >= range.minimum() && value <= range.maximum();
+    });
+}
+
+struct DeviceOption {
+    SoapySDR::ArgInfo info;
+    bool channel = false;
+};
+
+DeviceOption findOption(SoapySDR::Device* device, unsigned rx, const std::string& canonical) {
+    const auto matches = [&](const std::string& key) {
+        return key == canonical || (canonical == "tracking_filter" && (key=="trackingFilter" || key=="r820t_tracking_filter"))
+            || (canonical=="hdr" && key=="hdr_mode") || (canonical == "rtl_agc" && key == "digital_agc")
+            || (canonical == "biastee" && (key == "bias_tee"
+                || (key == "bias_tx" && device->getDriverKey() == "HackRF")));
+    };
+    // Drivers may put receiver controls on the device or on RX channel zero.
+    for (bool channel : {false, true}) {
+        SoapySDR::ArgInfoList options;
+        try { options = channel ? device->getSettingInfo(SOAPY_SDR_RX, rx) : device->getSettingInfo(); }
+        catch (...) { continue; }
+        for (const auto& option : options) if (matches(option.key)) return {option, channel};
+    }
+    return {};
+}
+
+bool optionBoolean(const std::string& value) {
+    if (value == "true" || value == "1") return true;
+    if (value == "false" || value == "0") return false;
+    throw std::runtime_error("设备返回无效的开关状态");
+}
+
+void applyOption(SoapySDR::Device* device, SoapySourceSettings& settings,
+                 const std::string& key, const std::string& value, bool allowUnsupportedDefault = false) {
+    if (key != "direct_samp" && key != "rtl_agc" && key != "offset_tune" && key != "biastee" && key != "bitpack" && key != "tracking_filter" && key != "hdr")
+        throw std::runtime_error("未知设备设置: " + key);
+    if (key == "direct_samp") {
+        if (value != "0" && value != "1" && value != "2") throw std::runtime_error("直接采样模式须为 0、1 或 2");
+    } else (void)optionBoolean(value);
+    const std::string normalized = key == "direct_samp" ? value : (optionBoolean(value) ? "true" : "false");
+    const auto option = findOption(device, settings.frontend.channel, key);
+    if (option.info.key.empty()) {
+        if (allowUnsupportedDefault && (value == "false" || value == "0")) return;
+        throw std::runtime_error("所选设备未声明支持设置: " + key);
+    }
+    if (!option.info.options.empty()
+        && std::find(option.info.options.begin(), option.info.options.end(), normalized) == option.info.options.end())
+        throw std::runtime_error("所选设备不支持该选项值: " + key);
+    const auto write = [&](const std::string& next) {
+        if (option.channel) device->writeSetting(SOAPY_SDR_RX, settings.frontend.channel, option.info.key, next);
+        else device->writeSetting(option.info.key, next);
+    };
+    const auto read = [&] {
+        return option.channel ? device->readSetting(SOAPY_SDR_RX, settings.frontend.channel, option.info.key) : device->readSetting(option.info.key);
+    };
+    const auto before = read();
+    try {
+        write(normalized);
+        const auto actual = read();
+        if (key == "direct_samp") {
+            if (actual != "0" && actual != "1" && actual != "2") throw std::runtime_error("设备返回无效的直接采样模式");
+            settings.directSampling = actual[0] - '0';
+        } else {
+            const bool enabled = optionBoolean(actual);
+            if (key == "rtl_agc") settings.rtlAgc = enabled;
+            else if (key == "offset_tune") settings.offsetTuning = enabled;
+            else if (key == "bitpack") settings.bitpack = enabled;
+            else if (key == "tracking_filter") settings.frontend.trackingFilter = enabled;
+            else if (key == "hdr") settings.frontend.hdr = enabled;
+            else settings.biasTee = enabled;
+        }
+    } catch (...) {
+        // A rejected value must not leave a changed hardware state hidden from UI.
+        if (!before.empty()) { try { write(before); } catch (...) {} }
+        throw;
+    }
+}
+
+SoapyValueRange valueRange(const SoapySDR::Range& range) {
+    return {range.minimum(), range.maximum(), std::isfinite(range.step()) && range.step() > 0.0 ? range.step() : 0.0};
+}
+
+bool validRange(const SoapySDR::Range& range) {
+    return std::isfinite(range.minimum()) && std::isfinite(range.maximum()) && range.maximum() >= range.minimum();
+}
+
+std::vector<SoapyValueRange> readFrequencyRanges(SoapySDR::Device* device, unsigned rx) {
+    std::vector<SoapyValueRange> ranges;
+    for (const auto& range : device->getFrequencyRange(SOAPY_SDR_RX, rx)) {
+        if (validRange(range) && range.minimum() >= 0.0 && range.maximum() > 0.0)
+            ranges.push_back({range.minimum(), range.maximum(), 0.0});
+    }
+    return ranges;
+}
+
+SoapyCapabilities readCapabilities(SoapySDR::Device* device, unsigned rx) {
+    const auto count = device->getNumChannels(SOAPY_SDR_RX);
+    if (rx >= count)
+        throw std::runtime_error("所选设备不提供接收通道");
+    SoapyCapabilities result;
+    result.channelCount = count; result.channel = rx;
+    try { result.fullDuplexTx = device->getNumChannels(SOAPY_SDR_TX) > 0 && device->getFullDuplex(SOAPY_SDR_RX,rx)
+                              && device->getFullDuplex(SOAPY_SDR_TX,0); } catch (...) {}
+    try { result.clockSources=device->listClockSources(); result.currentClock=device->getClockSource(); } catch (...) {}
+    try { result.ppsEpoch=device->hasHardwareTime("PPS"); } catch (...) {}
+    try { result.timeSources=device->listTimeSources(); result.currentTime=device->getTimeSource(); } catch (...) {}
+    result.driverKey = device->getDriverKey();
+    result.hardwareKey = device->getHardwareKey();
+    // Optional APIs vary across drivers, including older SoapyRemote servers.
+    // A failing optional query should not hide the receiver's other controls.
+    try { result.initialSampleRate = device->getSampleRate(SOAPY_SDR_RX, rx); } catch (...) {}
+    try { result.initialFrequency = device->getFrequency(SOAPY_SDR_RX, rx); } catch (...) {}
+    try {
+        for (const auto& name : device->listAntennas(SOAPY_SDR_RX, rx)) {
+            if (!name.empty() && std::find(result.antennas.begin(), result.antennas.end(), name) == result.antennas.end())
+                result.antennas.push_back(name);
+        }
+    } catch (...) {}
+    try {
+        for (const auto& range : device->getBandwidthRange(SOAPY_SDR_RX, rx)) {
+            if (validRange(range) && range.minimum() >= 0.0 && range.maximum() > 0.0)
+                result.bandwidthRanges.push_back(valueRange(range));
+        }
+    } catch (...) {}
+    try { result.bandwidths = device->listBandwidths(SOAPY_SDR_RX, rx); } catch (...) {}
+    for (const auto& range : result.bandwidthRanges) {
+        result.bandwidths.push_back(range.minimum);
+        result.bandwidths.push_back(range.maximum);
+    }
+    std::erase_if(result.bandwidths, [&result](double hz) {
+        return !std::isfinite(hz) || hz < 0.0 || hz > 100.0e6
+            || (!result.bandwidthRanges.empty() && !result.supportsBandwidth(hz));
+    });
+    std::sort(result.bandwidths.begin(), result.bandwidths.end());
+    result.bandwidths.erase(std::unique(result.bandwidths.begin(), result.bandwidths.end(), approximatelyEqual), result.bandwidths.end());
+    try { result.frequencyRanges = readFrequencyRanges(device, rx); } catch (...) {}
+    try {
+        for (const auto& name : device->listGains(SOAPY_SDR_RX, rx)) {
+            try {
+                const auto range = device->getGainRange(SOAPY_SDR_RX, rx, name);
+                if (!name.empty() && validRange(range) && range.maximum() > range.minimum())
+                    result.gainStages.push_back({name, valueRange(range)});
+            } catch (...) {}
+        }
+    } catch (...) {}
+    try {
+        for (const auto& range : device->getSampleRateRange(SOAPY_SDR_RX, rx)) {
+            if (validRange(range) && range.minimum() > 0.0) result.sampleRateRanges.push_back(valueRange(range));
+        }
+    } catch (...) {}
+    // Older drivers expose a discrete list, while newer drivers may provide
+    // only ranges. Retain both so continuous ranges do not become a preset list.
+    try { result.sampleRates = device->listSampleRates(SOAPY_SDR_RX, rx); } catch (...) {}
+    for (const auto& range : result.sampleRateRanges) {
+        result.sampleRates.push_back(range.minimum);
+        result.sampleRates.push_back(range.maximum);
+        if (range.step > 0.0 && (range.maximum - range.minimum) / range.step <= 128.0) {
+            const auto count = static_cast<std::size_t>(std::floor((range.maximum - range.minimum) / range.step));
+            for (std::size_t i = 1; i < count; ++i)
+                result.sampleRates.push_back(range.minimum + static_cast<double>(i) * range.step);
+        }
+    }
+    std::erase_if(result.sampleRates, [&result](double rate) {
+        return !std::isfinite(rate) || rate < 1000.0 || rate > 100.0e6
+            || (!result.sampleRateRanges.empty() && !result.supportsSampleRate(rate));
+    });
+    std::sort(result.sampleRates.begin(), result.sampleRates.end());
+    result.sampleRates.erase(std::unique(result.sampleRates.begin(), result.sampleRates.end(), approximatelyEqual),
+                            result.sampleRates.end());
+    try {
+        const auto gain = device->getGainRange(SOAPY_SDR_RX, rx);
+        if (validRange(gain) && gain.maximum() > gain.minimum()) {
+            const auto range = valueRange(gain);
+            result.gainMinimum = range.minimum;
+            result.gainMaximum = range.maximum;
+            result.gainStep = range.step;
+            result.gainSupported = true;
+        }
+    } catch (...) {}
+    try { result.agcSupported = device->hasGainMode(SOAPY_SDR_RX, rx); } catch (...) {}
+    // SoapySDR defines availability, but no portable PPM range/step API.
+    try { result.ppmSupported = device->hasFrequencyCorrection(SOAPY_SDR_RX, rx); } catch (...) {}
+    const auto directSampling = findOption(device, rx, "direct_samp").info;
+    if (!directSampling.key.empty()) {
+        for (int mode : {0, 1, 2}) {
+            if (directSampling.options.empty() || std::find(directSampling.options.begin(), directSampling.options.end(),
+                    std::to_string(mode)) != directSampling.options.end()) result.directSamplingModes.push_back(mode);
+        }
+    }
+    result.directSamplingSupported = !result.directSamplingModes.empty();
+    result.rtlAgcSupported = !findOption(device, rx, "rtl_agc").info.key.empty();
+    // librtlsdr rejects offset tuning on R82xx. The SoapyRTLSDR wrapper
+    // advertises it anyway and can cache a value even when librtlsdr rejects it.
+    const bool lowIfRtl = result.driverKey == "rtlsdr"
+        && (result.hardwareKey == "R820T" || result.hardwareKey == "R828D");
+    result.offsetTuningSupported = !lowIfRtl && !findOption(device, rx, "offset_tune").info.key.empty();
+    result.biasTeeSupported = !findOption(device, rx, "biastee").info.key.empty();
+    const auto booleanOption = [&](const char* key) {
+        const auto info=findOption(device,rx,key).info;
+        return !info.key.empty() && info.type==SoapySDR::ArgInfo::BOOL;
+    };
+    result.trackingSupported=booleanOption("tracking_filter"); result.hdrSupported=booleanOption("hdr");
+    result.bitpackSupported = !findOption(device, rx, "bitpack").info.key.empty();
+    if (result.driverKey == "Airspy" || result.driverKey == "airspy") {
+        const auto supportsStage = [&](std::string_view name, int low, int high) {
+            return std::any_of(result.gainStages.begin(), result.gainStages.end(), [&](const auto& stage) {
+                if (stage.name != name) return false;
+                for (int step = low; step <= high; ++step)
+                    if (!containsValue(stage.range, step)) return false;
+                return true;
+            });
+        };
+        result.airspyGainPresets = supportsStage("LNA", 0, 14) && supportsStage("MIX", 0, 12) && supportsStage("VGA", 4, 13);
+    }
+    result.known = true;
+    return result;
+}
+
+std::map<std::string, double> readGainStages(SoapySDR::Device* device, const SoapyCapabilities& capabilities) {
+    std::map<std::string, double> values;
+    for (const auto& stage : capabilities.gainStages) {
+        try {
+            const double actual = device->getGain(SOAPY_SDR_RX, capabilities.channel, stage.name);
+            if (std::isfinite(actual)) values.emplace(stage.name, actual);
+        } catch (...) {}
+    }
+    return values;
+}
+
+const SoapyGainStage* findGainStage(const SoapyCapabilities& capabilities, const std::string& name) {
+    const auto stage = std::find_if(capabilities.gainStages.begin(), capabilities.gainStages.end(),
+        [&name](const auto& item) { return item.name == name; });
+    return stage != capabilities.gainStages.end() ? &*stage : nullptr;
+}
+
+double readBandwidth(SoapySDR::Device* device,unsigned rx) {
+    const double actual = device->getBandwidth(SOAPY_SDR_RX, rx);
+    if (!std::isfinite(actual) || actual < 0.0) throw std::runtime_error("驱动返回无效的硬件带宽");
+    return actual;
+}
+
+std::string deviceError(const std::string& args, const std::string& prefix, const std::string& detail) {
+    const auto values = SoapySDR::KwargsFromString(args);
+    if (valueOr(values, "driver") == "remote" || values.contains("remote"))
+        return prefix + detail + "；远程接收需安装 SoapyRemote 模块，并在目标主机运行 SoapySDRServer。";
+    return prefix + detail;
+}
+#endif
+} // namespace
+
+bool SoapyCapabilities::supportsSampleRate(double rate) const {
+    if (!std::isfinite(rate) || rate < 1000.0 || rate > 100.0e6) return false;
+    return (sampleRates.empty() && sampleRateRanges.empty()) || supportsValue(rate, sampleRates, sampleRateRanges);
+}
+
+bool SoapyCapabilities::supportsBandwidth(double hz) const {
+    return std::isfinite(hz) && hz >= 0.0 && hz <= 100.0e6 && supportsValue(hz, bandwidths, bandwidthRanges);
+}
+
+bool SoapyCapabilities::supportsFrequency(double hz) const {
+    return validFrequency(hz) && (frequencyRanges.empty() || supportsValue(hz, {}, frequencyRanges));
+}
+
+struct SoapySource::Impl {
+    SourceInfo info;
+    SoapySourceSettings settings;
+    SoapyCapabilities capabilities;
+    mutable std::mutex mutex;
+    std::atomic<bool> cancelled{false};
+    std::atomic<bool> active{false};
+    bool open = false;
+    double requestedBandwidth = -1.0;
+    std::string error;
+    std::uint64_t overflows = 0;
+    std::vector<ComplexDecimator> decimators;
+    std::vector<cf32> stageA, stageB;
+    std::vector<cf32> reference; ReferenceCanceller canceller;
+
+    static constexpr unsigned decimatorTaps = 63;
+    unsigned inputPhase = 0;
+    void resetDecimation() {
+        inputPhase = 0;
+        canceller.reset();
+        for (auto& decimator : decimators) decimator.reset();
+    }
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    SoapySDR::Device* device = nullptr;
+    SoapySDR::Stream* stream = nullptr;
+
+    void release() noexcept {
+        if (device == nullptr) return;
+        if (stream != nullptr) {
+            if (active.exchange(false, std::memory_order_acq_rel)) {
+                try { device->deactivateStream(stream); } catch (...) {}
+            }
+            try { device->closeStream(stream); } catch (...) {}
+            stream = nullptr;
+        }
+        try { SoapySDR::Device::unmake(device); } catch (...) {}
+        device = nullptr;
+        open = false;
+    }
+#endif
+};
+
+bool SoapySource::available() {
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    return true;
+#else
+    return false;
+#endif
+}
+
+std::vector<SoapyDeviceInfo> SoapySource::enumerate(std::string* error, const std::string& filterArgs) {
+    if (error != nullptr) error->clear();
+    std::vector<SoapyDeviceInfo> result;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        const auto devices = SoapySDR::Device::enumerate(SoapySDR::KwargsFromString(filterArgs));
+        result.reserve(devices.size());
+        for (std::size_t i = 0; i < devices.size(); ++i) {
+            const auto& args = devices[i];
+            SoapyDeviceInfo found;
+            found.args = SoapySDR::KwargsToString(args);
+            found.driver = valueOr(args, "driver", "SoapySDR");
+            found.id = found.args;
+            found.label = valueOr(args, "label", found.driver + " #" + std::to_string(i));
+            result.push_back(std::move(found));
+        }
+        if (result.empty() && error != nullptr)
+            *error = deviceError(filterArgs, "未发现 SDR 设备。", "请检查设备连接、筛选参数及对应驱动。");
+    } catch (const std::exception& exception) {
+        if (error != nullptr) *error = deviceError(filterArgs, "SoapySDR 设备枚举失败: ", exception.what());
+    } catch (...) {
+        if (error != nullptr) *error = "SoapySDR 设备枚举失败：驱动抛出未知异常";
+    }
+#else
+    (void)filterArgs;
+    if (error != nullptr) *error = kUnavailable;
+#endif
+    return result;
+}
+
+SoapyCapabilities SoapySource::queryCapabilities(const std::string& deviceArgs, std::string* error,unsigned rx) {
+    if (error != nullptr) error->clear();
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    SoapySDR::Device* device = nullptr;
+    try {
+        auto args = SoapySDR::KwargsFromString(deviceArgs);
+        if (args.empty()) {
+            const auto devices = SoapySDR::Device::enumerate();
+            if (devices.empty()) throw std::runtime_error("未发现 SDR 设备");
+            args = devices.front();
+        }
+        device = SoapySDR::Device::make(args);
+        if (device == nullptr) throw std::runtime_error("驱动未能打开所选接收机");
+        auto result = readCapabilities(device,rx);
+        auto* releasing = std::exchange(device, nullptr);
+        SoapySDR::Device::unmake(releasing);
+        return result;
+    } catch (const std::exception& exception) {
+        if (error != nullptr) *error = deviceError(deviceArgs, "读取设备能力失败: ", exception.what());
+    } catch (...) {
+        if (error != nullptr) *error = "读取设备能力失败：驱动抛出未知异常";
+    }
+    if (device != nullptr) {
+        try { SoapySDR::Device::unmake(device); } catch (...) {}
+    }
+#else
+    (void)deviceArgs;
+    if (error != nullptr) *error = kUnavailable;
+#endif
+    return {};
+}
+
+SoapySource::SoapySource(SoapySourceSettings settings) : impl_(std::make_unique<Impl>()) {
+    impl_->settings = std::move(settings);
+    impl_->info.type = "soapy";
+    impl_->info.name = "SoapySDR 硬件接收机";
+    impl_->info.sampleRate = impl_->settings.sampleRate;
+    impl_->info.centerFrequency = impl_->settings.centerFrequency;
+    if (impl_->settings.airspy.spyVerter) impl_->settings.frequencyShift = impl_->settings.airspy.displayShift();
+    // Both RX channels need the same request, not the first channel's quantized readback.
+    const auto requested = impl_->settings;
+    const bool airspyPreset = requested.airspy.gainMode == AirspyGainMode::Linearity
+        || requested.airspy.gainMode == AirspyGainMode::Sensitivity;
+    if ((!airspyPreset && requested.airspy.gainMode != AirspyGainMode::Manual) || !requested.airspy.supportsRf(requested.centerFrequency) || !std::isfinite(requested.airspy.spyVerterPpm)
+        || std::abs(requested.airspy.spyVerterPpm) > kSpyVerterMaxPpm
+        || (airspyPreset && (requested.airspy.gainIndex < 0 || requested.airspy.gainIndex > kAirspyMaxGainIndex))) {
+        impl_->error = "Airspy 增益档位或 SpyVerter 频率参数无效";
+        return;
+    }
+    if (!std::isfinite(requested.sampleRate) || requested.sampleRate < 1000.0 || requested.sampleRate > 100.0e6
+        || !validFrequency(requested.centerFrequency) || !std::isfinite(requested.gain)
+        || !std::isfinite(requested.frequencyShift) || std::abs(requested.frequencyShift) > 9999999999.0
+        || !validFrequency(requested.centerFrequency - requested.frequencyShift)
+        || requested.directSampling < 0 || requested.directSampling > 2
+        || !std::isfinite(requested.frequencyCorrection) || std::abs(requested.frequencyCorrection) > 1000.0) {
+        impl_->error = "SDR 设备参数无效：请检查采样率、中心频率、增益与 PPM";
+        return;
+    }
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        // With no explicit selector, obtain a concrete enumerated device first.
+        // This makes an absent device a clear failure instead of a demo fallback.
+        auto args = SoapySDR::KwargsFromString(requested.deviceArgs);
+        if (args.empty()) {
+            const auto devices = SoapySDR::Device::enumerate();
+            if (devices.empty()) {
+                impl_->error = "没有可打开的 SDR 设备。请连接接收机并安装对应 SoapySDR 模块。";
+                return;
+            }
+            args = devices.front();
+        }
+        // Resolve an unqualified RTL selector while the dongle is still free.
+        // Some SoapyRTLSDR versions expose the USB serial only at enumeration.
+        if (valueOr(args,"driver") == "rtlsdr" && valueOr(args,"serial").empty()) {
+            const auto matches=SoapySDR::Device::enumerate(args);
+            if (!matches.empty()) args.insert(matches.front().begin(),matches.front().end());
+        }
+        impl_->device = SoapySDR::Device::make(args);
+        if (impl_->device == nullptr) {
+            impl_->error = "SoapySDR 未能打开所选接收机";
+            return;
+        }
+        auto* device = impl_->device;
+        impl_->capabilities = readCapabilities(device,requested.frontend.channel);
+        auto selectReference=[&](const std::string& wanted, bool clock) {
+            if (wanted.empty()) return;
+            auto& caps=impl_->capabilities;
+            const auto& choices=clock ? caps.clockSources : caps.timeSources;
+            if (std::find(choices.begin(),choices.end(),wanted)==choices.end()) throw std::runtime_error("驱动未声明所选参考源: "+wanted);
+            if (clock) { device->setClockSource(wanted); caps.currentClock=device->getClockSource(); }
+            else { device->setTimeSource(wanted); caps.currentTime=device->getTimeSource(); }
+            if ((clock ? caps.currentClock : caps.currentTime)!=wanted) throw std::runtime_error("参考源读回与请求不符");
+        };
+        selectReference(requested.frontend.clockSource,true);
+        selectReference(requested.frontend.timeSource,false);
+        auto& identity=impl_->capabilities.calibrationId;
+        identity=valueOr(args,"serial");
+        if (identity.empty()) {
+            try {
+                const auto info=device->getHardwareInfo();
+                identity=valueOr(info,"serial",valueOr(info,"serialNumber"));
+            } catch (...) {}
+        }
+        if (identity.empty()) identity=valueOr(args,"device_id",valueOr(args,"addr",valueOr(args,"path")));
+        if (!impl_->capabilities.supportsSampleRate(requested.sampleRate))
+            throw std::runtime_error("所选设备不支持此采样率");
+        if (impl_->capabilities.directSamplingSupported || requested.directSampling != 0) {
+            applyOption(device, impl_->settings, "direct_samp", std::to_string(requested.directSampling));
+            impl_->capabilities.frequencyRanges = readFrequencyRanges(device, impl_->settings.frontend.channel);
+        }
+        const double hardwareFrequency = requested.centerFrequency - requested.frequencyShift;
+        if (!impl_->capabilities.supportsFrequency(hardwareFrequency))
+            throw std::runtime_error("中心频率超出所选设备的调谐范围");
+        device->setSampleRate(SOAPY_SDR_RX, requested.frontend.channel, requested.sampleRate);
+        applyOption(device, impl_->settings, "rtl_agc", requested.rtlAgc ? "true" : "false", true);
+        if (impl_->settings.directSampling == 0 && impl_->capabilities.offsetTuningSupported)
+            applyOption(device, impl_->settings, "offset_tune", requested.offsetTuning ? "true" : "false");
+        else impl_->settings.offsetTuning = false;
+        auto& frontend = impl_->settings.frontend;
+        const auto& capabilities = impl_->capabilities;
+        if (!frontend.antenna.empty()) {
+            if (std::find(capabilities.antennas.begin(), capabilities.antennas.end(), frontend.antenna) == capabilities.antennas.end())
+                throw std::runtime_error("设备不支持所保存的天线接口");
+            device->setAntenna(SOAPY_SDR_RX, requested.frontend.channel, frontend.antenna);
+            frontend.antenna = device->getAntenna(SOAPY_SDR_RX, requested.frontend.channel);
+        } else if (!capabilities.antennas.empty()) {
+            try { frontend.antenna = device->getAntenna(SOAPY_SDR_RX, requested.frontend.channel); } catch (...) {}
+        }
+        impl_->requestedBandwidth = frontend.bandwidthHz;
+        if (frontend.bandwidthHz >= 0.0) {
+            if (!capabilities.supportsBandwidth(frontend.bandwidthHz)) throw std::runtime_error("设备不支持所保存的硬件带宽");
+            device->setBandwidth(SOAPY_SDR_RX, requested.frontend.channel, frontend.bandwidthHz);
+            frontend.bandwidthHz = readBandwidth(device, requested.frontend.channel);
+        } else if (!capabilities.bandwidths.empty() || !capabilities.bandwidthRanges.empty()) {
+            try { frontend.bandwidthHz = readBandwidth(device, requested.frontend.channel); } catch (...) {}
+        }
+        if (airspyPreset && !capabilities.airspyGainPresets)
+            throw std::runtime_error("所选驱动未提供 Airspy 的 LNA / MIX / VGA 增益级");
+        device->setFrequency(SOAPY_SDR_RX, requested.frontend.channel, hardwareFrequency);
+        if (impl_->capabilities.agcSupported && impl_->settings.directSampling == 0) {
+            device->setGainMode(SOAPY_SDR_RX, requested.frontend.channel, !airspyPreset && requested.automaticGain);
+            impl_->settings.automaticGain = device->getGainMode(SOAPY_SDR_RX, requested.frontend.channel);
+            if (airspyPreset && impl_->settings.automaticGain)
+                throw std::runtime_error("Airspy 增益模式要求关闭硬件 AGC");
+        } else if (requested.automaticGain && impl_->settings.directSampling == 0) {
+            throw std::runtime_error("所选设备不支持硬件自动增益");
+        }
+        if (airspyPreset) {
+            const auto stages = airspyGainStages(requested.airspy.gainMode, requested.airspy.gainIndex);
+            device->setGain(SOAPY_SDR_RX, requested.frontend.channel, "VGA", stages.vga);
+            device->setGain(SOAPY_SDR_RX, requested.frontend.channel, "MIX", stages.mix);
+            device->setGain(SOAPY_SDR_RX, requested.frontend.channel, "LNA", stages.lna);
+            if (capabilities.gainSupported) impl_->settings.gain = device->getGain(SOAPY_SDR_RX, requested.frontend.channel);
+        } else if (!impl_->settings.automaticGain && impl_->settings.directSampling == 0) {
+            const double gain = capabilities.gainSupported
+                ? std::clamp(requested.gain, capabilities.gainMinimum, capabilities.gainMaximum) : requested.gain;
+            if (frontend.gainStages.empty() && capabilities.gainSupported) device->setGain(SOAPY_SDR_RX, requested.frontend.channel, gain);
+            for (const auto& [name, value] : frontend.gainStages) {
+                const auto* stage = findGainStage(capabilities, name);
+                if (!stage || !std::isfinite(value) || value < stage->range.minimum || value > stage->range.maximum)
+                    throw std::runtime_error("设备不支持所保存的增益级设置: " + name);
+                device->setGain(SOAPY_SDR_RX, requested.frontend.channel, name, value);
+            }
+            if (capabilities.gainSupported) impl_->settings.gain = device->getGain(SOAPY_SDR_RX, requested.frontend.channel);
+        }
+        frontend.gainStages = readGainStages(device, capabilities);
+        if (impl_->capabilities.ppmSupported) {
+            device->setFrequencyCorrection(SOAPY_SDR_RX, requested.frontend.channel, requested.frequencyCorrection);
+            impl_->settings.frequencyCorrection = device->getFrequencyCorrection(SOAPY_SDR_RX, requested.frontend.channel);
+        } else if (std::abs(requested.frequencyCorrection) > 1.0e-9) {
+            throw std::runtime_error("所选设备不支持 PPM 频率校正");
+        }
+        impl_->info.name = "SoapySDR · " + valueOr(args, "label", device->getDriverKey() + " / " + device->getHardwareKey());
+        impl_->info.sampleRate = device->getSampleRate(SOAPY_SDR_RX, requested.frontend.channel);
+        impl_->info.centerFrequency = device->getFrequency(SOAPY_SDR_RX, requested.frontend.channel) + requested.frequencyShift;
+        if (!std::isfinite(impl_->info.sampleRate) || impl_->info.sampleRate < 1000.0 || impl_->info.sampleRate > 100.0e6
+            || !validFrequency(impl_->info.centerFrequency))
+            throw std::runtime_error("设备返回无效的实际采样率或中心频率");
+        impl_->settings.sampleRate = impl_->info.sampleRate;
+        if (!std::has_single_bit(requested.decimation) || requested.decimation > 32
+            || impl_->info.sampleRate / requested.decimation < 24000.0)
+            throw std::runtime_error("软件抽取后采样率必须至少为 24 kSa/s");
+        impl_->info.sampleRate /= requested.decimation;
+        for (unsigned stage = requested.decimation; stage > 1; stage /= 2)
+            impl_->decimators.emplace_back(designLowpass(Impl::decimatorTaps, 0.25, WindowType::BlackmanHarris), 2);
+        applyOption(device, impl_->settings, "bitpack", requested.bitpack ? "true" : "false", true);
+        if (impl_->capabilities.trackingSupported) applyOption(device,impl_->settings,"tracking_filter",requested.frontend.trackingFilter ? "true" : "false");
+        if (impl_->capabilities.hdrSupported) applyOption(device,impl_->settings,"hdr",requested.frontend.hdr ? "true" : "false");
+        impl_->settings.centerFrequency = impl_->info.centerFrequency;
+        std::vector<size_t> inputs{requested.frontend.channel};
+        if (const int ch=requested.frontend.referenceChannel;ch>=0) {
+            if (size_t(ch)>=capabilities.channelCount || unsigned(ch)==requested.frontend.channel) throw std::runtime_error("需要两个不同的相干 RX 通道");
+            device->setSampleRate(SOAPY_SDR_RX,ch,requested.sampleRate); device->setFrequency(SOAPY_SDR_RX,ch,hardwareFrequency);
+            if (std::abs(device->getSampleRate(SOAPY_SDR_RX,ch)-impl_->settings.sampleRate)>.01 ||
+                std::abs(device->getFrequency(SOAPY_SDR_RX,ch)+requested.frequencyShift-impl_->info.centerFrequency)>.5)
+                throw std::runtime_error("双通道采样率或实际 LO 不一致");
+            inputs.push_back(ch);
+        }
+        impl_->stream = device->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CF32, inputs);
+        if (impl_->stream == nullptr) throw std::runtime_error("设备未能建立 CF32 接收流");
+        applyOption(device, impl_->settings, "biastee", requested.biasTee ? "true" : "false", true);
+        impl_->open = true;
+        spdlog::info("Opened {}: rate={} Sa/s, center={} Hz", impl_->info.name,
+                     impl_->info.sampleRate, impl_->info.centerFrequency);
+    } catch (const std::exception& exception) {
+        impl_->error = deviceError(requested.deviceArgs, "SDR 设备打开失败: ", exception.what());
+        impl_->release();
+    } catch (...) {
+        impl_->error = "SDR 设备打开失败：驱动抛出未知异常";
+        impl_->release();
+    }
+#else
+    impl_->error = kUnavailable;
+#endif
+}
+
+SoapySource::~SoapySource() {
+    requestStop();
+    std::lock_guard lock(impl_->mutex);
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    impl_->release();
+#endif
+}
+
+const SourceInfo& SoapySource::info() const { return impl_->info; }
+bool SoapySource::isOpen() const { return impl_->open; }
+const std::string& SoapySource::error() const { return impl_->error; }
+const SoapyCapabilities& SoapySource::capabilities() const { return impl_->capabilities; }
+const SoapySourceSettings& SoapySource::settings() const { return impl_->settings; }
+std::string SoapySource::lastError() const {
+    std::lock_guard lock(impl_->mutex);
+    return impl_->error;
+}
+
+bool SoapySource::start(std::string* error) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) {
+        if (error != nullptr) *error = impl_->error;
+        return false;
+    }
+    if (impl_->active.load(std::memory_order_acquire)) return true;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        impl_->resetDecimation();
+        const int result = impl_->device->activateStream(impl_->stream);
+        if (result != 0) throw std::runtime_error(SoapySDR::errToStr(result));
+        impl_->cancelled.store(false, std::memory_order_release);
+        impl_->active.store(true, std::memory_order_release);
+        impl_->error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR 接收流启动失败: ") + exception.what();
+    } catch (...) {
+        impl_->error = "SDR 接收流启动失败：驱动抛出未知异常";
+    }
+#endif
+    if (error != nullptr) *error = impl_->error;
+    return false;
+}
+
+void SoapySource::requestStop() {
+    // Do not call deactivateStream concurrently with readStream: Soapy stream
+    // handles need not have internal locking. readStream times out within 20 ms.
+    impl_->cancelled.store(true, std::memory_order_release);
+}
+
+void SoapySource::stop() {
+    requestStop();
+    std::lock_guard lock(impl_->mutex);
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    if (!impl_->active.exchange(false, std::memory_order_acq_rel)) return;
+    try {
+        const int result = impl_->device->deactivateStream(impl_->stream);
+        if (result != 0) impl_->error = std::string("SDR 接收流停止失败: ") + SoapySDR::errToStr(result);
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR 接收流停止失败: ") + exception.what();
+    } catch (...) {
+        impl_->error = "SDR 接收流停止失败：驱动抛出未知异常";
+    }
+#endif
+}
+
+std::ptrdiff_t SoapySource::read(cf32* dst, std::size_t maxSamples) {
+    (void)dst;
+    if (impl_->cancelled.load(std::memory_order_acquire) || maxSamples == 0) return 0;
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open || !impl_->active.load(std::memory_order_acquire)) {
+        if (impl_->error.empty()) impl_->error = "SDR 接收流尚未启动";
+        return -1;
+    }
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        const bool decimating = !impl_->decimators.empty();
+        const auto requested = decimating ? std::min<std::size_t>(32768, maxSamples * impl_->settings.decimation) : maxSamples;
+        if (decimating) impl_->stageA.resize(requested);
+        const bool dual=impl_->settings.frontend.referenceChannel>=0;
+        if (dual) impl_->reference.resize(requested);
+        auto* primary=decimating ? impl_->stageA.data() : dst;
+        void* buffers[] = {primary,impl_->reference.data()};
+        int flags = 0;
+        long long timeNs = 0;
+        const int count = impl_->device->readStream(impl_->stream, buffers, requested, flags, timeNs, 20000);
+        if (impl_->cancelled.load(std::memory_order_acquire)) return 0;
+        if (count == SOAPY_SDR_TIMEOUT) return 0;
+        if (count == SOAPY_SDR_OVERFLOW) {
+            impl_->resetDecimation();
+            ++impl_->overflows;
+            if (impl_->overflows == 1 || impl_->overflows % 100 == 0)
+                spdlog::warn("SDR receive overflow: {} event(s), samples were lost", impl_->overflows);
+            return 0;
+        }
+        if (count < 0) {
+            impl_->error = std::string("SDR 读取失败: ") + SoapySDR::errToStr(count);
+            return -1;
+        }
+        if (static_cast<std::size_t>(count) > requested) {
+            impl_->error = "SDR 驱动返回了超出请求长度的样本计数";
+            return -1;
+        }
+        blockTimeNs_.reset();
+        if (dual && count>0) impl_->canceller.process(primary,impl_->reference.data(),size_t(count));
+        const auto factor = impl_->settings.decimation;
+        if (count > 0 && (flags & SOAPY_SDR_HAS_TIME)) {
+            // The first output is triggered at the next decimation phase zero.
+            // Each 2:1 FIR contributes its group delay at its own input rate.
+            const auto first = int((factor - impl_->inputPhase) % factor);
+            const int delay = int((Impl::decimatorTaps - 1) / 2 * (factor - 1));
+            const auto offset = std::llround((first - delay) * 1.e9 / (impl_->info.sampleRate * factor));
+            if ((offset >= 0 && timeNs <= std::numeric_limits<long long>::max() - offset) ||
+                (offset < 0 && timeNs >= std::numeric_limits<long long>::min() - offset))
+                blockTimeNs_ = timeNs + offset;
+        }
+        impl_->inputPhase = (impl_->inputPhase + unsigned(count)) % factor;
+        if (!decimating || count == 0) return count;
+        impl_->stageA.resize(static_cast<std::size_t>(count));
+        for (auto& stage : impl_->decimators) {
+            stage.process(impl_->stageA.data(), impl_->stageA.size(), impl_->stageB);
+            impl_->stageA.swap(impl_->stageB);
+        }
+        std::copy(impl_->stageA.begin(), impl_->stageA.end(), dst);
+        return static_cast<std::ptrdiff_t>(impl_->stageA.size());
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR 读取失败: ") + exception.what();
+    } catch (...) {
+        impl_->error = "SDR 读取失败：驱动抛出未知异常";
+    }
+#endif
+    return -1;
+}
+
+bool SoapySource::setCenterFrequency(double hz) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+    if (!validFrequency(hz)) { impl_->error = "中心频率无效"; return false; }
+    if (!impl_->settings.airspy.supportsRf(hz)) { impl_->error = "SpyVerter 中心频率须在 1 kHz 至 60 MHz 内"; return false; }
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        const double hardwareFrequency = hz - impl_->settings.frequencyShift;
+        if (impl_->settings.frontend.referenceChannel>=0 && hz!=impl_->info.centerFrequency) {
+            impl_->error="相干接收时固定双路 LO；请关闭参考通道后重新调谐"; return false;
+        }
+        if (!validFrequency(hardwareFrequency) || !inRanges(hardwareFrequency, impl_->device->getFrequencyRange(SOAPY_SDR_RX, impl_->settings.frontend.channel))) {
+            impl_->error = "中心频率超出所选设备的调谐范围"; return false;
+        }
+        impl_->device->setFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel, hardwareFrequency);
+        impl_->info.centerFrequency = impl_->device->getFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel) + impl_->settings.frequencyShift;
+        impl_->settings.centerFrequency = impl_->info.centerFrequency;
+        impl_->resetDecimation();
+        impl_->error.clear(); return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR 调谐失败: ") + exception.what();
+    } catch (...) { impl_->error = "SDR 调谐失败：驱动抛出未知异常"; }
+#endif
+    return false;
+}
+
+bool SoapySource::setNextPps(std::int64_t ns) {
+    std::lock_guard lock(impl_->mutex);
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try { if (impl_->open && !impl_->active && impl_->capabilities.ppsEpoch) {
+        impl_->device->setHardwareTime(ns,"PPS"); return true;
+    }} catch(const std::exception& e) {impl_->error=e.what();return false;}
+#endif
+    (void)ns; impl_->error="设备不支持下一 PPS 沿设时或正在接收"; return false;
+}
+bool SoapySource::setGain(double db) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+    if (!std::isfinite(db)) { impl_->error = "接收增益无效"; return false; }
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        if (impl_->settings.automaticGain) { impl_->error = "请先关闭硬件自动增益，再调整手动增益"; return false; }
+        if (!impl_->capabilities.gainSupported || impl_->settings.directSampling != 0) {
+            impl_->error = "当前设备或采样模式不支持手动增益";
+            return false;
+        }
+        const auto range = impl_->device->getGainRange(SOAPY_SDR_RX, impl_->settings.frontend.channel);
+        if (db < range.minimum() || db > range.maximum()) { impl_->error = "增益超出所选设备的支持范围"; return false; }
+        impl_->device->setGain(SOAPY_SDR_RX, impl_->settings.frontend.channel, db);
+        impl_->settings.gain = impl_->device->getGain(SOAPY_SDR_RX, impl_->settings.frontend.channel);
+        impl_->settings.frontend.gainStages = readGainStages(impl_->device, impl_->capabilities);
+        impl_->error.clear(); return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR 增益设置失败: ") + exception.what();
+    } catch (...) { impl_->error = "SDR 增益设置失败：驱动抛出未知异常"; }
+#endif
+    return false;
+}
+
+bool SoapySource::setFrequencyCorrection(double ppm) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+    if (!std::isfinite(ppm) || std::abs(ppm) > 1000.0) { impl_->error = "PPM 校正必须在 -1000 到 1000 之间"; return false; }
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        if (!impl_->device->hasFrequencyCorrection(SOAPY_SDR_RX, impl_->settings.frontend.channel)) {
+            if (std::abs(ppm) > 1.0e-9) { impl_->error = "所选设备不支持 PPM 频率校正"; return false; }
+        } else {
+            impl_->device->setFrequencyCorrection(SOAPY_SDR_RX, impl_->settings.frontend.channel, ppm);
+            ppm = impl_->device->getFrequencyCorrection(SOAPY_SDR_RX, impl_->settings.frontend.channel);
+        }
+        impl_->settings.frequencyCorrection = ppm;
+        impl_->error.clear(); return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR PPM 设置失败: ") + exception.what();
+    } catch (...) { impl_->error = "SDR PPM 设置失败：驱动抛出未知异常"; }
+#endif
+    return false;
+}
+
+bool SoapySource::setAutomaticGain(bool enabled) {
+    (void)enabled;
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        if (impl_->settings.directSampling != 0) { impl_->error = "直接采样模式无调谐器 AGC"; return false; }
+        if (!impl_->device->hasGainMode(SOAPY_SDR_RX, impl_->settings.frontend.channel)) {
+            if (enabled) { impl_->error = "所选设备不支持硬件自动增益"; return false; }
+        } else {
+            impl_->device->setGainMode(SOAPY_SDR_RX, impl_->settings.frontend.channel, enabled);
+            enabled = impl_->device->getGainMode(SOAPY_SDR_RX, impl_->settings.frontend.channel);
+        }
+        impl_->settings.automaticGain = enabled;
+        impl_->error.clear(); return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("SDR 自动增益设置失败: ") + exception.what();
+    } catch (...) { impl_->error = "SDR 自动增益设置失败：驱动抛出未知异常"; }
+#endif
+    return false;
+}
+
+bool SoapySource::setAntenna(const std::string& antenna) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    const auto& antennas = impl_->capabilities.antennas;
+    if (std::find(antennas.begin(), antennas.end(), antenna) == antennas.end()) {
+        impl_->error = "设备未声明支持该天线接口";
+        return false;
+    }
+    const auto previous = impl_->settings.frontend.antenna;
+    try {
+        impl_->device->setAntenna(SOAPY_SDR_RX, impl_->settings.frontend.channel, antenna);
+        auto actual = impl_->device->getAntenna(SOAPY_SDR_RX, impl_->settings.frontend.channel);
+        if (actual.empty()) throw std::runtime_error("驱动未返回天线接口");
+        impl_->settings.frontend.antenna = std::move(actual);
+        impl_->error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("设备天线设置失败: ") + exception.what();
+    } catch (...) {
+        impl_->error = "设备天线设置失败";
+    }
+    if (!previous.empty()) {
+        try { impl_->device->setAntenna(SOAPY_SDR_RX, impl_->settings.frontend.channel, previous); } catch (...) {}
+    }
+#else
+    (void)antenna;
+#endif
+    return false;
+}
+
+bool SoapySource::setHardwareBandwidth(double hz) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    if (!impl_->capabilities.supportsBandwidth(hz)) {
+        impl_->error = "设备未声明支持该硬件带宽";
+        return false;
+    }
+    try {
+        impl_->device->setBandwidth(SOAPY_SDR_RX, impl_->settings.frontend.channel, hz);
+        impl_->settings.frontend.bandwidthHz = readBandwidth(impl_->device, impl_->settings.frontend.channel);
+        impl_->requestedBandwidth = hz;
+        impl_->error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("设备带宽设置失败: ") + exception.what();
+    } catch (...) {
+        impl_->error = "设备带宽设置失败";
+    }
+    // Use the previous request for rollback. A driver can report a rounded
+    // filter width that its setter does not accept as a preset.
+    const double fallback = impl_->requestedBandwidth >= 0.0
+        ? impl_->requestedBandwidth : impl_->settings.frontend.bandwidthHz;
+    if (impl_->capabilities.supportsBandwidth(fallback)) {
+        try { impl_->device->setBandwidth(SOAPY_SDR_RX, impl_->settings.frontend.channel, fallback); } catch (...) {}
+    }
+#else
+    (void)hz;
+#endif
+    return false;
+}
+
+bool SoapySource::setGainStage(const std::string& name, double db) {
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    const auto* stage = findGainStage(impl_->capabilities, name);
+    if (!stage || !std::isfinite(db) || db < stage->range.minimum || db > stage->range.maximum
+        || impl_->settings.automaticGain || impl_->settings.directSampling != 0) {
+        impl_->error = "当前接收模式不允许该增益级或增益值";
+        return false;
+    }
+    const auto previous = impl_->settings.frontend.gainStages.find(name);
+    try {
+        impl_->device->setGain(SOAPY_SDR_RX, impl_->settings.frontend.channel, name, db);
+        auto values = readGainStages(impl_->device, impl_->capabilities);
+        if (!values.contains(name)) throw std::runtime_error("驱动未返回增益级状态");
+        const double gain = impl_->device->getGain(SOAPY_SDR_RX, impl_->settings.frontend.channel);
+        if (!std::isfinite(gain)) throw std::runtime_error("驱动返回无效的总增益");
+        impl_->settings.gain = gain;
+        impl_->settings.frontend.gainStages = std::move(values);
+        impl_->error.clear();
+        return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("设备增益级设置失败: ") + exception.what();
+    } catch (...) {
+        impl_->error = "设备增益级设置失败";
+    }
+    if (previous != impl_->settings.frontend.gainStages.end()) {
+        try { impl_->device->setGain(SOAPY_SDR_RX, impl_->settings.frontend.channel, name, previous->second); } catch (...) {}
+    }
+#else
+    (void)name;
+    (void)db;
+#endif
+    return false;
+}
+
+bool SoapySource::setDeviceOption(const std::string& key, const std::string& value) {
+    (void)key; (void)value;
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    try {
+        if (key == "direct_samp" && impl_->active.load(std::memory_order_acquire))
+            throw std::runtime_error("请停止接收后再切换采样模式");
+        if (key == "offset_tune" && !impl_->capabilities.offsetTuningSupported)
+            throw std::runtime_error("当前设备不支持偏移调谐");
+        if (key == "offset_tune" && impl_->settings.directSampling != 0) {
+            if (!optionBoolean(value)) return true; // Already disabled on entering direct sampling.
+            throw std::runtime_error("直接采样模式无偏移调谐");
+        }
+        const auto previousMode = std::to_string(impl_->settings.directSampling);
+        if (key != "direct_samp" || value == previousMode) {
+            applyOption(impl_->device, impl_->settings, key, value);
+            impl_->error.clear();
+            return true;
+        }
+        auto* device = impl_->device;
+        const bool disableOffset = value != "0" && impl_->settings.offsetTuning;
+        const double shift = impl_->settings.frequencyShift;
+        const double previousLo = impl_->info.centerFrequency - shift;
+        if (disableOffset) applyOption(device, impl_->settings, "offset_tune", "false");
+        try {
+            applyOption(device, impl_->settings, key, value);
+            auto ranges = readFrequencyRanges(device, impl_->settings.frontend.channel);
+            double lo = previousLo;
+            if (!ranges.empty() && !supportsValue(lo, {}, ranges)) {
+                // Keep the current RF if possible. When the two receive bands
+                // do not overlap, start in the nearest supported band.
+                double closestDistance = std::numeric_limits<double>::infinity();
+                for (const auto& range : ranges) {
+                    const double minimum = std::max(range.minimum, 1.0 - shift);
+                    const double maximum = std::min(range.maximum, 9999999999.0 - shift);
+                    if (maximum < minimum) continue;
+                    const double candidate = std::clamp(previousLo, minimum, maximum);
+                    if (std::abs(candidate - previousLo) < closestDistance) {
+                        lo = candidate;
+                        closestDistance = std::abs(candidate - previousLo);
+                    }
+                }
+                if (!std::isfinite(closestDistance)) throw std::runtime_error("新采样模式超出变频器的有效频段");
+            }
+            device->setFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel, lo);
+            const double actual = device->getFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel) + shift;
+            if (!validFrequency(actual) || actual < 1.0 || actual >= 1.0e10)
+                throw std::runtime_error("设备返回无效的中心频率");
+            impl_->settings.centerFrequency = impl_->info.centerFrequency = actual;
+            impl_->capabilities.frequencyRanges = std::move(ranges);
+        } catch (...) {
+            try { applyOption(device, impl_->settings, key, previousMode); } catch (...) {}
+            if (disableOffset) {
+                try { applyOption(device, impl_->settings, "offset_tune", "true"); } catch (...) {}
+            }
+            try { device->setFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel, previousLo); } catch (...) {}
+            throw;
+        }
+        impl_->error.clear(); return true;
+    } catch (const std::exception& exception) {
+        impl_->error = std::string("设备选项设置失败: ") + exception.what();
+    } catch (...) { impl_->error = "设备选项设置失败：驱动抛出未知异常"; }
+#endif
+    return false;
+}
+
+bool SoapySource::setFrequencyShift(double hz) {
+    if (impl_->settings.frontend.referenceChannel>=0) return false;
+    std::lock_guard lock(impl_->mutex);
+    if (!impl_->open) return false;
+    if (!std::isfinite(hz) || std::abs(hz) > 9999999999.0) { impl_->error = "变频器频移无效"; return false; }
+    if (impl_->settings.airspy.spyVerter) { impl_->error = "请先关闭 SpyVerter 模式再设置外置频移"; return false; }
+    if (hz == impl_->settings.frequencyShift) return true;
+#if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+    const double oldHardware = impl_->info.centerFrequency - impl_->settings.frequencyShift;
+    const double hardwareFrequency = impl_->info.centerFrequency - hz;
+    try {
+        if (!validFrequency(hardwareFrequency)
+            || !inRanges(hardwareFrequency, impl_->device->getFrequencyRange(SOAPY_SDR_RX, impl_->settings.frontend.channel))) {
+            impl_->error = "应用频移后的设备频率超出调谐范围"; return false;
+        }
+        impl_->device->setFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel, hardwareFrequency);
+        const double actual = impl_->device->getFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel) + hz;
+        if (!validFrequency(actual)) throw std::runtime_error("设备返回无效的实际中心频率");
+        impl_->settings.frequencyShift = hz;
+        impl_->settings.centerFrequency = impl_->info.centerFrequency = actual;
+        impl_->error.clear(); return true;
+    } catch (const std::exception& exception) {
+        try { impl_->device->setFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel, oldHardware); } catch (...) {}
+        impl_->error = std::string("变频器频移设置失败: ") + exception.what();
+    } catch (...) {
+        try { impl_->device->setFrequency(SOAPY_SDR_RX, impl_->settings.frontend.channel, oldHardware); } catch (...) {}
+        impl_->error = "变频器频移设置失败：驱动抛出未知异常";
+    }
+#endif
+    return false;
+}
+
+} // namespace sdrx

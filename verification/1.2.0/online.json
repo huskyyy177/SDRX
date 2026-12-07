@@ -1,0 +1,2413 @@
+{
+    "case_count": 90,
+    "cases": [
+        {
+            "details": {
+                "audio_started": false,
+                "qml_loaded": false
+            },
+            "elapsed_ms": 0,
+            "name": "isolated profiles",
+            "passed": true
+        },
+        {
+            "details": {
+                "center": 100000000,
+                "rate": 240000,
+                "seconds": 0.2730666666666667
+            },
+            "elapsed_ms": 442,
+            "name": "instant replay saves and reopens a continuous capture with its RF metadata",
+            "passed": true
+        },
+        {
+            "details": {
+                "disconnect_reported": true,
+                "fragmented_header": true,
+                "fragmented_iq": true,
+                "overflow_counted": true,
+                "retune_hz": 101000000
+            },
+            "elapsed_ms": 331,
+            "name": "RTL-TCP protocol preserves fragmented IQ and wire control values",
+            "passed": true
+        },
+        {
+            "details": {
+                "cancel_ms": 16,
+                "silent_server_timed_out": true,
+                "wrong_protocol_rejected": true
+            },
+            "elapsed_ms": 4050,
+            "name": "RTL-TCP handshake failure, timeout and pending connection cancellation",
+            "passed": true
+        },
+        {
+            "details": {
+                "blocked_iq_recording_while_pending": true,
+                "fft_received_remote_iq": true,
+                "settings_round_trip": true,
+                "source_ready": true
+            },
+            "elapsed_ms": 861,
+            "name": "RTL-TCP source selection, persisted settings and receiver lifecycle",
+            "passed": true
+        },
+        {
+            "details": {
+                "cancel_ms": 42,
+                "sample_rate": 600000,
+                "shared_center": 102000000
+            },
+            "elapsed_ms": 372,
+            "name": "SpyServer fragmented negotiation, signed IQ, retune and shared center",
+            "passed": true
+        },
+        {
+            "details": {
+                "negotiated_rate": 2400000,
+                "tune_offset": 449999,
+                "view_offset": 500000
+            },
+            "elapsed_ms": 540,
+            "name": "SpyServer retains saved tuning offline and applies the negotiated IQ window",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 900000,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 112499,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 1125000,
+                "source_index": 7,
+                "source_name": "AOR IQ",
+                "tuned_hz": 100112499,
+                "view_offset_hz": 492187.5,
+                "zoom": 8
+            },
+            "elapsed_ms": 378,
+            "name": "AOR device-default rate preserves both VFOs and the viewport while offline",
+            "passed": true
+        },
+        {
+            "details": {
+                "bit_depths": [
+                    16,
+                    24
+                ],
+                "lost_packets": 1,
+                "sample_rate": 250000
+            },
+            "elapsed_ms": 776,
+            "name": "RFSPACE negotiated format, converter offsets, 40-bit retune and UDP sequence wrap",
+            "passed": true
+        },
+        {
+            "details": {
+                "automatic_bits": 16,
+                "max_24_bit_rate": 1333333
+            },
+            "elapsed_ms": 68,
+            "name": "RFSPACE switches to 16-bit at high rates and rejects invalid 24-bit readback",
+            "passed": true
+        },
+        {
+            "details": {
+                "bits_per_sample": 32,
+                "block_align": 8,
+                "byte_rate": 1920000,
+                "bytes": 3866804,
+                "channels": 2,
+                "chunks": [
+                    {
+                        "bytes": 28,
+                        "id": "JUNK",
+                        "offset": 12
+                    },
+                    {
+                        "bytes": 16,
+                        "id": "fmt ",
+                        "offset": 48
+                    },
+                    {
+                        "bytes": 4,
+                        "id": "fact",
+                        "offset": 72
+                    },
+                    {
+                        "bytes": 8,
+                        "id": "sdrt",
+                        "offset": 84
+                    },
+                    {
+                        "bytes": 16,
+                        "id": "sdrx",
+                        "offset": 100
+                    },
+                    {
+                        "bytes": 40,
+                        "id": "sdrf",
+                        "offset": 124
+                    },
+                    {
+                        "bytes": 3866624,
+                        "id": "data",
+                        "offset": 172
+                    }
+                ],
+                "data_bytes": 3866624,
+                "data_offset": 180,
+                "expected_channels": 2,
+                "fact_frames": 483328,
+                "format_tag": 3,
+                "minimum_seconds": 0.5,
+                "non_finite_samples": 0,
+                "nonzero_samples": 966656,
+                "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/scheduled-iq/recordings/iq_20261205_081312_105_100000000Hz.wav",
+                "peak": 0.38829267024993896,
+                "riff_bytes": 3866804,
+                "rms": 0.24826409029528962,
+                "sample_frames": 483328,
+                "sample_rate": 240000,
+                "samples_checked": 966656,
+                "seconds": 2.0138666666666665
+            },
+            "elapsed_ms": 2045,
+            "name": "scheduled IQ records real data and stops automatically",
+            "passed": true
+        },
+        {
+            "details": {
+                "endings": 5
+            },
+            "elapsed_ms": 10682,
+            "name": "calendar IQ owns its temporary tuning only and preserves the operator profile",
+            "passed": true
+        },
+        {
+            "details": {
+                "bits_per_sample": 32,
+                "block_align": 8,
+                "byte_rate": 1920000,
+                "bytes": 7602356,
+                "channels": 2,
+                "chunks": [
+                    {
+                        "bytes": 28,
+                        "id": "JUNK",
+                        "offset": 12
+                    },
+                    {
+                        "bytes": 16,
+                        "id": "fmt ",
+                        "offset": 48
+                    },
+                    {
+                        "bytes": 4,
+                        "id": "fact",
+                        "offset": 72
+                    },
+                    {
+                        "bytes": 8,
+                        "id": "sdrt",
+                        "offset": 84
+                    },
+                    {
+                        "bytes": 16,
+                        "id": "sdrx",
+                        "offset": 100
+                    },
+                    {
+                        "bytes": 40,
+                        "id": "sdrf",
+                        "offset": 124
+                    },
+                    {
+                        "bytes": 7602176,
+                        "id": "data",
+                        "offset": 172
+                    }
+                ],
+                "data_bytes": 7602176,
+                "data_offset": 180,
+                "expected_channels": 2,
+                "fact_frames": 950272,
+                "format_tag": 3,
+                "minimum_seconds": 0.5,
+                "non_finite_samples": 0,
+                "nonzero_samples": 1900544,
+                "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/pass-window/iq_20261205_081327_847_100000000Hz.wav",
+                "peak": 0.3884483277797699,
+                "riff_bytes": 7602356,
+                "rms": 0.24826548241828517,
+                "sample_frames": 950272,
+                "sample_rate": 240000,
+                "samples_checked": 1900544,
+                "seconds": 3.9594666666666667
+            },
+            "elapsed_ms": 8020,
+            "name": "UTC pass window survives restart, records until LOS and never replays",
+            "passed": true
+        },
+        {
+            "details": {
+                "frames": 1639
+            },
+            "elapsed_ms": 83,
+            "name": "UDP decoder tap delivers little-endian mono PCM on loopback",
+            "passed": true
+        },
+        {
+            "details": {
+                "cached_bytes": 95
+            },
+            "elapsed_ms": 30,
+            "name": "EiBi cache survives rejected data and never replaces bandplan.json",
+            "passed": true
+        },
+        {
+            "details": {
+                "assembly": "SDRSharp.FrequencyManager.dll",
+                "panel": "Frequency Manager"
+            },
+            "elapsed_ms": 490,
+            "name": "Upstream SDRSharp Frequency Manager WinForms panel loads and closes independently",
+            "passed": true
+        },
+        {
+            "details": {
+                "crosses_date_line": true,
+                "overlays": 2
+            },
+            "elapsed_ms": 24,
+            "name": "Nearby airport and repeater labels use receive frequencies and retain the last valid selection",
+            "passed": true
+        },
+        {
+            "details": {
+                "Hearham": {
+                    "count": 27,
+                    "sample": "VA7DIZ DMR"
+                },
+                "OurAirports": {
+                    "count": 26,
+                    "sample": "CZBB MF"
+                }
+            },
+            "elapsed_ms": 103666,
+            "name": "Live OurAirports and Hearham directories place nearby RX labels on the spectrum",
+            "passed": true
+        },
+        {
+            "details": {
+                "aircraft": {
+                    "busy": false,
+                    "call": "BAW123",
+                    "id": "A6D27B",
+                    "photo": "https://image.airport-data.com/aircraft/001904966.jpg",
+                    "source": "adsbdb",
+                    "text": "N539GJ · CRJ 700 702 · United Express · LHR → DOH",
+                    "utc": "2026-12-05T08:15:18Z"
+                },
+                "downlinks": 40,
+                "orbit_age_days": 0.12583942,
+                "vessel": {
+                    "busy": false,
+                    "call": "",
+                    "id": "230629000",
+                    "photo": "",
+                    "source": "Fintraffic / Digitraffic (CC BY 4.0)",
+                    "text": "Viking Grace · FI · 57565 GT",
+                    "utc": "2026-12-05T08:15:19Z"
+                }
+            },
+            "elapsed_ms": 4374,
+            "name": "Selected aircraft, vessel and satellite return typed live database records through Qt",
+            "passed": true
+        },
+        {
+            "details": {
+                "recordings": [
+                    {
+                        "bits_per_sample": 32,
+                        "block_align": 4,
+                        "byte_rate": 192000,
+                        "bytes": 96066,
+                        "channels": 1,
+                        "chunks": [
+                            {
+                                "bytes": 1,
+                                "id": "JUNK",
+                                "offset": 12
+                            },
+                            {
+                                "bytes": 16,
+                                "id": "fmt ",
+                                "offset": 22
+                            },
+                            {
+                                "bytes": 4,
+                                "id": "fact",
+                                "offset": 46
+                            },
+                            {
+                                "bytes": 96000,
+                                "id": "data",
+                                "offset": 58
+                            }
+                        ],
+                        "data_bytes": 96000,
+                        "data_offset": 66,
+                        "expected_channels": 1,
+                        "fact_frames": 24000,
+                        "format_tag": 3,
+                        "minimum_seconds": 0.5,
+                        "non_finite_samples": 0,
+                        "nonzero_samples": 24000,
+                        "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/valid-recording-inspection/1-channels.wav",
+                        "peak": 0.125,
+                        "riff_bytes": 96066,
+                        "rms": 0.125,
+                        "sample_frames": 24000,
+                        "sample_rate": 48000,
+                        "samples_checked": 24000,
+                        "seconds": 0.5
+                    },
+                    {
+                        "bits_per_sample": 32,
+                        "block_align": 8,
+                        "byte_rate": 384000,
+                        "bytes": 192082,
+                        "center_frequency_hz": 100000000,
+                        "channels": 2,
+                        "chunks": [
+                            {
+                                "bytes": 1,
+                                "id": "JUNK",
+                                "offset": 12
+                            },
+                            {
+                                "bytes": 16,
+                                "id": "fmt ",
+                                "offset": 22
+                            },
+                            {
+                                "bytes": 4,
+                                "id": "fact",
+                                "offset": 46
+                            },
+                            {
+                                "bytes": 8,
+                                "id": "sdrx",
+                                "offset": 58
+                            },
+                            {
+                                "bytes": 192000,
+                                "id": "data",
+                                "offset": 74
+                            }
+                        ],
+                        "data_bytes": 192000,
+                        "data_offset": 82,
+                        "expected_channels": 2,
+                        "fact_frames": 24000,
+                        "format_tag": 3,
+                        "minimum_seconds": 0.5,
+                        "non_finite_samples": 0,
+                        "nonzero_samples": 48000,
+                        "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/valid-recording-inspection/2-channels.wav",
+                        "peak": 0.125,
+                        "riff_bytes": 192082,
+                        "rms": 0.125,
+                        "sample_frames": 24000,
+                        "sample_rate": 48000,
+                        "samples_checked": 48000,
+                        "seconds": 0.5
+                    }
+                ]
+            },
+            "elapsed_ms": 4,
+            "name": "recording inspector accepts real samples and padded metadata chunks",
+            "passed": true
+        },
+        {
+            "details": {
+                "signed_e4000_gain_tenths": -10,
+                "signed_fc0012_gain_tenths": -99
+            },
+            "elapsed_ms": 121,
+            "name": "standard RTL-TCP carries signed negative tuner gains",
+            "passed": true
+        },
+        {
+            "details": {
+                "rejected_examples": [
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 4,
+                            "byte_rate": 192000,
+                            "bytes": 66,
+                            "channels": 1,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 0,
+                                    "id": "data",
+                                    "offset": 58
+                                }
+                            ],
+                            "data_bytes": 0,
+                            "data_offset": 66,
+                            "expected_channels": 1,
+                            "fact_frames": 0,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/header-only-audio.wav",
+                            "riff_bytes": 66,
+                            "sample_rate": 48000
+                        },
+                        "error": "Recording contains no complete sample frames",
+                        "name": "header-only-audio"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 8,
+                            "byte_rate": 384000,
+                            "bytes": 82,
+                            "center_frequency_hz": 100000000,
+                            "channels": 2,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 8,
+                                    "id": "sdrx",
+                                    "offset": 58
+                                },
+                                {
+                                    "bytes": 0,
+                                    "id": "data",
+                                    "offset": 74
+                                }
+                            ],
+                            "data_bytes": 0,
+                            "data_offset": 82,
+                            "expected_channels": 2,
+                            "fact_frames": 0,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/header-only-IQ.wav",
+                            "riff_bytes": 82,
+                            "sample_rate": 48000
+                        },
+                        "error": "Recording contains no complete sample frames",
+                        "name": "header-only-IQ"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 4,
+                            "byte_rate": 192000,
+                            "bytes": 96062,
+                            "channels": 1,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 95996,
+                                    "id": "data",
+                                    "offset": 58
+                                }
+                            ],
+                            "data_bytes": 95996,
+                            "data_offset": 66,
+                            "expected_channels": 1,
+                            "fact_frames": 23999,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/shorter-than-half-second.wav",
+                            "riff_bytes": 96062,
+                            "sample_frames": 23999,
+                            "sample_rate": 48000,
+                            "seconds": 0.49997916666666664
+                        },
+                        "error": "Recording contains less than 0.5 seconds of actual sample data",
+                        "name": "shorter-than-half-second"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 4,
+                            "byte_rate": 192000,
+                            "bytes": 96062,
+                            "channels": 1,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 96000,
+                                    "id": "data",
+                                    "offset": 58
+                                }
+                            ],
+                            "expected_channels": 1,
+                            "fact_frames": 24000,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/truncated-chunk.wav",
+                            "riff_bytes": 96062,
+                            "sample_rate": 48000
+                        },
+                        "error": "Declared WAV chunk exceeds the RIFF or actual file length",
+                        "name": "truncated-chunk"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 4,
+                            "byte_rate": 192000,
+                            "bytes": 96066,
+                            "channels": 1,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 96000,
+                                    "id": "data",
+                                    "offset": 58
+                                }
+                            ],
+                            "data_bytes": 96000,
+                            "data_offset": 66,
+                            "expected_channels": 1,
+                            "fact_frames": 24000,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "non_finite_samples": 0,
+                            "nonzero_samples": 0,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/silent-data.wav",
+                            "peak": 0,
+                            "riff_bytes": 96066,
+                            "rms": 0,
+                            "sample_frames": 24000,
+                            "sample_rate": 48000,
+                            "samples_checked": 24000,
+                            "seconds": 0.5
+                        },
+                        "error": "Recording contains only silent or effectively zero samples",
+                        "name": "silent-data"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 4,
+                            "byte_rate": 192000,
+                            "bytes": 96066,
+                            "channels": 1,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 96000,
+                                    "id": "data",
+                                    "offset": 58
+                                }
+                            ],
+                            "data_bytes": 96000,
+                            "data_offset": 66,
+                            "expected_channels": 1,
+                            "fact_frames": 24000,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "non_finite_samples": 24000,
+                            "nonzero_samples": 0,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/NaN-data.wav",
+                            "peak": 0,
+                            "riff_bytes": 96066,
+                            "rms": 0,
+                            "sample_frames": 24000,
+                            "sample_rate": 48000,
+                            "samples_checked": 24000,
+                            "seconds": 0.5
+                        },
+                        "error": "Recording contains NaN or infinite samples",
+                        "name": "NaN-data"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 8,
+                            "byte_rate": 384000,
+                            "bytes": 192082,
+                            "center_frequency_hz": 100000000,
+                            "channels": 2,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 8,
+                                    "id": "sdrx",
+                                    "offset": 58
+                                },
+                                {
+                                    "bytes": 192000,
+                                    "id": "data",
+                                    "offset": 74
+                                }
+                            ],
+                            "data_bytes": 192000,
+                            "data_offset": 82,
+                            "expected_channels": 2,
+                            "fact_frames": 24000,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "non_finite_samples": 48000,
+                            "nonzero_samples": 0,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/infinite-IQ.wav",
+                            "peak": 0,
+                            "riff_bytes": 192082,
+                            "rms": 0,
+                            "sample_frames": 24000,
+                            "sample_rate": 48000,
+                            "samples_checked": 48000,
+                            "seconds": 0.5
+                        },
+                        "error": "Recording contains NaN or infinite samples",
+                        "name": "infinite-IQ"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 8,
+                            "byte_rate": 384000,
+                            "bytes": 192082,
+                            "center_frequency_hz": 100000000,
+                            "channels": 2,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 8,
+                                    "id": "sdrx",
+                                    "offset": 58
+                                },
+                                {
+                                    "bytes": 192000,
+                                    "id": "data",
+                                    "offset": 74
+                                }
+                            ],
+                            "data_bytes": 192000,
+                            "data_offset": 82,
+                            "expected_channels": 1,
+                            "fact_frames": 24000,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/wrong-channels.wav",
+                            "riff_bytes": 192082,
+                            "sample_rate": 48000
+                        },
+                        "error": "Recording has an unexpected channel count",
+                        "name": "wrong-channels"
+                    },
+                    {
+                        "details": {
+                            "bits_per_sample": 32,
+                            "block_align": 4,
+                            "byte_rate": 192000,
+                            "bytes": 96066,
+                            "channels": 1,
+                            "chunks": [
+                                {
+                                    "bytes": 1,
+                                    "id": "JUNK",
+                                    "offset": 12
+                                },
+                                {
+                                    "bytes": 16,
+                                    "id": "fmt ",
+                                    "offset": 22
+                                },
+                                {
+                                    "bytes": 4,
+                                    "id": "fact",
+                                    "offset": 46
+                                },
+                                {
+                                    "bytes": 96000,
+                                    "id": "data",
+                                    "offset": 58
+                                }
+                            ],
+                            "data_bytes": 96000,
+                            "data_offset": 66,
+                            "expected_channels": 1,
+                            "fact_frames": 1,
+                            "format_tag": 3,
+                            "minimum_seconds": 0.5,
+                            "path": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/invalid-recording-inspection/wrong-fact-frames.wav",
+                            "riff_bytes": 96066,
+                            "sample_frames": 24000,
+                            "sample_rate": 48000,
+                            "seconds": 0.5
+                        },
+                        "error": "WAV fact sample count does not match the data chunk",
+                        "name": "wrong-fact-frames"
+                    }
+                ]
+            },
+            "elapsed_ms": 19,
+            "name": "recording inspector rejects empty truncated silent and non-finite samples",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 6000,
+                "expected_hz": 6000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 6000 Hz",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 125000,
+                "expected_hz": 125000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 125 kHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 100100000,
+                "expected_hz": 100100000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 100.100 MHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 100100000,
+                "expected_hz": 100100000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 100.100",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 100100000,
+                "expected_hz": 100100000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 100100000",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 100000000,
+                "expected_hz": 100000000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 0.1 GHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 100000000,
+                "expected_hz": 100000000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid:  +1e2 mhz ",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 100100000,
+                "expected_hz": 100100000
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 100_100_000 Hz",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 1,
+                "expected_hz": 1
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 1 Hz",
+            "passed": true
+        },
+        {
+            "details": {
+                "actual_hz": 9999999999,
+                "expected_hz": 9999999999
+            },
+            "elapsed_ms": 0,
+            "name": "parse valid: 9.999999999 GHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": ""
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: ",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "foo"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: foo",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "nan"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: nan",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "inf"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: inf",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "0 Hz"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: 0 Hz",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "-1 MHz"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: -1 MHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "10 GHz"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: 10 GHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "1e300 GHz"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: 1e300 GHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "100 MHz garbage"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: 100 MHz garbage",
+            "passed": true
+        },
+        {
+            "details": {
+                "input": "0.1 Hz"
+            },
+            "elapsed_ms": 0,
+            "name": "parse invalid: 0.1 Hz",
+            "passed": true
+        },
+        {
+            "details": {
+                "accepted": [
+                    {
+                        "filter": "driver=remote,remote=tcp://radio.local:55132",
+                        "input": "radio.local",
+                        "normalized": "tcp://radio.local:55132"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://radio.local:55133",
+                        "input": "radio.local:55133",
+                        "normalized": "tcp://radio.local:55133"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://192.168.1.20:55132",
+                        "input": "192.168.1.20",
+                        "normalized": "tcp://192.168.1.20:55132"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://127.0.0.1:55132",
+                        "input": "tcp://127.0.0.1:55132",
+                        "normalized": "tcp://127.0.0.1:55132"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://radio.local:65535",
+                        "input": "TCP://RADIO.LOCAL:65535",
+                        "normalized": "tcp://radio.local:65535"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://localhost:1",
+                        "input": "  localhost:1  ",
+                        "normalized": "tcp://localhost:1"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://[::1]:55132",
+                        "input": "[::1]",
+                        "normalized": "tcp://[::1]:55132"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://[2001:db8::1]:55133",
+                        "input": "[2001:db8::1]:55133",
+                        "normalized": "tcp://[2001:db8::1]:55133"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://[2001:db8::1]:55132",
+                        "input": "tcp://[2001:db8::1]:55132",
+                        "normalized": "tcp://[2001:db8::1]:55132"
+                    },
+                    {
+                        "filter": "driver=remote,remote=tcp://[2001:db8::1]:55132",
+                        "input": "2001:db8::1",
+                        "normalized": "tcp://[2001:db8::1]:55132"
+                    }
+                ],
+                "network_enumeration_requested": false,
+                "rejected_count": 26
+            },
+            "elapsed_ms": 31,
+            "name": "remote addresses normalize DNS IPv4 IPv6 and preserve the Soapy filter",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 100000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 100100000,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 29,
+            "name": "receive frequency uses requested absolute frequency",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 101000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 5000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 48000,
+                "source_index": 1,
+                "source_name": "WAV 回放 · fixed-iq.wav",
+                "tuned_hz": 101005000,
+                "view_offset_hz": 0,
+                "zoom": 0.006
+            },
+            "elapsed_ms": 36,
+            "name": "demonstration tunes freely while fixed IQ requires explicit relabeling",
+            "passed": true
+        },
+        {
+            "details": {
+                "modes": [
+                    {
+                        "bandwidth_hz": 12500,
+                        "mode": "NFM"
+                    },
+                    {
+                        "bandwidth_hz": 10000,
+                        "mode": "AM"
+                    },
+                    {
+                        "bandwidth_hz": 150000,
+                        "mode": "WFM"
+                    },
+                    {
+                        "bandwidth_hz": 2700,
+                        "mode": "USB"
+                    },
+                    {
+                        "bandwidth_hz": 2700,
+                        "mode": "LSB"
+                    },
+                    {
+                        "bandwidth_hz": 500,
+                        "mode": "CW"
+                    },
+                    {
+                        "bandwidth_hz": 6000,
+                        "mode": "DSB"
+                    },
+                    {
+                        "bandwidth_hz": 48000,
+                        "mode": "RAW"
+                    },
+                    {
+                        "bandwidth_hz": 10000,
+                        "mode": "X-ENVELOPE"
+                    }
+                ],
+                "state": {
+                    "audio_error": "",
+                    "audio_underruns": 0,
+                    "bandwidth_hz": 10000,
+                    "bookmarks": 0,
+                    "center_hz": 100000000,
+                    "demo_index": 0,
+                    "dropped_samples": 0,
+                    "dsp_load_percent": 0,
+                    "fft_fps": 0,
+                    "fft_load_percent": 0,
+                    "mode": "X-ENVELOPE",
+                    "muted": false,
+                    "offset_hz": 25000,
+                    "peak_hold": true,
+                    "running": false,
+                    "sample_rate": 240000,
+                    "source_index": 0,
+                    "source_name": "内置演示 · NFM · 多音调制",
+                    "tuned_hz": 100025000,
+                    "view_offset_hz": 105000,
+                    "zoom": 8
+                }
+            },
+            "elapsed_ms": 29,
+            "name": "display settings and all eight modes",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 192000,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "WFM",
+                "muted": false,
+                "offset_hz": 23999,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 100023999,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 37,
+            "name": "both VFOs limit bandwidth to 80 percent of the source rate",
+            "passed": true
+        },
+        {
+            "details": {
+                "bookmarks": [
+                    {
+                        "bandwidth": 12500,
+                        "favorite": true,
+                        "frequency": 100025000,
+                        "group": "",
+                        "mode": "NFM",
+                        "name": "NFM · 100.025",
+                        "offsetHz": 0,
+                        "showOnSpectrum": true
+                    },
+                    {
+                        "bandwidth": 10000,
+                        "favorite": true,
+                        "frequency": 99950000,
+                        "group": "",
+                        "mode": "AM",
+                        "name": "AM · 99.950",
+                        "offsetHz": 0,
+                        "showOnSpectrum": true
+                    },
+                    {
+                        "bandwidth": 2700,
+                        "favorite": true,
+                        "frequency": 100065000,
+                        "group": "",
+                        "mode": "USB",
+                        "name": "USB · 100.065",
+                        "offsetHz": 0,
+                        "showOnSpectrum": true
+                    },
+                    {
+                        "bandwidth": 500,
+                        "favorite": true,
+                        "frequency": 99910000,
+                        "group": "",
+                        "mode": "CW",
+                        "name": "CW · 99.910",
+                        "offsetHz": 0,
+                        "showOnSpectrum": true
+                    }
+                ],
+                "recall_state": {
+                    "audio_error": "",
+                    "audio_underruns": 0,
+                    "bandwidth_hz": 2700,
+                    "bookmarks": 4,
+                    "center_hz": 100000000,
+                    "demo_index": 0,
+                    "dropped_samples": 0,
+                    "dsp_load_percent": 0,
+                    "fft_fps": 0,
+                    "fft_load_percent": 0,
+                    "mode": "USB",
+                    "muted": false,
+                    "offset_hz": 65000,
+                    "peak_hold": false,
+                    "running": false,
+                    "sample_rate": 240000,
+                    "source_index": 0,
+                    "source_name": "内置演示 · NFM · 多音调制",
+                    "tuned_hz": 100065000,
+                    "view_offset_hz": 0,
+                    "zoom": 0.03
+                }
+            },
+            "elapsed_ms": 34,
+            "name": "bookmark export import recall and invalid import",
+            "passed": true
+        },
+        {
+            "details": {
+                "restored": [
+                    {
+                        "bandwidth": 2700,
+                        "favorite": false,
+                        "frequency": 100000000,
+                        "group": "本地, 测试",
+                        "mode": "USB",
+                        "name": "电台, \"A\"\n副台",
+                        "offsetHz": -2500,
+                        "showOnSpectrum": false
+                    }
+                ]
+            },
+            "elapsed_ms": 43,
+            "name": "CSV memories preserve quoted names and reject an invalid batch atomically",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 25000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 2400000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 100025000,
+                "view_offset_hz": 0,
+                "zoom": 1
+            },
+            "elapsed_ms": 70,
+            "name": "overview follows the source and preserves explicit viewport settings on reopen",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 17749,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 48000,
+                "source_index": 1,
+                "source_name": "WAV 回放 · 48k-iq.wav",
+                "tuned_hz": 100017749,
+                "view_offset_hz": 0,
+                "zoom": 1
+            },
+            "elapsed_ms": 43,
+            "name": "source rate changes clamp the visible frequency window",
+            "passed": true
+        },
+        {
+            "details": {
+                "cleared_entries_after_reopen": 0,
+                "exported_entries": 1
+            },
+            "elapsed_ms": 112,
+            "name": "custom band plans import tune export reject atomically and persist clearing",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 25000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 100025000,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 36,
+            "name": "custom hardware-scale sample rates are not capped at 20 MHz",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 2700,
+                "bookmarks": 0,
+                "center_hz": 145475000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "USB",
+                "muted": false,
+                "offset_hz": 25000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 145500000,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 63,
+            "name": "IQ recording accepts an out-of-window preset while free tuning",
+            "passed": true
+        },
+        {
+            "details": {
+                "input_dbm": -60,
+                "offset_db": -41.93819999694824,
+                "tone_dbfs": -18.06179973983887
+            },
+            "elapsed_ms": 2914,
+            "name": "known carrier power reference measures, persists and rejects interrupted acquisitions",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 150000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 43,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 30719984,
+                "source_index": 2,
+                "source_name": "SoapySDR · sdrx_controller_test / controller test receiver",
+                "tuned_hz": 150000043,
+                "view_offset_hz": 43,
+                "zoom": 8
+            },
+            "elapsed_ms": 78,
+            "name": "hardware rate requests survive readback rebuild and device changes",
+            "passed": true
+        },
+        {
+            "details": {
+                "first_gain_db": 12,
+                "second_gain_db": 26
+            },
+            "elapsed_ms": 1521,
+            "name": "manual total gain recalls by device and local band across a restart",
+            "passed": true
+        },
+        {
+            "details": {
+                "fixed_rate": 768000,
+                "profiles": [
+                    "stepped multi-stage",
+                    "R820T",
+                    "fixed-rate HF"
+                ],
+                "requested_bandwidth_before_switch": 500000
+            },
+            "elapsed_ms": 1257,
+            "name": "Soapy controls follow driver capabilities and retain actual readback after rejections",
+            "passed": true
+        },
+        {
+            "details": {
+                "monitor": "B",
+                "recording": "A"
+            },
+            "elapsed_ms": 69,
+            "name": "audio output and A/B route choices validate and restore",
+            "passed": true
+        },
+        {
+            "details": {
+                "default_max_hold_ms": 10000,
+                "dwell_ms": 900,
+                "hang_ms": 2700
+            },
+            "elapsed_ms": 0,
+            "name": "scan timing settles hangs resumes and caps continuous signals",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 3,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": -50000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 99950000,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 62,
+            "name": "bookmark scanning skips unavailable channels and stops for IQ recording",
+            "passed": true
+        },
+        {
+            "details": {
+                "tuned_hz": 145587500
+            },
+            "elapsed_ms": 64,
+            "name": "edited bookmark group, tuning offset and flags survive a profile reopen",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": -50000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 99950000,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 30,
+            "name": "frequency-range scanning validates steps wraps and rejects unavailable ranges",
+            "passed": true
+        },
+        {
+            "details": {
+                "bytes": 1736884
+            },
+            "elapsed_ms": 947,
+            "name": "scanner holds the tuned channel and records actual I/Q on a signal hit",
+            "passed": true
+        },
+        {
+            "details": {
+                "requests": 2
+            },
+            "elapsed_ms": 26,
+            "name": "station instruments read and switch a local Shelly RPC peer",
+            "passed": true
+        },
+        {
+            "details": {
+                "reported_errors": 3,
+                "state": {
+                    "audio_error": "",
+                    "audio_underruns": 0,
+                    "bandwidth_hz": 12500,
+                    "bookmarks": 0,
+                    "center_hz": 100000000,
+                    "demo_index": 6,
+                    "dropped_samples": 0,
+                    "dsp_load_percent": 0,
+                    "fft_fps": 0,
+                    "fft_load_percent": 0,
+                    "mode": "NFM",
+                    "muted": false,
+                    "offset_hz": 25000,
+                    "peak_hold": false,
+                    "running": false,
+                    "sample_rate": 240000,
+                    "source_index": 0,
+                    "source_name": "内置演示 · 多信号 · 强弱与邻道",
+                    "tuned_hz": 100025000,
+                    "view_offset_hz": 0,
+                    "zoom": 0.03
+                }
+            },
+            "elapsed_ms": 35,
+            "name": "bad WAV keeps the previous source",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_without_sidecar": "%USERPROFILE%/AppData/Local/Temp/SDRX-ncSvAt/audio-is-not-iq/stereo-audio.wav",
+                "last_error": "这是 SDRX 音频录音，不能作为射频 IQ 文件载入",
+                "reported_errors": 4
+            },
+            "elapsed_ms": 40,
+            "name": "audio WAV rejection preserves stopped and running receivers",
+            "passed": true
+        },
+        {
+            "details": {
+                "default_tone_hz": -5999.999999055783,
+                "manual_invert_tone_hz": 5999.999999055783,
+                "recorded_state": "录制时：IQ 校正开 · 频谱反转开"
+            },
+            "elapsed_ms": 466,
+            "name": "IQ playback keeps captured orientation and isolates file overrides from live settings",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 17749,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 48000,
+                "source_index": 1,
+                "source_name": "RAW IQ · loop.iq",
+                "tuned_hz": 100017749,
+                "view_offset_hz": 0,
+                "zoom": 0.006
+            },
+            "elapsed_ms": 1042,
+            "name": "IQ playback can finish once, restart and change loop mode live",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 12500,
+                "bookmarks": 0,
+                "center_hz": 145500000,
+                "demo_index": 6,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "NFM",
+                "muted": false,
+                "offset_hz": 25000,
+                "peak_hold": false,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 1,
+                "source_name": "RAW IQ · capture.sigmf-data",
+                "tuned_hz": 145525000,
+                "view_offset_hz": 0,
+                "zoom": 0.03
+            },
+            "elapsed_ms": 72,
+            "name": "RAW and SigMF imports retain their rates metadata and prior source on rejection",
+            "passed": true
+        },
+        {
+            "details": {
+                "restored_sources": [
+                    {
+                        "audio_error": "",
+                        "audio_underruns": 0,
+                        "bandwidth_hz": 12500,
+                        "bookmarks": 0,
+                        "center_hz": 433920000,
+                        "demo_index": 6,
+                        "dropped_samples": 0,
+                        "dsp_load_percent": 0,
+                        "fft_fps": 0,
+                        "fft_load_percent": 0,
+                        "mode": "NFM",
+                        "muted": false,
+                        "offset_hz": 25000,
+                        "peak_hold": false,
+                        "running": false,
+                        "sample_rate": 240000,
+                        "source_index": 1,
+                        "source_name": "RAW IQ · capture.raw",
+                        "tuned_hz": 433945000,
+                        "view_offset_hz": 0,
+                        "zoom": 0.03
+                    },
+                    {
+                        "audio_error": "",
+                        "audio_underruns": 0,
+                        "bandwidth_hz": 12500,
+                        "bookmarks": 0,
+                        "center_hz": 433920000,
+                        "demo_index": 6,
+                        "dropped_samples": 0,
+                        "dsp_load_percent": 0,
+                        "fft_fps": 0,
+                        "fft_load_percent": 0,
+                        "mode": "NFM",
+                        "muted": false,
+                        "offset_hz": 25000,
+                        "peak_hold": false,
+                        "running": false,
+                        "sample_rate": 240000,
+                        "source_index": 1,
+                        "source_name": "RAW IQ · capture.sigmf-data",
+                        "tuned_hz": 433945000,
+                        "view_offset_hz": 0,
+                        "zoom": 0.03
+                    }
+                ]
+            },
+            "elapsed_ms": 156,
+            "name": "RAW and SigMF file type and center survive saving while a retuned demo is selected",
+            "passed": true
+        },
+        {
+            "details": {
+                "delays": [
+                    {
+                        "correlation": 0.9999999087612165,
+                        "us": 2.9999712328670016
+                    },
+                    {
+                        "correlation": 0.9999998617722936,
+                        "us": -2.000018818098941
+                    }
+                ],
+                "fixes": [
+                    {
+                        "lat": 0.010784432176023664,
+                        "lon": 0.008088308146105998
+                    }
+                ]
+            },
+            "elapsed_ms": 48,
+            "name": "Three timestamped SigMF stations recover a known source with staggered recording windows",
+            "passed": true
+        },
+        {
+            "details": {
+                "from": "A",
+                "to": "B"
+            },
+            "elapsed_ms": 138,
+            "name": "A second VFO can analyze the first VFO and remove or restore that route",
+            "passed": true
+        },
+        {
+            "details": {
+                "protocols": [
+                    "tetra",
+                    "mpt1327"
+                ],
+                "source": "local SSE fixture"
+            },
+            "elapsed_ms": 112,
+            "name": "Local trunk event stream filters grants, follows MPT analog voice and releases the VFO",
+            "passed": true
+        },
+        {
+            "details": {
+                "systems": [
+                    "P25",
+                    "DMR",
+                    "NXDN48",
+                    "NXDN96"
+                ]
+            },
+            "elapsed_ms": 934,
+            "name": "DSD-FME trunk rig retunes and releases its local frequency control",
+            "passed": true
+        },
+        {
+            "details": {
+                "segments": 3
+            },
+            "elapsed_ms": 754,
+            "name": "bounded hardware center list retunes only between simulated transmit bursts",
+            "passed": true
+        },
+        {
+            "details": {
+                "control_hz": 100000000,
+                "granted_hz": 100325000,
+                "status": "TG 42 · RX2 · 100.325000 MHz"
+            },
+            "elapsed_ms": 274,
+            "name": "An independent P25 control capture sends an out-of-band grant to a second receiver",
+            "passed": true
+        },
+        {
+            "details": {
+                "rx_hz": 100000000,
+                "rx_rate": 240000,
+                "simultaneous_writes": 10,
+                "tx_hz": 101000000,
+                "tx_rate": 48000
+            },
+            "elapsed_ms": 153,
+            "name": "Independent RX samples and bounded TX share one full-duplex Soapy device",
+            "passed": true
+        },
+        {
+            "details": {
+                "activated": 4,
+                "closed": 5,
+                "deactivated": 4
+            },
+            "elapsed_ms": 1194,
+            "name": "PTT release, cancellation during setup, unplug and deadline close a simulated Soapy TX stream",
+            "passed": true
+        },
+        {
+            "details": {
+            },
+            "elapsed_ms": 105,
+            "name": "Stable VFO IDs, independent squelch and IF persist across a live channel removal",
+            "passed": true
+        },
+        {
+            "details": {
+            },
+            "elapsed_ms": 329,
+            "name": "Rigctld TCP stream framing, Doppler updates, initial pull and bidirectional frequency sync",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio.agc_decay_ms": 500,
+                "audio.agc_enabled": false,
+                "audio.agc_hang": false,
+                "audio.agc_threshold_db": -50,
+                "audio.audio_blanker": false,
+                "audio.audio_blanker_pulse_us": 50,
+                "audio.audio_blanker_threshold_db": 16,
+                "audio.audio_blanker_window_ms": 30,
+                "audio.deemphasis": true,
+                "audio.deemphasis_us": 75,
+                "audio.filter_custom": false,
+                "audio.filter_highpass_hz": 180,
+                "audio.filter_lowpass_hz": 3300,
+                "audio.latency_ms": 80,
+                "audio.monitor_route": "mix",
+                "audio.muted": false,
+                "audio.noise_blanker": false,
+                "audio.noise_blanker_pulse_us": 12,
+                "audio.noise_blanker_threshold": 8,
+                "audio.noise_blanker_window_ms": 2,
+                "audio.noise_reduction": false,
+                "audio.noise_reduction_strength": 0.5,
+                "audio.notch_enabled": false,
+                "audio.notch_hz": 1000,
+                "audio.notch_width_hz": 100,
+                "audio.output_filter": false,
+                "audio.output_id": "",
+                "audio.pan": 0,
+                "audio.plugins_enabled": false,
+                "audio.rds_af_follow": false,
+                "audio.rds_enabled": false,
+                "audio.snr_squelch": false,
+                "audio.snr_threshold_db": 10,
+                "audio.squelch_db": -95,
+                "audio.squelch_enabled": true,
+                "audio.subtone": "",
+                "audio.unity_gain": false,
+                "audio.vfo_output": "",
+                "audio.volume": 0.7,
+                "audio.wfm_stereo": true,
+                "decoder.udp_port": 0,
+                "demod.anti_fading": false,
+                "demod.bandwidth_hz": 12500,
+                "demod.cw_shift_hz": 700,
+                "demod.lock_carrier": false,
+                "demod.mode": "NFM",
+                "demod.multipath": false,
+                "demod.sticky_lock": false,
+                "display.accent_color": "",
+                "display.calibrated_power": false,
+                "display.color_trace": true,
+                "display.colormap": 0,
+                "display.db_max": -10,
+                "display.db_min": -120,
+                "display.device_curve": false,
+                "display.fft_overlap_percent": 0,
+                "display.fft_size": 4096,
+                "display.fill_style": 1,
+                "display.font_family": "",
+                "display.gpu_fft": true,
+                "display.language": "zh_CN",
+                "display.mark_peak": false,
+                "display.marker_color": "#62d9c8",
+                "display.peak_hold": false,
+                "display.power_offset_db": 0,
+                "display.s9_auto": true,
+                "display.s9_dbm": -73,
+                "display.show_band_plan": true,
+                "display.show_bookmarks": true,
+                "display.show_sidebar": true,
+                "display.sidebar_right": false,
+                "display.sidebar_width": 0,
+                "display.smoothing": 0.55,
+                "display.spectrum_colormap": 0,
+                "display.spectrum_decay": 0.55,
+                "display.spectrum_high": "#67dfcc",
+                "display.spectrum_low": "#14243a",
+                "display.spectrum_rate": 0,
+                "display.split_fraction": 0.45,
+                "display.theme": 0,
+                "display.time_markers": false,
+                "display.ui_scale": 1,
+                "display.view": 0,
+                "display.view_offset_hz": 0,
+                "display.waterfall_attack": 0,
+                "display.waterfall_db_max": -10,
+                "display.waterfall_db_min": -120,
+                "display.waterfall_decay": 0,
+                "display.waterfall_high": "#ffa976",
+                "display.waterfall_independent": false,
+                "display.waterfall_low": "#060b1b",
+                "display.waterfall_rate": 0,
+                "display.window": "blackman-harris",
+                "display.zoom": 0.03,
+                "recording.audio_bits": 32,
+                "recording.audio_channels": 2,
+                "recording.audio_route": "A",
+                "recording.daily_days": 127,
+                "recording.daily_hz": 0,
+                "recording.daily_minute": -1,
+                "recording.daily_seconds": 1800,
+                "recording.iq_bits": 32,
+                "recording.iq_duration_seconds": 0,
+                "recording.on_squelch": false,
+                "recording.once_end": "",
+                "recording.once_start": "",
+                "recording.pre_seconds": 10,
+                "recording.segment_mb": 0,
+                "recording.sigmf": false,
+                "recording.write_metadata": true,
+                "recording_directory": "%USERPROFILE%/Documents/SDRX Recordings",
+                "secondary.bandwidth_hz": 500,
+                "secondary.enabled": false,
+                "secondary.frequency": 433945000,
+                "secondary.mode": "LSB",
+                "secondary.volume": 0.5,
+                "source.auto_reconnect": false,
+                "source.bias_tee": false,
+                "source.demo_free_tuning": true,
+                "source.direct_sampling": 0,
+                "source.file_loop": true,
+                "source.frequency_shift_enabled": false,
+                "source.frequency_shift_hz": 0,
+                "source.invert_spectrum": false,
+                "source.iq_correction": false,
+                "source.offset_tuning": false,
+                "source.raw_center_frequency": 100000000,
+                "source.raw_format": "cf32_le",
+                "source.raw_sample_rate": 240000,
+                "source.remember_band_gain": false,
+                "source.remove_dc": false,
+                "source.rtl_agc": false,
+                "source.sample_rate": 240000
+            },
+            "elapsed_ms": 29,
+            "name": "secondary VFO initializes near the active band and reports normalized bandwidth",
+            "passed": true
+        },
+        {
+            "details": {
+                "notifications": 24,
+                "observed_settings": {
+                    "audio.agc_decay_ms": 500,
+                    "audio.agc_enabled": false,
+                    "audio.agc_hang": false,
+                    "audio.agc_threshold_db": -50,
+                    "audio.audio_blanker": false,
+                    "audio.audio_blanker_pulse_us": 50,
+                    "audio.audio_blanker_threshold_db": 16,
+                    "audio.audio_blanker_window_ms": 30,
+                    "audio.deemphasis": false,
+                    "audio.deemphasis_us": 75,
+                    "audio.filter_custom": true,
+                    "audio.filter_highpass_hz": 230,
+                    "audio.filter_lowpass_hz": 4200,
+                    "audio.latency_ms": 80,
+                    "audio.monitor_route": "mix",
+                    "audio.muted": true,
+                    "audio.noise_blanker": false,
+                    "audio.noise_blanker_pulse_us": 12,
+                    "audio.noise_blanker_threshold": 8,
+                    "audio.noise_blanker_window_ms": 2,
+                    "audio.noise_reduction": false,
+                    "audio.noise_reduction_strength": 0.5,
+                    "audio.notch_enabled": false,
+                    "audio.notch_hz": 1000,
+                    "audio.notch_width_hz": 100,
+                    "audio.output_filter": false,
+                    "audio.output_id": "",
+                    "audio.pan": 0,
+                    "audio.plugins_enabled": true,
+                    "audio.rds_af_follow": false,
+                    "audio.rds_enabled": false,
+                    "audio.snr_squelch": false,
+                    "audio.snr_threshold_db": 10,
+                    "audio.squelch_db": -82,
+                    "audio.squelch_enabled": true,
+                    "audio.subtone": "",
+                    "audio.unity_gain": false,
+                    "audio.vfo_output": "",
+                    "audio.volume": 0.37,
+                    "audio.wfm_stereo": true,
+                    "decoder.udp_port": 0,
+                    "demod.anti_fading": false,
+                    "demod.bandwidth_hz": 700,
+                    "demod.cw_shift_hz": 700,
+                    "demod.lock_carrier": false,
+                    "demod.mode": "CW",
+                    "demod.multipath": false,
+                    "demod.sticky_lock": false,
+                    "display.accent_color": "",
+                    "display.calibrated_power": false,
+                    "display.color_trace": true,
+                    "display.colormap": 0,
+                    "display.db_max": -10,
+                    "display.db_min": -120,
+                    "display.device_curve": false,
+                    "display.fft_overlap_percent": 0,
+                    "display.fft_size": 4096,
+                    "display.fill_style": 1,
+                    "display.font_family": "",
+                    "display.gpu_fft": true,
+                    "display.language": "zh_CN",
+                    "display.mark_peak": false,
+                    "display.marker_color": "#62d9c8",
+                    "display.peak_hold": true,
+                    "display.power_offset_db": 0,
+                    "display.s9_auto": true,
+                    "display.s9_dbm": -73,
+                    "display.show_band_plan": true,
+                    "display.show_bookmarks": true,
+                    "display.show_sidebar": true,
+                    "display.sidebar_right": false,
+                    "display.sidebar_width": 0,
+                    "display.smoothing": 0.55,
+                    "display.spectrum_colormap": 0,
+                    "display.spectrum_decay": 0.55,
+                    "display.spectrum_high": "#67dfcc",
+                    "display.spectrum_low": "#14243a",
+                    "display.spectrum_rate": 0,
+                    "display.split_fraction": 0.45,
+                    "display.theme": 0,
+                    "display.time_markers": false,
+                    "display.ui_scale": 1,
+                    "display.view": 0,
+                    "display.view_offset_hz": 0,
+                    "display.waterfall_attack": 0,
+                    "display.waterfall_db_max": -10,
+                    "display.waterfall_db_min": -120,
+                    "display.waterfall_decay": 0,
+                    "display.waterfall_high": "#ffa976",
+                    "display.waterfall_independent": false,
+                    "display.waterfall_low": "#060b1b",
+                    "display.waterfall_rate": 0,
+                    "display.window": "blackman-harris",
+                    "display.zoom": 4,
+                    "recording.audio_bits": 32,
+                    "recording.audio_channels": 2,
+                    "recording.audio_route": "A",
+                    "recording.daily_days": 127,
+                    "recording.daily_hz": 0,
+                    "recording.daily_minute": -1,
+                    "recording.daily_seconds": 1800,
+                    "recording.iq_bits": 32,
+                    "recording.iq_duration_seconds": 0,
+                    "recording.on_squelch": false,
+                    "recording.once_end": "",
+                    "recording.once_start": "",
+                    "recording.pre_seconds": 10,
+                    "recording.segment_mb": 0,
+                    "recording.sigmf": false,
+                    "recording.write_metadata": true,
+                    "recording_directory": "%USERPROFILE%/Documents/SDRX Recordings",
+                    "secondary.bandwidth_hz": 12500,
+                    "secondary.enabled": false,
+                    "secondary.frequency": 100050000,
+                    "secondary.mode": "NFM",
+                    "secondary.volume": 0.5,
+                    "source.auto_reconnect": false,
+                    "source.bias_tee": false,
+                    "source.demo_free_tuning": false,
+                    "source.direct_sampling": 0,
+                    "source.file_loop": true,
+                    "source.frequency_shift_enabled": false,
+                    "source.frequency_shift_hz": 0,
+                    "source.invert_spectrum": false,
+                    "source.iq_correction": false,
+                    "source.offset_tuning": false,
+                    "source.raw_center_frequency": 100000000,
+                    "source.raw_format": "cf32_le",
+                    "source.raw_sample_rate": 240000,
+                    "source.remember_band_gain": false,
+                    "source.remove_dc": false,
+                    "source.rtl_agc": false,
+                    "source.sample_rate": 480000
+                }
+            },
+            "elapsed_ms": 34,
+            "name": "settings notifications publish current values for delegated setters",
+            "passed": true
+        },
+        {
+            "details": {
+                "reported_errors": 4,
+                "source_index": 0
+            },
+            "elapsed_ms": 33,
+            "name": "unsupported hardware options reject without changing the selected source",
+            "passed": true
+        },
+        {
+            "details": {
+                "automatic": "Sans Serif",
+                "available_families": 0,
+                "chosen": ""
+            },
+            "elapsed_ms": 97,
+            "name": "installed interface fonts reload and unavailable families fall back to automatic",
+            "passed": true
+        },
+        {
+            "details": {
+                "settings": {
+                    "audio.agc_decay_ms": 500,
+                    "audio.agc_enabled": false,
+                    "audio.agc_hang": false,
+                    "audio.agc_threshold_db": -50,
+                    "audio.audio_blanker": false,
+                    "audio.audio_blanker_pulse_us": 50,
+                    "audio.audio_blanker_threshold_db": 16,
+                    "audio.audio_blanker_window_ms": 30,
+                    "audio.deemphasis": true,
+                    "audio.deemphasis_us": 50,
+                    "audio.filter_custom": false,
+                    "audio.filter_highpass_hz": 180,
+                    "audio.filter_lowpass_hz": 3300,
+                    "audio.latency_ms": 80,
+                    "audio.monitor_route": "mix",
+                    "audio.muted": false,
+                    "audio.noise_blanker": true,
+                    "audio.noise_blanker_pulse_us": 12,
+                    "audio.noise_blanker_threshold": 9,
+                    "audio.noise_blanker_window_ms": 2,
+                    "audio.noise_reduction": true,
+                    "audio.noise_reduction_strength": 0.65,
+                    "audio.notch_enabled": true,
+                    "audio.notch_hz": 1250,
+                    "audio.notch_width_hz": 140,
+                    "audio.output_filter": false,
+                    "audio.output_id": "",
+                    "audio.pan": 0,
+                    "audio.plugins_enabled": false,
+                    "audio.rds_af_follow": false,
+                    "audio.rds_enabled": true,
+                    "audio.snr_squelch": false,
+                    "audio.snr_threshold_db": 10,
+                    "audio.squelch_db": -95,
+                    "audio.squelch_enabled": true,
+                    "audio.subtone": "",
+                    "audio.unity_gain": false,
+                    "audio.vfo_output": "",
+                    "audio.volume": 0.7,
+                    "audio.wfm_stereo": false,
+                    "decoder.udp_port": 0,
+                    "demod.anti_fading": false,
+                    "demod.bandwidth_hz": 12500,
+                    "demod.cw_shift_hz": 700,
+                    "demod.lock_carrier": false,
+                    "demod.mode": "NFM",
+                    "demod.multipath": false,
+                    "demod.sticky_lock": false,
+                    "display.accent_color": "",
+                    "display.calibrated_power": true,
+                    "display.color_trace": false,
+                    "display.colormap": 0,
+                    "display.db_max": -10,
+                    "display.db_min": -120,
+                    "display.device_curve": false,
+                    "display.fft_overlap_percent": 0,
+                    "display.fft_size": 4096,
+                    "display.fill_style": 0,
+                    "display.font_family": "",
+                    "display.gpu_fft": true,
+                    "display.language": "zh_CN",
+                    "display.mark_peak": false,
+                    "display.marker_color": "#62d9c8",
+                    "display.peak_hold": false,
+                    "display.power_offset_db": -32.5,
+                    "display.s9_auto": true,
+                    "display.s9_dbm": -73,
+                    "display.show_band_plan": false,
+                    "display.show_bookmarks": true,
+                    "display.show_sidebar": true,
+                    "display.sidebar_right": false,
+                    "display.sidebar_width": 0,
+                    "display.smoothing": 0.55,
+                    "display.spectrum_colormap": 0,
+                    "display.spectrum_decay": 0.55,
+                    "display.spectrum_high": "#67dfcc",
+                    "display.spectrum_low": "#14243a",
+                    "display.spectrum_rate": 0,
+                    "display.split_fraction": 0.45,
+                    "display.theme": 0,
+                    "display.time_markers": false,
+                    "display.ui_scale": 1.3,
+                    "display.view": 0,
+                    "display.view_offset_hz": 0,
+                    "display.waterfall_attack": 0,
+                    "display.waterfall_db_max": -10,
+                    "display.waterfall_db_min": -120,
+                    "display.waterfall_decay": 0,
+                    "display.waterfall_high": "#ffa976",
+                    "display.waterfall_independent": false,
+                    "display.waterfall_low": "#060b1b",
+                    "display.waterfall_rate": 0,
+                    "display.window": "blackman-harris",
+                    "display.zoom": 0.03,
+                    "recording.audio_bits": 32,
+                    "recording.audio_channels": 2,
+                    "recording.audio_route": "A",
+                    "recording.daily_days": 127,
+                    "recording.daily_hz": 0,
+                    "recording.daily_minute": -1,
+                    "recording.daily_seconds": 1800,
+                    "recording.iq_bits": 32,
+                    "recording.iq_duration_seconds": 0,
+                    "recording.on_squelch": false,
+                    "recording.once_end": "",
+                    "recording.once_start": "",
+                    "recording.pre_seconds": 10,
+                    "recording.segment_mb": 128,
+                    "recording.sigmf": false,
+                    "recording.write_metadata": false,
+                    "recording_directory": "%USERPROFILE%/Documents/SDRX Recordings",
+                    "secondary.bandwidth_hz": 12500,
+                    "secondary.enabled": false,
+                    "secondary.frequency": 100050000,
+                    "secondary.mode": "NFM",
+                    "secondary.volume": 0.5,
+                    "source.auto_reconnect": false,
+                    "source.bias_tee": false,
+                    "source.demo_free_tuning": false,
+                    "source.direct_sampling": 0,
+                    "source.file_loop": true,
+                    "source.frequency_shift_enabled": false,
+                    "source.frequency_shift_hz": 0,
+                    "source.invert_spectrum": false,
+                    "source.iq_correction": false,
+                    "source.offset_tuning": false,
+                    "source.raw_center_frequency": 100000000,
+                    "source.raw_format": "cf32_le",
+                    "source.raw_sample_rate": 240000,
+                    "source.remember_band_gain": false,
+                    "source.remove_dc": false,
+                    "source.rtl_agc": false,
+                    "source.sample_rate": 240000
+                }
+            },
+            "elapsed_ms": 65,
+            "name": "advanced settings validate values and persist actual controller state",
+            "passed": true
+        },
+        {
+            "details": {
+                "original_bytes": 105,
+                "preserved_after_destructor": true
+            },
+            "elapsed_ms": 32,
+            "name": "controller preserves future configuration",
+            "passed": true
+        },
+        {
+            "details": {
+                "original_bytes": 93,
+                "preserved_after_destructor": true
+            },
+            "elapsed_ms": 31,
+            "name": "controller preserves malformed configuration",
+            "passed": true
+        },
+        {
+            "details": {
+                "first_unblocked_hz": 100025000
+            },
+            "elapsed_ms": 68,
+            "name": "named workspace restores channel layout, scanner settings and operator shortcuts",
+            "passed": true
+        },
+        {
+            "details": {
+                "audio_error": "",
+                "audio_underruns": 0,
+                "bandwidth_hz": 400,
+                "bookmarks": 1,
+                "center_hz": 100000000,
+                "demo_index": 0,
+                "dropped_samples": 0,
+                "dsp_load_percent": 0,
+                "fft_fps": 0,
+                "fft_load_percent": 0,
+                "mode": "CW",
+                "muted": true,
+                "offset_hz": 25000,
+                "peak_hold": true,
+                "running": false,
+                "sample_rate": 240000,
+                "source_index": 0,
+                "source_name": "内置演示 · NFM · 多音调制",
+                "tuned_hz": 100025000,
+                "view_offset_hz": 0,
+                "zoom": 8
+            },
+            "elapsed_ms": 63,
+            "name": "controller settings persist between instances",
+            "passed": true
+        }
+    ],
+    "created_utc": "2026-12-05T08:15:34.507Z",
+    "failed_cases": 0,
+    "kind": "controller-self-test",
+    "passed": true
+}

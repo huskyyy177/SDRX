@@ -1,0 +1,535 @@
+#include "app/UiText.h"
+#include "app/AdifLog.h"
+#include "app/AppController.h"
+#include "app/AppControllerUtils.h"
+#include "radio/Navigation.h"
+#include "radio/Rotator.h"
+#include "radio/ShuttleDial.h"
+#include "radio/AprsNetwork.h"
+#include "app/StationInstruments.h"
+#include "audio/VstEffect.h"
+#include "radio/PacketTrial.h"
+#include <QDateTime>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QQuickWindow>
+#include "ui/SpectrumItem.h"
+#include <QDir>
+#include <QImage>
+#include <QBuffer>
+#include <QImageReader>
+#include <QUuid>
+#include <QRegularExpression>
+#include <QtConcurrentRun>
+#include <utility>
+
+namespace sdrx {
+using namespace controller_detail;
+QObject* AppController::rotator() const { return rotator_.get(); }
+QObject* AppController::aprsNetwork() const { return aprsNetwork_; }
+QObject* AppController::shuttle() const { return shuttle_; }
+QObject* AppController::instruments() const { return instruments_; }
+bool AppController::eventFilter(QObject* watched,QEvent* event) {
+    if (!txBusy_ || !spectrumItem_ || watched!=spectrumItem_->window()) return false;
+    if (event->type()==QEvent::WindowDeactivate) { releasePtt(); return false; }
+    if (event->type()!=QEvent::KeyPress && event->type()!=QEvent::KeyRelease) return false;
+    auto* key=static_cast<QKeyEvent*>(event);
+    if (key->key()!=Qt::Key_K || std::none_of(txChannels_.begin(),txChannels_.end(),[](const auto& c){return bool(c.straightKey);})) return false;
+    if (!key->isAutoRepeat()) setCwKey(event->type()==QEvent::KeyPress);
+    return true;
+}
+bool AppController::connectPaddle(const QString& port) {
+    if (txBusy_) return false;
+    paddleTimer_.stop(); paddlePort_.close(); paddleName_.clear(); paddleContacts_->store(0);
+    QString error;
+    if (!port.isEmpty() && paddlePort_.open(port,9600,error)) { paddleName_=port; paddleTimer_.start(); }
+    if (!error.isEmpty()) emit errorOccurred(error);
+    emit txChanged(); return error.isEmpty();
+}
+void AppController::initializeWorkbench() {
+    paddleTimer_.setTimerType(Qt::PreciseTimer); paddleTimer_.setInterval(5);
+    connect(&paddleTimer_, &QTimer::timeout, this,[this]{
+        const int contacts=paddlePort_.paddleContacts();
+        if (contacts>=0) { paddleContacts_->store(txBusy_ ? unsigned(contacts) : 0u); return; }
+        paddleContacts_->store(0); paddleTimer_.stop(); paddlePort_.close(); paddleName_.clear();
+        if (std::any_of(txChannels_.begin(),txChannels_.end(),[](const auto& ch){return bool(ch.paddle);})) stopTransmitter();
+        emit errorOccurred(uiText("USB 电键已断开")); emit txChanged();
+    });
+    aprsNetwork_=new radio::AprsNetwork;
+    aprsNetwork_->setParent(this);
+    instruments_ = new StationInstruments;
+    instruments_->setParent(this);
+    shuttle_ = new ShuttleDial;
+    shuttle_->setParent(this);
+    connect(shuttle_, &ShuttleDial::tuned, this, [this](int steps){ nudgeTuning(steps*frequencyStep()); });
+    connect(shuttle_, &ShuttleDial::muteToggled, this, [this]{ setMuted(!muted()); });
+    rotator_ = std::make_unique<radio::Rotator>();
+    rotator_->setParent(this);
+    connect(&trialJob_, &QFutureWatcher<QVariantMap>::finished, this, [this] {
+        trialState_ = trialJob_.result();
+        emit packetTrialChanged();
+    });
+    passTimer_.setInterval(1000);
+    connect(&passTimer_, &QTimer::timeout, this, &AppController::updatePassTracking);
+    if (auto* gui = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        gui->installEventFilter(this);
+        connect(gui, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state != Qt::ApplicationActive) releasePtt();
+        });
+        connect(gui, &QCoreApplication::aboutToQuit, this, &AppController::releasePtt);
+    }
+    connect(&txJob_, &QFutureWatcher<QString>::finished, this, [this] {
+        const QString error = txJob_.result();
+        const bool hardware = ptt_ != Ptt::Idle;
+        ptt_ = Ptt::Idle;
+        txBusy_ = false;
+        if (!error.isEmpty()) txStatus_ = error;
+        else if (hardware) txStatus_ = uiText("PTT 已到时限，已停发");
+        else if (pendingTxFile_.isEmpty()) txStatus_ = uiText("输出完成");
+        else { lastTxFile_ = pendingTxFile_; txStatus_ = uiText("已保存 %1").arg(lastTxFile_); }
+        emit txChanged();
+    });
+}
+QVariantMap AppController::aircraftLook(double siteLat,double siteLon,double lat,double lon,double altitudeFt) const {
+    return radio::terrestrialLook(siteLat,siteLon,lat,lon,altitudeFt*.3048);
+}
+QVariantMap AppController::observeSky(const QString& target,double lat,double lon,double ra,double dec) const {
+    return radio::skyPosition(target,lat,lon,ra,dec,QDateTime::currentDateTimeUtc());
+}
+QVariantMap AppController::sampleMapOrbit(double siteLat,double siteLon) const {
+    // Published SGP4 verification orbit, evaluated at its historical epoch.
+    const QString tle=QStringLiteral("Vanguard 1\n1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753\n2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667");
+    const auto epoch=QDateTime::fromString(QStringLiteral("2000-06-27T18:50:19Z"),Qt::ISODate);
+    auto sample=radio::satellitePosition(tle,siteLat,siteLon,100e6,epoch,true);
+    if (!sample.contains("error")) sample.insert("utc",epoch.toMSecsSinceEpoch());
+    return sample;
+}
+QVariantMap AppController::observeSatellite(const QString& tle,double lat,double lon,double hz,bool forecast) const {
+    return radio::satellitePosition(tle,lat,lon,hz,QDateTime::currentDateTimeUtc(),forecast);
+}
+void AppController::setEffectRoute(int id) {
+    if (id < -1 || id >= kMaxVfos || (id >= 0 && !config_.hasVfo(id)) || effectRoute_ == id) return;
+    effectRoute_ = id; emit audioEffectChanged();
+}
+void AppController::clearChannelEffect(int id) {
+    if (engine_) engine_->setAudioEffect({}, id);
+    audioEffects_[id + 1].reset(); effectPaths_[id + 1].clear();
+    if (effectRoute_ == id) effectRoute_ = -1;
+    emit audioEffectChanged();
+}
+QVariantMap AppController::audioEffect() const {
+    if (!audioEffects_[effectRoute_ + 1]) return {};
+    return {{"name",audioEffects_[effectRoute_ + 1]->name()},{"parameters",audioEffects_[effectRoute_ + 1]->parameters()},{"bypassed",audioEffects_[effectRoute_ + 1]->bypassed()}};
+}
+bool AppController::loadAudioEffect(const QUrl& url) {
+    if (!url.isLocalFile()) return false;
+    QString error;
+    auto effect = VstEffect::load(fsPath(url.toLocalFile()),error);
+    if (!effect) { emit errorOccurred(error); return false; }
+    if (engine_) engine_->setAudioEffect(effect, effectRoute_);
+    effectPaths_[effectRoute_ + 1] = url.toLocalFile();
+    audioEffects_[effectRoute_ + 1]=std::move(effect);
+    emit audioEffectChanged();
+    return true;
+}
+void AppController::bypassAudioEffect(bool enabled) {
+    if (audioEffects_[effectRoute_ + 1]) { audioEffects_[effectRoute_ + 1]->setBypassed(enabled); emit audioEffectChanged(); }
+}
+void AppController::unloadAudioEffect() {
+    if (engine_) engine_->setAudioEffect({}, effectRoute_);
+    effectPaths_[effectRoute_ + 1].clear();
+    audioEffects_[effectRoute_ + 1].reset();
+    emit audioEffectChanged();
+}
+bool AppController::setEffectParameter(int index, double value) {
+    return audioEffects_[effectRoute_ + 1] && audioEffects_[effectRoute_ + 1]->setParameter(index,value);
+}
+bool AppController::startPacketTrial(int count, double snr, int seed) {
+    if (trialState_.value("busy").toBool() || count < 1 || count > 128 || !(snr >= -30 && snr <= 60)) return false;
+    trialState_ = {{"busy",true}};
+    trialCancel_ = false;
+    trialJob_.setFuture(QtConcurrent::run([count,snr,seed,cancel=&trialCancel_]() -> QVariantMap {
+        try {
+            const auto result = radio::measurePacketErrors(count, snr, seed, *cancel);
+            return {{"sent",result.sent},{"received",result.received},{"snr",snr},{"cancelled",result.sent<count}};
+        } catch (const std::exception& e) { return {{"error",QString::fromUtf8(e.what())}}; }
+    }));
+    emit packetTrialChanged();
+    return true;
+}
+QVariantMap AppController::passTracking() const {
+    return {{"active", pass_.has_value()}, {"status", passStatus_}, {"nominal", pass_ ? pass_->nominal : 0.}};
+}
+bool AppController::startPassTracking(const QString& tle, double lat, double lon, double nominal, int bookmark) {
+    if (!engine_ || scanning_ || bookmark < -1 || bookmark >= int(config_.bookmarks.size())) {
+        emit errorOccurred(uiText("请先选择接收源和有效预设，并停止扫描"));
+        return false;
+    }
+    std::optional<Bookmark> preset;
+    if (bookmark >= 0) {
+        preset = config_.bookmarks[bookmark];
+        nominal = preset->targetFrequency();
+    }
+    const auto state = observeSatellite(tle, lat, lon, nominal, false);
+    if (state.contains("error")) { emit errorOccurred(state.value("error").toString()); return false; }
+    pass_ = TrackedPass{tle, lat, lon, nominal, activeVfo(), std::move(preset), {}};
+    passTimer_.start();
+    updatePassTracking();
+    return pass_.has_value();
+}
+void AppController::endPassTracking(const QString& status) {
+    passTimer_.stop();
+    pass_.reset();
+    passStatus_ = status;
+    emit passTrackingChanged();
+}
+void AppController::stopPassTracking() { endPassTracking(uiText("过境调谐已停止")); }
+void AppController::updatePassTracking() {
+    if (!pass_) return;
+    if (!engine_ || scanning_ || activeVfo() != pass_->vfo) { stopPassTracking(); return; }
+    const auto position = observeSatellite(pass_->tle, pass_->lat, pass_->lon, pass_->nominal, false);
+    if (position.contains("error")) { endPassTracking(position.value("error").toString()); return; }
+    const double elevation = position.value("el").toDouble();
+    const auto action = pass_->tuning.update(pass_->nominal, elevation, position.value("doppler").toDouble());
+    if (action) {
+        const bool preset = action->acquire && pass_->preset.has_value();
+        const bool ok = preset ? applyActivePreset(action->frequency, pass_->preset->mode, pass_->preset->bandwidth) : tuneActive(action->frequency);
+        if (!ok) { endPassTracking(uiText("接收窗口无法使用过境频率，已停止跟踪")); return; }
+    }
+    if (!pass_) return;
+    passStatus_ = elevation > 0 ? uiText("过境中 · VFO %1 · %2 Hz").arg(qstr(vfoName(pass_->vfo))).arg(qRound64(activeFrequency()))
+                                : uiText("等待过境 · VFO %1").arg(qstr(vfoName(pass_->vfo)));
+    emit passTrackingChanged();
+}
+QVariantList AppController::rxModules() const {
+    QVariantList list;
+    for (auto& m : radio::rxModules) if (radio::rxAvailable(m.kind)) list.append(QVariantMap{{"key",m.id},{"label",uiText(m.label)},{"minRate",m.minimumRate}});
+    return list;
+}
+QVariantList AppController::txModules() const {
+    QVariantList list;
+    for (const auto& m : radio::txModules) {
+        using radio::TxMode;
+        bool available = true;
+        switch (m.mode) {
+        case TxMode::Dv1600: case TxMode::Dv700: available=radio::FreeDv::available(); break;
+        case TxMode::Angel61: available=radio::AngelVoice::available(); break;
+        case TxMode::M17: available=radio::M17Modem::available(); break;
+        case TxMode::Drm: available=radio::DrmWriter::available(); break;
+        case TxMode::DvbS2: available=radio::DvbTransport::available(true,true); break;
+        case TxMode::DvbS: available=radio::DvbTransport::available(true); break;
+        case TxMode::DvbT: case TxMode::DvbT2: available=radio::terrestrialAvailable(); break;
+        case TxMode::DabEnsemble: available=radio::etiAvailable(); break;
+        default: break;
+        }
+        if (available) list.append(QVariantMap{{"key",m.id},{"label",uiText(m.label)}});
+    }
+    return list;
+}
+QVariantList AppController::radioChannels() const {
+    QVariantList rows;
+    if (!engine_) return rows;
+    for (int id=0;id<kMaxVfos;++id) if (auto instance=engine_->nativeChannel(id)) {
+        auto r=instance->reading(); QVariantList targets;
+        auto m=std::find_if(std::begin(radio::rxModules),std::end(radio::rxModules),[&](auto& x){return x.kind==instance->kind;});
+        const auto now = QDateTime::currentMSecsSinceEpoch();
+        for (const auto& t : r.targets) {
+            if (now - t.receivedMs > 900000) continue;
+            QVariantList trail;
+            for (const auto& fix : t.trail) {
+                QVariantMap point{{"lat",fix.latitude},{"lon",fix.longitude}};
+                if (fix.altitudeFt) point.insert("altKm",*fix.altitudeFt * .0003048);
+                trail.append(point);
+            }
+            QVariantMap target{{"id",qstr(t.station)}, {"uid",QString::number(id)+"/"+m->id+"/"+qstr(t.station)},
+                {"kind",m->id}, {"source","VFO "+qstr(vfoName(id))}, {"detail",qstr(t.text)},
+                {"lat",*t.latitude}, {"lon",*t.longitude}, {"trail",trail}, {"time",t.receivedMs}};
+            const auto& info = t.traffic;
+            if (!info.call.empty()) target.insert("call",qstr(info.call));
+            if (info.altitudeFt) target.insert("altFt",*info.altitudeFt);
+            if (info.speedKt) target.insert("speedKt",*info.speedKt);
+            if (info.course) target.insert("course",*info.course);
+            if (info.climbFpm) target.insert("climbFpm",*info.climbFpm);
+            if (t.radial) target.insert("bearing",*t.radial);
+            targets.append(target);
+        }
+        QVariantList heard;
+        for (auto it=r.heard.rbegin();it!=r.heard.rend();++it) heard.append(QVariantMap{{"text",qstr(it->text)},{"hz",it->hz},
+            {"utc",QDateTime::fromMSecsSinceEpoch(it->decodedUtcMs,Qt::UTC).toString(Qt::ISODate)}});
+        rows.append(QVariantMap{{"heard",heard},{"id",id},{"name",qstr(vfoName(id))},{"key",m->id},{"label",uiText(m->label)},
+            {"file",QUrl::fromLocalFile(QString::fromStdU16String(instance->outputPath().u16string()))},{"frequency",r.frequency},{"rate",r.rate},{"samples",double(r.samples)},{"frames",double(r.frames)},
+            {"text",qstr(r.text)},{"status",uiText(r.status.c_str())},{"targets",targets},{"drift",r.offset}});
+    }
+    return rows;
+}
+bool AppController::mountReceiver(const QString& key,bool newChannel,double baud,double shift,bool reverse,const QVariantMap& beacon) {
+    auto m=std::find_if(std::begin(radio::rxModules),std::end(radio::rxModules),[&](auto& v){return key==v.id;});
+    if (!engine_ || m==std::end(radio::rxModules)) { emit errorOccurred(uiText("请先选择可用的接收源")); return false; }
+    if (!radio::rxAvailable(m->kind)) { emit errorOccurred(uiText("所选信道的解码器不可用")); return false; }
+    if (m->kind==radio::RxKind::P25p2) {
+        const auto network=beacon.value("service").toString().trimmed();
+        static const QRegularExpression format("^[0-9a-fA-F]{11}$");
+        if (!network.isEmpty() && !format.match(network).hasMatch()) {
+            emit errorOccurred(uiText("P25 系统参数需要 5 位 WACN、3 位 SYSID、3 位 NAC（十六进制）"));return false;
+        }
+    }
+    const bool observation=m->kind==radio::RxKind::Hydrogen || m->kind==radio::RxKind::Solar || m->kind==radio::RxKind::Sid;
+    const double seconds=beacon.value("integration",5).toDouble();
+    if (observation && !(seconds>=.1 && seconds<=120)) { emit errorOccurred(uiText("观测积分范围为 0.1–120 秒")); return false; }
+    const bool satelliteTv=m->kind==radio::RxKind::DvbS || m->kind==radio::RxKind::DvbS2;
+    const int symbols=beacon.value("symbols",250000).toInt();
+    if (satelliteTv && (symbols<32000 || symbols>2000000)) {
+        emit errorOccurred(uiText("卫星电视支持 32 k–2 MBd")); return false;
+    }
+    const bool terrestrial = m->kind==radio::RxKind::DvbT || m->kind==radio::RxKind::DvbT2;
+    const auto tvKhz = beacon.value("tvKhz",8000).toInt();
+    if (terrestrial && !radio::terrestrialWidth(m->kind==radio::RxKind::DvbT2,tvKhz)) {
+        emit errorOccurred(uiText("不支持此电视频道带宽")); return false;
+    }
+    const double required=terrestrial ? tvKhz*1250. : satelliteTv ? 2.*symbols : m->minimumRate;
+    if (sampleRatePending() || sampleRate()<required) { emit errorOccurred(uiText("此模块至少需要 %1 Sa/s 的有效输入").arg(required)); return false; }
+    if (!(baud>=30 && baud<=300) || !(shift>=50 && shift<=1000)) { emit errorOccurred(uiText("RTTY 支持 30–300 Bd、50–1000 Hz 频移")); return false; }
+    std::optional<radio::VorSite> site;
+    if (m->kind==radio::RxKind::Vor && !beacon.isEmpty()) {
+        bool latOk=false,lonOk=false,decOk=false;
+        const double lat=beacon.value("lat").toDouble(&latOk), lon=beacon.value("lon").toDouble(&lonOk);
+        const double dec=beacon.value("declination").toDouble(&decOk);
+        if (!latOk || !lonOk || !decOk || !(std::abs(lat)<=90 && std::abs(lon)<=180 && std::abs(dec)<=180)) {
+            emit errorOccurred(uiText("请检查 VOR 台站坐标与磁差")); return false;
+        }
+        site=radio::VorSite{beacon.value("name").toString().trimmed().left(32).toStdString(),lat,lon,dec};
+        if (site->name.empty()) site->name="VOR";
+    }
+    auto frequency=activeFrequency(); auto old=activeVfo();
+    auto width=m->bandwidth>0 ? m->bandwidth : activeBandwidth();
+    if (terrestrial) width=tvKhz*1000.;
+    if (satelliteTv) width=symbols*1.4;
+    if (m->kind==radio::RxKind::Rtty) width=std::max(width,shift+4*baud);
+    if (std::abs(frequency-centerFrequency())+width*.5>=sampleRate()*.5) { emit errorOccurred(uiText("完整的接收通带须位于当前采样窗口内")); return false; }
+    QString file;
+    if (m->kind==radio::RxKind::File || terrestrial || satelliteTv || observation) {
+        if (!QDir().mkpath(recordingDirectory())) { emit errorOccurred(uiText("无法创建 I/Q 录制目录")); return false; }
+        if (observation) file=QDir(recordingDirectory()).filePath(key+"_"+QUuid::createUuid().toString(QUuid::Id128)+".csv");
+        else file=(terrestrial || satelliteTv) ? QDir(recordingDirectory()).filePath("tv_"+QUuid::createUuid().toString(QUuid::Id128)+".ts") : recordingFilePath("channel_iq",frequency);
+    }
+    if (!newChannel && engine_->nativeChannel(old)) { emit errorOccurred(uiText("当前 VFO 已挂载模块，请先卸载或选择新 VFO")); return false; }
+    int id=newChannel ? addVfo() : old;
+    if (id<0) return false;
+    auto mode=m->bandwidth>0 ? std::string("RAW") : demodModes().value(activeMode()).toStdString();
+    if (!applyActivePreset(frequency,mode,width) || !engine_->setNativeChannel(id,std::make_shared<radio::NativeChannel>(m->kind,baud,shift,reverse,fsPath(file),site,beacon.value("service").toString().trimmed().left(64).toStdString(),symbols,tvKhz,seconds))) {
+        if (newChannel) { removeVfo(id); setActiveVfo(old); }
+        return false;
+    }
+    if (!file.isEmpty()) { recordingStatus_=file; emit recordingChanged(); }
+    emit statsChanged(); return true;
+}
+void AppController::unmountReceiver(int id) {
+    if (engine_ && engine_->setNativeChannel(id,nullptr)) emit statsChanged();
+}
+bool AppController::logContact(const QString& station,const QString& call,const QString& band,const QString& mode,double hz,const QString& utc,bool swl) {
+    const auto when=QDateTime::fromString(utc,Qt::ISODate);
+    const auto record=utc.endsWith('Z') ? adifRecord(station,call,band,mode,hz,when,swl) : QByteArray{};
+    const auto path=QDir(recordingDirectory()).filePath("contacts.adi"); QString error;
+    if (!QDir().mkpath(recordingDirectory()) || !appendAdif(path,record,error)) {
+        emit errorOccurred(error.isEmpty() ? uiText("无法创建录制目录") : uiText(error.toStdString().c_str())); return false;
+    }
+    recordingStatus_=path; emit recordingChanged(); return true;
+}
+bool AppController::saveAptImage(int id,const QUrl& path) {
+    auto m=engine_ ? engine_->nativeChannel(id) : nullptr;
+    if (!m || !path.isLocalFile()) return false;
+    if (m->kind==radio::RxKind::Apt) {
+        if (aptSnapshot(id).save(path.toLocalFile(),"PNG")) return true;
+        emit errorOccurred(uiText("尚无同步扫描行，或图片写入失败")); return false;
+    }
+    int rows=0,width=0; auto bytes=m->image(rows,&width);
+    if (rows && QImage(bytes.data(),width,rows,width,QImage::Format_Grayscale8).save(path.toLocalFile(),"PNG")) return true;
+    emit errorOccurred(uiText("尚无同步扫描行，或图片写入失败")); return false;
+}
+QVariantMap AppController::matchAptTle(const QUrl& file, unsigned norad, const QString& utc) const {
+    QFile input(file.toLocalFile());
+    if (!file.isLocalFile() || !input.open(QIODevice::ReadOnly) || input.size() > 8*1024*1024) return {{"error",uiText("请选择 8 MiB 以内的本地 TLE 文件")}};
+    return radio::matchTleEpoch(QString::fromLatin1(input.readAll()),norad,QDateTime::fromString(utc.trimmed(),Qt::ISODateWithMs));
+}
+QString AppController::aptTimeEstimate(int id) const {
+    return aptSnapshot(id).text("sdrx:first_line_utc");
+}
+QImage AppController::aptSnapshot(int id) const {
+    const auto module = engine_ ? engine_->nativeChannel(id) : nullptr;
+    if (!module || module->kind!=radio::RxKind::Apt) return {};
+    int rows=0, width=0;
+    std::int64_t firstMs=0;
+    const auto bytes = module->image(rows,&width,&firstMs);
+    if (!rows) return {};
+    auto image = QImage(bytes.data(),width,rows,width,QImage::Format_Grayscale8).copy();
+    if (sourceIndex()==2 && firstMs>0) image.setText("sdrx:first_line_utc", QDateTime::fromMSecsSinceEpoch(firstMs,Qt::UTC).toString(Qt::ISODateWithMs));
+    return image;
+}
+QString AppController::radioPicture(int id) const {
+    auto module=engine_ ? engine_->nativeChannel(id) : nullptr;
+    if (!module) return {};
+    int rows=0,width=0;
+    const auto pixels=module->image(rows,&width);
+    if (rows<=0 || width<=0) return {};
+    QImage field(pixels.data(),width,rows,width,QImage::Format_Grayscale8);
+    QByteArray png;
+    QBuffer output(&png);
+    if (!output.open(QIODevice::WriteOnly) || !field.save(&output,"PNG")) return {};
+    return "data:image/png;base64,"+QString::fromLatin1(png.toBase64());
+}
+void AppController::pollRdsAf() {
+    const bool eligible = config_.audio.rds_af_follow && config_.audio.rds_enabled && config_.demod.mode == "WFM"
+        && freeTuning() && sourceIndex() >= 2 && activeVfo() == 0 && !scanning_ && !pass_ && !followingP25()
+        && !daily_ && !iqScheduleTimer_.isActive() && !bankActive() && !burstArmed_ && !txBusy_ && !powerMeasurement_
+        && !recordingIq() && !recordingAudio();
+    if (!eligible) {
+        if (const auto original=rdsAf_.cancel(tunedFrequency()); original && !scanning_ && !pass_ && !followingP25() && !recordingIq() && !recordingAudio() && config_.demod.mode=="WFM") tuneTo(*original);
+        return;
+    }
+    for (int id = 1; id < kMaxVfos; ++id) if (config_.hasVfo(id)) { rdsAf_ = {}; return; }
+    if (!afClock_.isValid()) afClock_.start();
+    if (const auto target = rdsAf_.update(afClock_.elapsed(), tunedFrequency(), lastStats_.rds, lastStats_.channelPowerDb))
+        if (!tuneTo(*target)) { if (const auto original = rdsAf_.cancel(tunedFrequency())) tuneTo(*original); }
+}
+void AppController::pollAfc() {
+    if (!engine_ || scanning_) return;
+    for (int id=0;id<kMaxVfos;++id) {
+        auto m=engine_->nativeChannel(id); if (!m || m->kind!=radio::RxKind::Afc) continue;
+        auto r=m->reading();
+        auto hz=id==0 ? tunedFrequency() : config_.auxiliary(id).frequency;
+        auto bw=id==0 ? bandwidthHz() : config_.auxiliary(id).bandwidth_hz;
+        if (r.frequency!=hz || r.samples<r.rate*.20 || r.power< -70 || std::abs(r.offset)<2 || std::abs(r.offset)>bw*.45) continue;
+        auto next=hz+std::round(std::clamp(r.offset*.6,-bw*.1,bw*.1));
+        if (std::abs(next-centerFrequency())+bw*.5>=sampleRate()*.5) continue;
+        if (!id) setTunedOffset(next-centerFrequency());
+        else { config_.auxiliary(id).frequency=next; applyChannel(id,false); emit settingsChanged(); scheduleSave(); }
+    }
+}
+QVariantMap AppController::txState() const {
+    QVariantList rows;
+    for (auto& c : txChannels_) for (auto& m : radio::txModules) if (m.mode==c.mode) rows.append(QVariantMap{{"label",uiText(m.label)},{"offset",c.offset}});
+    static constexpr const char* phases[]={"idle","armed","starting","keyed","stopping"};
+    return {{"channels",rows},{"paddlePort",paddleName_},{"busy",txBusy_},{"ptt",phases[static_cast<int>(ptt_)]},{"canArm",sourceIndex()!=2 || deviceCapabilities_.fullDuplexTx},{"remoteArmed",!remotePttOptions_.isEmpty()},{"status",txStatus_},{"file",lastTxFile_}};
+}
+bool AppController::addTxChannel(const QString& key,const QVariantMap& options) {
+    if (txBusy_ || txChannels_.size()>=16) return false;
+    auto m=std::find_if(std::begin(radio::txModules),std::end(radio::txModules),[&](auto& v){return key==v.id;});
+    if (m==std::end(radio::txModules)) return false;
+    radio::TxChannel c; c.mode=m->mode; c.offset=options.value("offset",0).toDouble(); c.text=options.value("text","SDRX TEST").toString().toStdString();
+    c.tone=options.value("tone",1000).toDouble(); c.deviation=options.value("deviation",c.mode==radio::TxMode::Wfm?75000:2500).toDouble();
+    c.baud=options.value("baud",45.45).toDouble(); c.shift=options.value("shift",170).toDouble();
+    c.source=options.value("source","NOCALL").toString().toStdString(); c.destination=options.value("destination","APRS").toString().toStdString();
+    c.microphone=c.mode<=radio::TxMode::Dsb && options.value("microphone").toBool();
+    if (c.mode==radio::TxMode::Cw && options.value("manualKey").toBool()) c.straightKey=cwKey_;
+    if (c.mode==radio::TxMode::Cw && options.value("paddle").toBool()) {
+        if (!paddlePort_.connected()) { emit errorOccurred(uiText("请先连接 USB 串口电键")); return false; }
+        c.straightKey.reset(); c.paddle=paddleContacts_; c.paddleWpm=options.value("wpm",20).toUInt();
+    }
+    c.sweepEnd=options.value("sweepEnd",10000).toDouble(); c.sweepStep=options.value("sweepStep",1000).toDouble();
+    c.dwellMs=options.value("dwellMs",100).toInt();
+    c.tvWidthKhz=options.value("tvKhz",8000).toInt();
+    c.symbolRate=options.value("symbols",250000).toInt();
+    c.bindAddress=options.value("listen","127.0.0.1").toString().trimmed().toStdString();
+    c.listenPort=options.value("port",c.mode==radio::TxMode::RemoteInput ? 9090 : 7355).toInt();
+    c.dac=options.value("dac",0).toInt(); c.function=options.value("function",0).toInt();
+    c.input=fsPath(options.value("input").toUrl().toLocalFile());
+    if ((c.mode==radio::TxMode::Atv625 || c.mode==radio::TxMode::Atv525) && !c.input.empty()) {
+        radio::TelevisionFormat format{c.mode==radio::TxMode::Atv625};
+        QImageReader reader(options.value("input").toUrl().toLocalFile());
+        reader.setScaledSize(QSize(format.width,format.height()));
+        const auto image=reader.read().scaled(format.width,format.height()).convertToFormat(QImage::Format_Grayscale8);
+        if (image.isNull()) {emit errorOccurred(uiText("无法读取电视图像"));return false;}
+        for (int y=0;y<image.height();++y) c.picture.insert(c.picture.end(),image.constScanLine(y),image.constScanLine(y)+image.width());
+    }
+    if (c.text.size()>512) { emit errorOccurred(uiText("电文最多 512 字节")); return false; }
+    txChannels_.push_back(std::move(c)); emit txChanged(); return true;
+}
+void AppController::removeTxChannel(int i) {
+    if (!txBusy_ && i>=0 && std::size_t(i)<txChannels_.size()) { txChannels_.erase(txChannels_.begin()+i); emit txChanged(); }
+}
+bool AppController::runTransmitter(const QString& output,const QVariantMap& opts) {
+    if (output=="hardware" || ptt_!=Ptt::Idle) return false;
+    return beginTransmitter(output,opts);
+}
+bool AppController::armPtt(bool enable) {
+    if (!enable) { releasePtt(); return true; }
+    if (txBusy_ || txChannels_.empty() || (engine_ && sourceIndex()==2 && !deviceCapabilities_.fullDuplexTx)) return false;
+    remotePttOptions_.clear();
+    ptt_=Ptt::Armed; txStatus_=uiText("按住 PTT 发射"); emit txChanged(); return true;
+}
+bool AppController::armRemotePtt(const QVariantMap& options) {
+    if (options.value("endpoint").toString().trimmed().isEmpty() || !armPtt(true)) return false;
+    remotePttOptions_ = options; emit txChanged(); return true;
+}
+bool AppController::triggerRemotePtt() {
+    if (ptt_ != Ptt::Armed || remotePttOptions_.isEmpty()) return false;
+    const auto options = std::exchange(remotePttOptions_, {});
+    return pressPtt(options);
+}
+bool AppController::pressPtt(const QVariantMap& opts) {
+    if (ptt_!=Ptt::Armed) return false;
+    remotePttOptions_.clear();
+    if (beginTransmitter("hardware",opts)) return true;
+    releasePtt(); return false;
+}
+void AppController::releasePtt() {
+    setCwKey(false);
+    remotePttOptions_.clear();
+    if (ptt_==Ptt::Idle || ptt_==Ptt::Stopping) return;
+    if (ptt_==Ptt::Armed) { ptt_=Ptt::Idle; txStatus_=uiText("PTT 未启用"); }
+    else { txCancel_=true; ptt_=Ptt::Stopping; txStatus_=uiText("正在关闭发射流"); }
+    emit txChanged();
+}
+void AppController::stopTransmitter() {
+    if (ptt_!=Ptt::Idle) releasePtt();
+    else if (txBusy_) txCancel_=true;
+}
+bool AppController::beginTransmitter(const QString& output,const QVariantMap& opts) {
+    if (txBusy_ || txChannels_.empty()) return false;
+    if (!paddlePort_.connected() && std::any_of(txChannels_.begin(),txChannels_.end(),[](const auto& ch){return bool(ch.paddle);})) {
+        emit errorOccurred(uiText("请先连接 USB 串口电键")); return false;
+    }
+    radio::OutputSpec s; s.rate=opts.value("rate",240000).toInt(); s.seconds=opts.value("seconds",5).toInt();
+    s.frequency=opts.value("frequency",centerFrequency()).toDouble(); s.gain=opts.value("gain",0).toDouble();
+    s.endpoint=opts.value("endpoint").toString().trimmed().toStdString(); s.port=opts.value("port",7355).toInt();
+    pendingTxFile_.clear();
+    if (output=="file") {
+        if (!QDir().mkpath(recordingDirectory())) { emit errorOccurred(uiText("无法创建输出目录")); return false; }
+        pendingTxFile_=QDir(recordingDirectory()).filePath("tx_"+QUuid::createUuid().toString(QUuid::Id128)+".sdriq"); s.file=fsPath(pendingTxFile_);
+    } else if (output=="udp") s.type=radio::Output::Udp;
+    else if (output=="remote") s.type=radio::Output::Remote;
+    else if (output=="hardware") {
+        if (sourceIndex()==2 && engine_ && (!deviceCapabilities_.fullDuplexTx || s.endpoint != config_.source.device_args)) {
+            emit errorOccurred(uiText("同时收发需要当前设备报告全双工能力，TX 设备参数须与 RX 相同")); return false;
+        }
+        if (s.endpoint.empty() || !validReceiveFrequency(s.frequency) || !std::isfinite(s.gain) || s.seconds<1 || s.seconds>120) {
+            emit errorOccurred(uiText("请检查发射设备、中心频率、增益和时限")); return false;
+        }
+        const auto centers=opts.value("centers").toString().trimmed();
+        if (!centers.isEmpty()) {
+            const auto items=centers.split(QRegularExpression("[,，\\s]+"),Qt::SkipEmptyParts);
+            for (const auto& item:items) { bool ok=false; double hz=item.toDouble(&ok); if (!ok || !validReceiveFrequency(hz)) { emit errorOccurred(uiText("硬件频点须为 Hz 数值")); return false; } s.centers.push_back(hz); }
+            if (s.centers.empty()) return false;
+            s.frequency=s.centers.front(); s.centerDwellMs=opts.value("centerDwellMs",200).toInt();
+        }
+        s.type=radio::Output::Hardware;
+        ptt_=Ptt::Starting;
+    } else return false;
+    setCwKey(false); txCancel_=false; txBusy_=true;
+    txStatus_=s.type==radio::Output::Hardware ? uiText("正在打开发射流") : uiText("正在输出 I/Q");
+    const auto generation=++txGeneration_;
+    txJob_.setFuture(QtConcurrent::run([this,channels=txChannels_,s,generation]() -> QString {
+        try {
+            radio::transmit(channels,s,txCancel_,[this,generation] {
+                QMetaObject::invokeMethod(this,[this,generation] {
+                    if (txGeneration_!=generation || ptt_!=Ptt::Starting) return;
+                    ptt_=Ptt::Keyed; txStatus_=uiText("PTT 发射中"); emit txChanged();
+                },Qt::QueuedConnection);
+            });
+            return {};
+        } catch (const std::exception& e) { return QString::fromUtf8(e.what()); }
+    }));
+    emit txChanged(); return true;
+}
+void AppController::playTxFile() { if (!lastTxFile_.isEmpty()) loadWavFile(QUrl::fromLocalFile(lastTxFile_)); }
+} // namespace sdrx

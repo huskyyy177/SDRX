@@ -1,0 +1,16 @@
+{
+  "reference_hz": 15000000,
+  "time": "2026-12-04T12:04:13.493999+08:00",
+  "direct": 1,
+  "stages": [
+    {
+      "stage": "initial",
+      "ppm": 0,
+      "measurements": []
+    }
+  ],
+  "serial": "redacted",
+  "initial_ppm": 0,
+  "sample_rate": 2048000,
+  "error": "No isolated carrier: peak/floor 4.9 dB, peak/competitor 1.0 dB"
+}

@@ -1,0 +1,53 @@
+﻿#ifndef PayloadDir
+  #error Supply the staged Runtime directory as /DPayloadDir=...
+#endif
+#if !FileExists(PayloadDir + "\sdrx.exe") || !FileExists(PayloadDir + "\platforms\qwindows.dll") || !FileExists(PayloadDir + "\msvcp140.dll")
+  #error The application, Windows Qt platform and x64 MSVC runtime must be staged first.
+#endif
+
+[Setup]
+AppId={{E8C29822-92D4-4711-A85E-E535791B22D0}
+AppName=SDRX
+AppVersion=@PROJECT_VERSION@
+AppPublisher=SDRX
+VersionInfoVersion=@PROJECT_VERSION@.0
+VersionInfoProductName=SDRX
+VersionInfoDescription=SDRX Setup
+DefaultDirName={localappdata}\Programs\SDRX
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=@CMAKE_SOURCE_DIR@/release
+OutputBaseFilename=SDRX-@PROJECT_VERSION@-x64-Setup
+SetupIconFile=@CMAKE_SOURCE_DIR@/src/app/sdrx.ico
+UninstallDisplayIcon={app}\sdrx.exe
+WizardStyle=modern
+Compression=lzma2/normal
+SolidCompression=yes
+DisableProgramGroupPage=yes
+ChangesAssociations=no
+Uninstallable=not ExtractOnly
+UsePreviousAppDir=not ExtractOnly
+
+[Languages]
+Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
+
+[Icons]
+Name: "{autoprograms}\SDRX"; Filename: "{app}\sdrx.exe"; WorkingDir: "{app}"; Check: not ExtractOnly
+Name: "{autodesktop}\SDRX"; Filename: "{app}\sdrx.exe"; WorkingDir: "{app}"; Tasks: desktopicon; Check: not ExtractOnly
+
+[Run]
+Filename: "{app}\sdrx.exe"; Description: "{cm:LaunchProgram,SDRX}"; Flags: nowait postinstall skipifsilent; Check: not ExtractOnly
+
+[Code]
+function ExtractOnly: Boolean;
+begin
+  Result := ExpandConstant('{param:EXTRACTONLY|0}') = '1';
+end;

@@ -1,0 +1,37 @@
+{
+  "version": "1.2.0",
+  "build": "Windows x64 / MSVC Release",
+  "ctest": "4/4",
+  "core_cases": 302,
+  "core_assertions": 2884971,
+  "controller_cases": 88,
+  "ui": {
+    "workbench": {
+      "cases": 33,
+      "unexpected_application_errors": 0,
+      "qml_warnings": 0
+    },
+    "settings": {
+      "cases": 25,
+      "unexpected_application_errors": 0,
+      "qml_warnings": 0
+    }
+  },
+  "fixture_root": "tests/local-fixtures",
+  "fixtures": {
+    "SDRX_DSD_FIXTURES": "dsdcc",
+    "SDRX_VST_ADELAY": "vst3/adelay.vst3",
+    "SDRX_ACARS_CAPTURE": "acarsdec/test.wav",
+    "SDRX_PAGER_FIXTURES": "pager",
+    "SDRX_HFDL_CAPTURE": "hfdl/hfdl-dial.cf32",
+    "SDRX_DRONE_BURSTS": "drone",
+    "SDRX_VDL2_CAPTURE": "vdl2/vdl2_model_16b_1050kHz.wav"
+  },
+  "SDRX_REQUIRE_LIQUID": "1",
+  "managed_panel": {
+    "upstream_commit": "8c85a7513fa40cdb1625c89e2acde0b2c8935b61",
+    "x86": "SDRSharp.FrequencyManager.dll"
+  },
+  "complete_core_result": "All tests passed (2884971 assertions in 302 test cases)",
+  "generated_utc": "2026-12-05T08:15:30.452730+00:00"
+}

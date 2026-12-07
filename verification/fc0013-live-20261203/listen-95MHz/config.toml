@@ -1,0 +1,313 @@
+# SDRX configuration
+bookmarks = []
+demo_index = 0
+frequency_step = 1e+05
+recording_directory = '<workspace>/build/fc0013-live-20261203/listen-95MHz/recordings'
+schema_version = 3
+
+[analysis]
+integration_seconds = 15.0
+snr_interval_seconds = 1.0
+
+[audio]
+agc_decay_ms = 500.0
+agc_enabled = false
+agc_hang = false
+agc_threshold_db = -50.0
+audio_blanker = false
+audio_blanker_pulse_us = 50.0
+audio_blanker_threshold_db = 16.0
+audio_blanker_window_ms = 30.0
+deemphasis = true
+deemphasis_us = 50.0
+filter_custom = false
+filter_highpass_hz = 180.0
+filter_lowpass_hz = 3300.0
+latency_ms = 80
+monitor_route = 'mix'
+muted = false
+noise_blanker = false
+noise_blanker_pulse_us = 12.0
+noise_blanker_threshold = 8.0
+noise_blanker_window_ms = 2.0
+noise_reduction = false
+noise_reduction_strength = 0.5
+notch_enabled = false
+notch_hz = 1000.0
+notch_width_hz = 100.0
+output_filter = false
+output_id = ''
+pan = 0.0
+plugins_enabled = false
+primary_mix = 1.0
+primary_pan = 0.0
+rds_enabled = false
+snr_squelch = false
+snr_threshold_db = 10.0
+squelch_db = -95.0
+squelch_enabled = false
+unity_gain = false
+volume = 0.24
+wfm_stereo = true
+
+[cat]
+port = ''
+
+[demod]
+anti_fading = false
+bandwidth_hz = 180000.0
+cw_shift_hz = 700.0
+lock_carrier = false
+mode = 'WFM'
+multipath = false
+offset_hz = 230000.0
+sticky_lock = false
+
+[display]
+accent_color = ''
+calibrated_power = false
+color_trace = true
+colormap = 0
+db_max = -31.0
+db_min = -92.0
+fft_overlap_percent = 0.0
+fft_size = 4096
+fill_style = 1
+font_family = ''
+language = 'zh_CN'
+mark_peak = false
+marker_color = '#62d9c8'
+peak_hold = false
+power_offset_db = 0.0
+s9_dbm = -73.0
+show_band_plan = true
+show_bookmarks = true
+show_sidebar = true
+sidebar_right = false
+sidebar_width = 0
+smoothing = 0.55
+spectrum_colormap = 0
+spectrum_decay = 0.55
+spectrum_high = '#67dfcc'
+spectrum_low = '#14243a'
+spectrum_rate = 0.0
+split_fraction = 0.45
+theme = 'dark'
+time_markers = false
+ui_scale = 1.0
+view = 0
+view_offset_hz = 0.0
+waterfall_attack = 0.0
+waterfall_db_max = -31.0
+waterfall_db_min = -92.0
+waterfall_decay = 0.0
+waterfall_high = '#ffa976'
+waterfall_independent = false
+waterfall_low = '#060b1b'
+waterfall_rate = 0.0
+window = 'blackman-harris'
+zoom = 1.0
+
+[if_a]
+am_auto = false
+am_bandwidth_hz = 12000.0
+am_carrier_hz = 0.0
+am_correction_deg = 0.0
+am_enabled = false
+am_if_hz = 0.0
+asymmetric = true
+blanker_db = 10.0
+blanker_enabled = false
+fm_bandwidth_hz = 96000.0
+fm_carrier_hz = 0.0
+fm_enabled = false
+fm_if_hz = 0.0
+fm_sensitivity = 90.0
+high_hz = 3000.0
+low_hz = -3000.0
+notch_enabled = false
+notches = []
+nr_enabled = false
+nr_threshold_db = -65.0
+passband_enabled = false
+pulse_us = 38.0
+remove_carrier = true
+show_notches = false
+track = true
+window_ms = 50.0
+
+[if_b]
+am_auto = false
+am_bandwidth_hz = 12000.0
+am_carrier_hz = 0.0
+am_correction_deg = 0.0
+am_enabled = false
+am_if_hz = 0.0
+asymmetric = true
+blanker_db = 10.0
+blanker_enabled = false
+fm_bandwidth_hz = 96000.0
+fm_carrier_hz = 0.0
+fm_enabled = false
+fm_if_hz = 0.0
+fm_sensitivity = 90.0
+high_hz = 3000.0
+low_hz = -3000.0
+notch_enabled = false
+notches = []
+nr_enabled = false
+nr_threshold_db = -65.0
+passband_enabled = false
+pulse_us = 38.0
+remove_carrier = true
+show_notches = false
+track = true
+window_ms = 50.0
+
+[recording]
+audio_bits = 16
+audio_channels = 2
+audio_route = 'A'
+iq_duration_seconds = 0
+on_squelch = false
+segment_mb = 0
+write_metadata = true
+
+[rigctl]
+client = false
+host = '127.0.0.1'
+port = 4532
+
+[secondary]
+bandwidth_hz = 12500.0
+enabled = false
+frequency = 100050000.0
+mode = 'NFM'
+pan = 0.0
+snr_squelch = false
+snr_threshold_db = 10.0
+squelch_db = -95.0
+squelch_enabled = true
+volume = 0.5
+
+[source]
+airspy_gain_index = 10
+airspy_gain_mode = 0
+antenna = ''
+bias_tee = false
+bitpack = false
+center_frequency = 94770000.0
+decimation = 1
+demo_free_tuning = true
+demo_mode = 'nfm'
+device_args = 'driver=rtlsdr, label=Generic RTL2832U :: redacted, manufacturer=Generic, product=RTL2832U, serial=redacted, tuner=Fitipower FC0013'
+device_gain = 19.1
+device_ppm = 0.0
+direct_sampling = 0
+file_capture = -1
+file_channel = 0
+file_loop = true
+file_type = 'wav'
+frequency_shift_enabled = false
+frequency_shift_hz = 0.0
+hardware_agc = false
+invert_spectrum = false
+iq_correction = false
+offset_tuning = false
+raw_center_frequency = 1e+08
+raw_format = 'cf32_le'
+raw_sample_rate = 240000.0
+remember_band_gain = false
+remove_dc = false
+rf_bandwidth_hz = -1.0
+rtl_agc = false
+rtl_tcp_gain_tenths = 200
+rtl_tcp_host = 'localhost'
+rtl_tcp_port = 1234
+rtl_tcp_ppm = 0
+rtl_tcp_rate = 2400000
+rtl_tcp_tuner_agc = false
+sample_rate = 240000.0
+soapy_profile = 'rtl_usb'
+soapy_sample_rate = 2048000.0
+spyverter = false
+spyverter_ppm = 0.0
+type = 'rtl_usb'
+wav_path = '<workspace>/build/bin/Release/demo/demo_nfm_240k.wav'
+
+    [source.aor_iq]
+    antenna = -1
+    attenuator = -1
+    frequency_shift_hz = 0
+    sample_rate = 0
+    serial_port = 0
+
+    [source.audio_iq]
+    bias_tee = false
+    if_gain = 0
+    input_id = ''
+    lna = 8
+    mixer = false
+    ppm = 0
+    sample_rate = 96000
+    swap_iq = false
+
+    [source.band_gains]
+
+    [source.centers]
+
+    [source.funcube]
+    bias_tee = false
+    if_gain = 0
+    input_id = ''
+    lna = 8
+    mixer = false
+    ppm = 0
+    sample_rate = 96000
+    swap_iq = false
+
+    [source.funcube_plus]
+    bias_tee = false
+    if_gain = 0
+    input_id = ''
+    lna = 0
+    mixer = false
+    ppm = 0
+    sample_rate = 192000
+    swap_iq = false
+
+    [source.gain_stages]
+
+    [source.kiwi]
+    host = '127.0.0.1'
+    port = 8073
+    rate = 12000
+
+    [source.remoteiq]
+    host = '127.0.0.1'
+    port = 9090
+    rate = 240000
+
+    [source.rfspace]
+    attenuation_db = 0
+    bits = 24
+    frequency_shift_hz = 0
+    host = '127.0.0.1'
+    port = 50000
+    sample_rate = 245760
+
+    [source.soapy_profiles]
+
+    [source.spyserver]
+    decimation = -1
+    format = 2
+    gain_index = -1
+    host = '127.0.0.1'
+    port = 5555
+
+    [source.udp_iq]
+    host = '127.0.0.1'
+    port = 7355
+    rate = 240000
+
+[vfos]

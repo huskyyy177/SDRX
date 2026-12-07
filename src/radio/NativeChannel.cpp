@@ -1,0 +1,314 @@
+#include "radio/NativeChannel.h"
+#include <algorithm>
+#include <cmath>
+#include <chrono>
+
+namespace sdrx::radio {
+namespace {
+std::optional<StreamMode> streamMode(RxKind kind) {
+    switch (kind) {
+    case RxKind::Pocsag: return StreamMode::Pocsag;
+    case RxKind::Flex: return StreamMode::Flex;
+    case RxKind::P25p1: return StreamMode::P25p1;
+    case RxKind::P25p2: return StreamMode::P25p2;
+    case RxKind::Vdl2: return StreamMode::Vdl2;
+    case RxKind::Hfdl: return StreamMode::Hfdl;
+    case RxKind::Nxdn48: return StreamMode::Nxdn48;
+    case RxKind::Nxdn96: return StreamMode::Nxdn96;
+    default: return {};
+    }
+}
+}
+bool rxAvailable(RxKind kind) {
+    if (auto mode=streamMode(kind)) {
+        if (kind!=RxKind::Nxdn48 && kind!=RxKind::Nxdn96) return StreamDecoder::available(*mode);
+        return StreamDecoder::available(*mode) || DigitalVoice::available();
+    }
+    if (kind==RxKind::DvbT || kind==RxKind::DvbT2) return terrestrialAvailable();
+    if (kind==RxKind::Dab) return BroadcastReceiver::available(Broadcast::Dab);
+    if (kind==RxKind::DvbS || kind==RxKind::DvbS2) return DvbTransport::available(false,kind==RxKind::DvbS2);
+    if (kind==RxKind::Drm) return BroadcastReceiver::available(Broadcast::Drm);
+    if(kind==RxKind::Angel61)return AngelVoice::available();
+    if(kind==RxKind::M17)return M17Modem::available();
+    if(kind==RxKind::Dv1600 || kind==RxKind::Dv700)return FreeDv::available();
+    if(kind>=RxKind::Dmr && kind<=RxKind::Ysf)return DigitalVoice::available();
+    return true;
+}
+NativeChannel::NativeChannel(RxKind mode, double baud, double shift, bool reverse, std::filesystem::path file, std::optional<VorSite> site, std::string service,int symbols,int tvWidthKhz,double integrateSeconds)
+    : kind(mode), baud_(baud), shift_(shift), reverse_(reverse), path_(std::move(file)), site_(std::move(site)), service_(std::move(service)), symbols_(symbols), tvWidthKhz_(tvWidthKhz), integrateSeconds_(integrateSeconds) {
+    reading_.status = "等待信道 I/Q";
+}
+void NativeChannel::resetFormat() {
+    p25_.reset();
+    angel_.reset(); m17_.reset(); digital_.reset(); dv_.reset(); speech_.clear(); speechQueue_.clear(); voiceReady_=false;
+    fsk_.reset(); aircraft_.reset(); sonde_.reset(); vor_.reset(); lora_.reset(); broadcast_.reset(); ft8_.reset(); atv_.reset();
+    droneBurstCount_=0; droneBursts_.reset(); stream_.reset(); acars_.reset(); clock_.reset(); psk31_.reset(); ils_.reset(); weatherFax_.reset();
+    previous_={}; carrier_={1,0}; envelope_={}; pixelPhase_=pixelEnergy_=0; pixelCount_=0;
+    pixels_.clear(); aptLocked_=false;
+    if (observatory_) { observatory_.reset(); fileClosed_=true; }
+    if (video_ || terrestrial_) {video_.reset(); terrestrial_.reset(); fileClosed_=true;}
+    if (recorder_) { recorder_->stop(); recorder_.reset(); fileClosed_=true; }
+    std::lock_guard lock(mutex_);
+    reading_={}; rows_.clear(); aptRowTimes_.clear(); tvPicture_.clear();
+    reading_.status=fileClosed_ ? "录制已结束，文件已保存" : "等待信道 I/Q";
+}
+void NativeChannel::discontinuity() { resetFormat(); rate_=0; }
+RxReading NativeChannel::reading() const { std::lock_guard lock(mutex_); return reading_; }
+Bytes NativeChannel::image(int& rows, int* width, std::int64_t* firstLineMs) const {
+    std::lock_guard lock(mutex_);
+    if (firstLineMs) *firstLineMs=aptRowTimes_.empty() ? 0 : aptRowTimes_.front();
+    if (kind==RxKind::Atv625 || kind==RxKind::Atv525) {
+        if (width) *width=TelevisionFormat::width;
+        rows=int(tvPicture_.size()/TelevisionFormat::width);
+        return tvPicture_;
+    }
+    const int lineWidth=kind==RxKind::Wefax ? WeatherFax::width : 2080;
+    if (width) *width=lineWidth;
+    rows=int(rows_.size()); Bytes image;
+    image.reserve(rows*lineWidth);
+    for (auto& row : rows_) image.insert(image.end(),row.begin(),row.end());
+    return image;
+}
+void NativeChannel::record(Message message) {
+    std::lock_guard lock(mutex_);
+    if (message.radial && site_) {
+        message.station=site_->name; message.latitude=site_->lat; message.longitude=site_->lon;
+        message.radial=std::fmod(*message.radial+site_->declination+360.,360.); // true azimuth for the map
+    }
+    if (kind==RxKind::Ft8 && message.audioOffsetHz) {
+        using namespace std::chrono;
+        if (reading_.heard.size()==32) reading_.heard.pop_front();
+        reading_.heard.push_back({message.text,frequency_+*message.audioOffsetHz,duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()});
+    }
+    ++reading_.frames;
+    if (kind != RxKind::Rtty && kind != RxKind::Psk31 && !reading_.text.empty()) reading_.text+='\n';
+    reading_.text+=message.text;
+    if (reading_.text.size()>2048) {
+        auto first=reading_.text.size()-1536;
+        while ((static_cast<unsigned char>(reading_.text[first])&0xc0)==0x80) ++first;
+        reading_.text.erase(0,first);
+    }
+    if (message.latitude && message.longitude && std::abs(*message.latitude) <= 90 && std::abs(*message.longitude) <= 180) {
+        auto& targets = reading_.targets;
+        auto existing = std::find_if(targets.begin(), targets.end(), [&](const auto& t) { return t.station == message.station; });
+        MapTarget target;
+        if (existing != targets.end()) { target = std::move(*existing); targets.erase(existing); }
+        else if (targets.size() == 128) targets.erase(targets.begin());
+        using namespace std::chrono;
+        const auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+        if (now - target.receivedMs > 900000) target.trail.clear();
+        target.receivedMs = now;
+        auto& trail = target.trail;
+        if (trail.empty() || trail.back().latitude != *message.latitude || trail.back().longitude != *message.longitude
+            || trail.back().altitudeFt != message.traffic.altitudeFt) {
+            if (trail.size() == 48) trail.pop_front();
+            trail.push_back({*message.latitude, *message.longitude, message.traffic.altitudeFt});
+        }
+        static_cast<Message&>(target) = std::move(message);
+        targets.push_back(std::move(target));
+    } else if (kind == RxKind::Aircraft) {
+        // Velocity and identity arrive independently of CPR positions. Updating
+        // their data must never extend the lifetime of the last geographic fix.
+        for (auto& target : reading_.targets) {
+            if (target.station == message.station) { target.traffic = std::move(message.traffic); break; }
+        }
+    }
+}
+void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth) {
+    if (iq.empty() || fileClosed_) return;
+    // Keep the decoder's channel plan, slot and home frequency through its own rigctl retunes.
+    if (kind==RxKind::Trunk && stream_ && rate==rate_ && width_==bandwidth) frequency_=frequency;
+    if (rate!=rate_ || frequency!=frequency_ || width_!=bandwidth) {
+        resetFormat(); if (fileClosed_) return;
+        rate_=rate; frequency_=frequency; width_=bandwidth;
+        if(kind==RxKind::P25cc) p25_=std::make_unique<P25Control>(rate);
+        if (kind==RxKind::Rtty || kind==RxKind::Packet || kind==RxKind::Ais)
+            fsk_=std::make_unique<FskReceiver>(kind==RxKind::Packet ? FskMode::Packet : kind==RxKind::Ais ? FskMode::Ais : FskMode::Rtty, rate, baud_, shift_, reverse_);
+        if (kind==RxKind::Navtex) fsk_=std::make_unique<FskReceiver>(FskMode::Navtex,rate);
+        if (kind==RxKind::DscHf || kind==RxKind::DscVhf)
+            fsk_ = std::make_unique<FskReceiver>(kind==RxKind::DscHf ? FskMode::DscHf : FskMode::DscVhf,rate);
+        if (kind==RxKind::Angel61) angel_=std::make_unique<AngelVoice>(false,rate);
+        if (kind==RxKind::M17) m17_=std::make_unique<M17Modem>(rate);
+        if (kind==RxKind::Trunk) stream_=std::make_unique<StreamDecoder>(trunkMode_,rate,frequency,"",trunk_);
+        else if (auto mode=streamMode(kind); mode && StreamDecoder::available(*mode))
+            stream_=std::make_unique<StreamDecoder>(*mode,rate,frequency,service_);
+        else if (kind>=RxKind::Dmr && kind<=RxKind::Nxdn96)
+            digital_=std::make_unique<DigitalVoice>(int(kind)-int(RxKind::Dmr),rate);
+        else if (mode)
+            throw std::runtime_error("所选信道的解码器不可用");
+        if (kind==RxKind::Dv1600 || kind==RxKind::Dv700) dv_=std::make_unique<FreeDv>(kind==RxKind::Dv1600?0:7,rate);
+        if (kind==RxKind::DvbT || kind==RxKind::DvbT2)
+            terrestrial_=std::make_unique<TerrestrialReceiver>(kind==RxKind::DvbT2, tvWidthKhz_, rate, path_);
+        if (kind==RxKind::DvbS || kind==RxKind::DvbS2) video_=std::make_unique<DvbTransport>(rate,symbols_,path_, kind==RxKind::DvbS2);
+        if (kind==RxKind::Hydrogen || kind==RxKind::Solar || kind==RxKind::Sid)
+            observatory_=std::make_unique<Observatory>(kind==RxKind::Hydrogen ? Observation::Hydrogen : kind==RxKind::Solar ? Observation::Solar : Observation::Sid, rate,frequency,bandwidth,integrateSeconds_,path_);
+        if (kind==RxKind::Atv625 || kind==RxKind::Atv525) atv_=std::make_unique<AtvReader>(kind==RxKind::Atv625,rate);
+        if (kind>=RxKind::Dcf77 && kind<=RxKind::Msf) clock_=std::make_unique<RadioClock>(static_cast<ClockStation>(int(kind)-int(RxKind::Dcf77)),rate);
+        if (kind==RxKind::Psk31) psk31_=std::make_unique<Psk31Receiver>(rate);
+        if (kind==RxKind::Ils) ils_=std::make_unique<IlsReceiver>(rate);
+        if (kind==RxKind::Wefax) weatherFax_=std::make_unique<WeatherFax>(rate);
+        if (kind==RxKind::Ft8) ft8_=std::make_unique<Ft8Receiver>(rate);
+        if (kind==RxKind::Dab || kind==RxKind::Drm)
+            broadcast_=std::make_unique<BroadcastReceiver>(kind==RxKind::Dab?Broadcast::Dab:Broadcast::Drm,rate,service_);
+        if (kind==RxKind::Lora) lora_=std::make_unique<ChirpReader>(rate);
+        if (kind==RxKind::Rs41) sonde_=std::make_unique<SondeReceiver>(rate);
+        if (kind==RxKind::Vor) vor_=std::make_unique<VorReceiver>(rate);
+        if (kind==RxKind::DroneBurst) droneBursts_=std::make_unique<DroneBurstMeter>(rate);
+        if (kind==RxKind::Acars) acars_=std::make_unique<AcarsReceiver>(rate);
+        if (kind==RxKind::Aircraft) aircraft_=std::make_unique<AircraftReceiver>();
+        if (kind==RxKind::Apt) rotation_=std::polar(1.,-kTwoPi*2400/rate);
+        if (kind==RxKind::File) {
+            recorder_=std::make_unique<WavRecorder>();
+            if (!recorder_->start(path_,rate,2,frequency)) {
+                std::lock_guard lock(mutex_); reading_.status=recorder_->lastError(); fileClosed_=true; return;
+            }
+        }
+        std::lock_guard lock(mutex_);
+        reading_.status=kind==RxKind::File ? "正在写入信道 I/Q" : "接收中";
+        reading_.frequency=frequency; reading_.rate=rate;
+    }
+    if (angel_) {
+        const auto count=angel_->receive(iq,speech_);
+        if (count) {
+            speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+            std::lock_guard lock(mutex_);reading_.frames+=count;reading_.status="Angel61 WB · Opus 48 kHz";
+        }
+    }
+    if (m17_) {
+        std::string status; auto frames=m17_->receive(iq,speech_,status); speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        std::lock_guard lock(mutex_); if(!status.empty())reading_.status=status; reading_.frames+=frames;
+    }
+    if (digital_) {
+        std::string status; digital_->feed(iq,speech_,status);
+        speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        std::lock_guard lock(mutex_);
+        if (!status.empty() && status.find_first_not_of(" ")!=status.npos) reading_.status=status;
+        if (!speech_.empty()) ++reading_.frames;
+    }
+    if (dv_) {
+        dv_->receive(iq,speech_); speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        std::lock_guard lock(mutex_); reading_.status=dv_->locked()?"FreeDV 已同步":"搜索 FreeDV 帧";
+        if (!speech_.empty() && dv_->locked()) ++reading_.frames;
+    }
+    if (fsk_) fsk_->feed(iq,[&](Message m){record(std::move(m));});
+    if (broadcast_) {
+        std::string status; broadcast_->feed(iq,status);
+        std::lock_guard lock(mutex_); reading_.status=std::move(status); reading_.frames=broadcast_->audioFrames();
+    }
+    if (observatory_) {
+        if (const auto point=observatory_->feed(iq)) {
+            std::lock_guard lock(mutex_); reading_.status=point->summary; reading_.power=point->powerDb; ++reading_.frames;
+        }
+    }
+    if (terrestrial_) {
+        terrestrial_->feed(iq);
+        std::lock_guard lock(mutex_);
+        reading_.frames=terrestrial_->packets();
+        reading_.status=terrestrial_->status();
+    }
+    if (video_) {
+        const auto state=video_->feed(iq);
+        std::lock_guard lock(mutex_);
+        reading_.frames=state.packets;
+        reading_.status=state.status;
+        if (state.dropped) reading_.status+=" · 丢弃 I/Q 样本 "+std::to_string(state.dropped);
+    }
+    if (atv_) atv_->feed(iq,[&](const Bytes& field) {
+        std::lock_guard lock(mutex_); tvPicture_=field; ++reading_.frames;
+    });
+    const auto report=[this](Message m){ record(std::move(m)); };
+    if(p25_) p25_->feed(iq,[this](VoiceGrant grant){
+        std::lock_guard lock(mutex_); reading_.grant=grant; ++reading_.grantSequence; ++reading_.frames;
+        reading_.text="TG "+std::to_string(grant.group)+" · "+std::to_string(std::llround(grant.hz))+" Hz";
+    });
+    if (stream_) {
+        std::string status;
+        stream_->feed(iq,report,speech_,status);
+        if (!speech_.empty()) speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        std::lock_guard lock(mutex_); reading_.status=std::move(status);
+    }
+    if (droneBursts_) {
+        if(const auto count=droneBursts_->feed(iq,report)) {
+            droneBurstCount_+=count;
+            std::lock_guard lock(mutex_);
+            reading_.status="DroneID 突发 "+std::to_string(droneBurstCount_)+" · 导频相关度 "+std::to_string(std::lround(100*droneBursts_->confidence()))+"%";
+        }
+    }
+    if (acars_) acars_->feed(iq,report);
+    if (clock_) clock_->feed(iq,report);
+    if (ils_) ils_->feed(iq,report);
+    if (psk31_) psk31_->feed(iq,report);
+    if (weatherFax_) weatherFax_->feed(iq,[this](Bytes row){
+        std::lock_guard lock(mutex_);
+        rows_.push_back(std::move(row));
+        if (rows_.size()>2400) rows_.pop_front();
+        ++reading_.frames;
+    });
+    if (ft8_) ft8_->feed(iq,[&](Message m){record(std::move(m));});
+    if (lora_) lora_->feed(iq,[&](Message m){record(std::move(m));});
+    if (sonde_) sonde_->feed(iq,[&](Message m){record(std::move(m));});
+    if (vor_) vor_->feed(iq,[&](Message m){record(std::move(m));});
+    if (aircraft_) aircraft_->feed(iq,rate,[&](Message m){record(std::move(m));});
+    if (kind==RxKind::Apt) apt(iq);
+    if (recorder_ && !recorder_->push(iq.data(),iq.size())) {
+        std::lock_guard lock(mutex_); reading_.status=recorder_->lastError(); fileClosed_=true; return;
+    }
+    double offset=0,power=0;
+    if (kind==RxKind::Afc) {
+        std::complex<double> sum{};
+        for (auto s : iq) { sum+=std::complex<double>(s*std::conj(previous_)); power+=std::norm(s); previous_=s; }
+        offset=std::arg(sum)*rate/kTwoPi; power=10*std::log10(std::max(1e-18,power/iq.size()));
+    }
+    std::lock_guard lock(mutex_); reading_.samples+=iq.size();
+    if (kind==RxKind::Afc) { double a=-std::expm1(-double(iq.size())/rate*4.); reading_.offset+=a*(offset-reading_.offset); reading_.power=power; }
+}
+bool NativeChannel::renderSpeech(std::vector<float>& stereo) {
+    if(kind==RxKind::P25cc) {std::fill(stereo.begin(),stereo.end(),0.f);return true;}
+    if (broadcast_) {broadcast_->render(stereo); return true;}
+    if (!dv_ && !digital_ && !m17_ && !angel_ && !(stream_ && stream_->hasVoice())) return false;
+    if (speechQueue_.size()>=stereo.size()/2) voiceReady_=true;
+    for(std::size_t i=0;i<stereo.size();i+=2) {
+        float sample=0;
+        if (voiceReady_ && !speechQueue_.empty()) {sample=speechQueue_.front(); speechQueue_.pop_front();} else voiceReady_=false;
+        stereo[i]=stereo[i+1]=sample;
+    }
+    return true;
+}
+void NativeChannel::apt(std::span<const cf32> iq) {
+    double alpha=-std::expm1(-kTwoPi*1700/rate_);
+    for (auto s : iq) {
+        auto differential=s*std::conj(previous_); previous_=s;
+        envelope_+=alpha*(carrier_*double(std::arg(differential))-envelope_);
+        carrier_*=rotation_; pixelEnergy_+=std::abs(envelope_); ++pixelCount_;
+        if ((pixelPhase_+=4160/rate_)<1) continue;
+        pixelPhase_-=1; pixels_.push_back(float(pixelEnergy_/pixelCount_)); pixelEnergy_=0; pixelCount_=0;
+    }
+    // Find the seven four-word sync-A cycles, then follow the 0.5 s line clock.
+    const auto endMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    while (pixels_.size()>=4160) {
+        int best=0; double score=0;
+        int stop=aptLocked_ ? 17 : 2080;
+        for (int start=0;start<stop;++start) {
+            double sum=0,var=0,cross=0;
+            for (int i=0;i<28;++i) { double x=pixels_[start+4+i]; sum+=x; var+=x*x; cross+=((i%4)<2 ? 1:-1)*x; }
+            double corr=cross/std::sqrt(std::max(1e-14,28*var-sum*sum));
+            if (corr>score) { score=corr; best=start; }
+        }
+        if (score<.72) { aptLocked_=false; pixels_.erase(pixels_.begin(),pixels_.begin()+stop); continue; }
+        const bool reacquired = !aptLocked_;
+        aptLocked_=true;
+        auto first=pixels_.begin()+best; std::vector<float> sorted(first,first+2080);
+        std::sort(sorted.begin(),sorted.end()); float lo=sorted[20], hi=std::max(lo+1e-8f,sorted[2058]);
+        Bytes row(2080);
+        for (unsigned i=0;i<2080;++i) row[i]=std::uint8_t(std::clamp((first[i]-lo)/(hi-lo),0.f,1.f)*255);
+        const auto rowCenterMs=endMs-std::llround((double(pixels_.size())-best-1040)*1000/4160.);
+        {
+            std::lock_guard lock(mutex_);
+            if (reacquired) { rows_.clear(); aptRowTimes_.clear(); }
+            if (rows_.size()==512) { rows_.pop_front(); aptRowTimes_.pop_front(); }
+            rows_.push_back(std::move(row)); aptRowTimes_.push_back(rowCenterMs); ++reading_.frames;
+        }
+        pixels_.erase(pixels_.begin(),first+2072);
+    }
+}
+} // namespace sdrx::radio

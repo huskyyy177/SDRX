@@ -1,0 +1,38 @@
+build/
+out/
+.vs/
+.cache/
+CMakeUserPresets.json
+*.user
+*.suo
+*.VC.db
+*.log
+vcpkg_installed/
+
+__pycache__/
+*.py[cod]
+# Downloaded source references and local comparison notes
+/SDRPlusPlus-master/
+/sdrangel-master.zip
+/SDRPP_COMPARISON.md
+/REVIEW_SOURCE_SURVEY.md
+
+# Portable binaries are distributed as GitHub Release assets.
+/release/*
+!/release/v*.md
+!/release/*.zip.sha256
+!/release/*-verification.json
+
+# Extra hardware recordings and optional third-party reference samples
+/tests/local-fixtures/
+/verification/references/
+/verification/**/*.cu8
+/verification/**/*.wav
+/verification/**/*.npz
+/verification/**/*.sigmf-data
+/verification/**/*.sigmf-meta
+/verification/**/*.png
+!/verification/rx-20261204/gain-sweep.png
+!/verification/fc0013-live-20261203/desktop/receiver-window-public.png
+/verification/1.1.1/recycling.json
+!/verification/**/*.log

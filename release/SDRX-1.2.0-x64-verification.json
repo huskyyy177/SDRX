@@ -1,0 +1,183 @@
+{
+  "version": "1.2.0",
+  "verified_utc": "2026-12-05T08:19:27.943430+00:00",
+  "release": {
+    "version": "1.2.0",
+    "filename": "SDRX-1.2.0-x64-portable.zip",
+    "archive_bytes": 123198532,
+    "archive_sha256": "d0c3fb7782a9f851e1021163588107b894e796aaaf5ab55ac30bc455f51028d9",
+    "file_count": 488,
+    "payload_bytes": 291635058,
+    "zip_crc_test": true,
+    "extracted_file_hashes_matched": 488,
+    "executable_sha256": "da9933de7b9d99d54ca1e8974fea6328b1de6b5bc4f46582963e09fa23788040",
+    "verified_components": [
+      "CHANGELOG.md",
+      "README.md",
+      "SdrxSharpBridge.exe",
+      "SdrxSharpBridge32.exe",
+      "SoapySDR.dll",
+      "VALIDATION.md",
+      "api/receiver.proto",
+      "lib/SoapySDR/modules0.8/rtlsdrSupport.dll",
+      "libcodec2.dll",
+      "libliquid.dll",
+      "libusb-1.0.dll",
+      "msvcp140.dll",
+      "platforms/qoffscreen.dll",
+      "platforms/qwindows.dll",
+      "plugins/burst_statistics.dll",
+      "plugins/cw_decoder.dll",
+      "plugins/demo_agc.dll",
+      "plugins/dtmf_monitor.dll",
+      "plugins/envelope_demod.dll",
+      "qt.conf",
+      "receivers/hfdl/dumphfdl.exe",
+      "receivers/p25/dsd-fme.exe",
+      "receivers/pager/multimon-ng.exe",
+      "receivers/vdl2/sdrx_vdl2.exe",
+      "rtlsdr.dll",
+      "sdk/include/PluginApi.h",
+      "sdk/monitor_tools/envelope_demod.cpp",
+      "sdrx.exe",
+      "sdrx_dab.dll",
+      "sdrx_drm.dll",
+      "sdrx_dvoice.dll",
+      "sdrx_eti.dll",
+      "sdrx_opus.dll",
+      "sdrx_terrestrial.dll",
+      "tools/read_shared_iq.py",
+      "vcruntime140.dll"
+    ]
+  },
+  "windows": {
+    "file_version": "1.2.0",
+    "product_version": "1.2.0",
+    "file_windows_fixed": "1.2.0.0",
+    "platform": "Windows x64",
+    "cpu": "Intel(R) Core(TM) Ultra 9 290HX Plus",
+    "gpus": [
+      "NVIDIA GeForce RTX 5080 Laptop GPU",
+      "Intel(R) Graphics"
+    ],
+    "cuda_toolkit": "v13.4",
+    "exe_sha256": "da9933de7b9d99d54ca1e8974fea6328b1de6b5bc4f46582963e09fa23788040"
+  },
+  "core": {
+    "ctest": "4/4",
+    "cases": 302,
+    "assertions": 2884971,
+    "offline_controller_cases": 88,
+    "ui": {
+      "workbench": {
+        "cases": 33,
+        "unexpected_application_errors": 0,
+        "qml_warnings": 0
+      },
+      "settings": {
+        "cases": 25,
+        "unexpected_application_errors": 0,
+        "qml_warnings": 0
+      }
+    },
+    "online_controller_cases": 90,
+    "portable_ui_cases": 25
+  },
+  "fc0013": {
+    "frequency_hz": 95000000,
+    "rate": 2048000.0,
+    "source_dropped_samples": 0,
+    "cuFFT": true,
+    "tested_formats": [
+      [
+        "sigmf",
+        32
+      ],
+      [
+        "sigmf",
+        16
+      ],
+      [
+        "sigmf",
+        8
+      ],
+      [
+        "wav",
+        32
+      ],
+      [
+        "wav",
+        16
+      ],
+      [
+        "wav",
+        8
+      ]
+    ],
+    "channelized_vfos": 4,
+    "observed_scan_hz": [
+      94900000,
+      94950000,
+      95050000,
+      95100000
+    ],
+    "excluded_hz": 95000000
+  },
+  "native_plugin_recovery": {
+    "sha256": "da9933de7b9d99d54ca1e8974fea6328b1de6b5bc4f46582963e09fa23788040",
+    "custom_mode": {
+      "frames": 47513,
+      "peak_hz": 179.8,
+      "rms": 0.04700666346009594
+    },
+    "builtin_after_worker_exit": {
+      "frames": 47513,
+      "peak_hz": 179.8,
+      "rms": 0.10572851737279122
+    },
+    "spectrum_frames_after_exit": 77
+  },
+  "managed_panel": {
+    "assembly": "SDRSharp.FrequencyManager.dll",
+    "panel": "Frequency Manager"
+  },
+  "directory_tests": {
+    "Hearham": {
+      "count": 27,
+      "sample": "VA7DIZ DMR"
+    },
+    "OurAirports": {
+      "count": 26,
+      "sample": "CZBB MF"
+    }
+  },
+  "online_sources": {
+    "satnogs_downlinks": 40,
+    "orbit_age_days": 0.12583942,
+    "vessel": "Viking Grace · FI · 57565 GT"
+  },
+  "tdoa_synthetic": {
+    "delays": [
+      {
+        "correlation": 0.9999999087612165,
+        "us": 2.9999712328670016
+      },
+      {
+        "correlation": 0.9999998617722936,
+        "us": -2.000018818098941
+      }
+    ],
+    "fixes": [
+      {
+        "lat": 0.010784432176023664,
+        "lon": 0.008088308146105998
+      }
+    ]
+  },
+  "sdk_from_portable_sources": [
+    "burst_statistics.dll",
+    "dtmf_monitor.dll",
+    "envelope_demod.dll"
+  ],
+  "evidence": "../verification/1.2.0/README.md"
+}

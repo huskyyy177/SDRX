@@ -1,0 +1,1169 @@
+Start testing: Dec 05 00:05 �й���׼ʱ��
+----------------------------------------------------------
+1/4 Testing: sdrx_tests
+1/4 Test: sdrx_tests
+Command: "<workspace>/build/clean111/bin/Release/sdrx_tests.exe"
+Directory: <workspace>/build/clean111/tests
+"sdrx_tests" start time: Dec 05 00:05 �й���׼ʱ��
+Output:
+----------------------------------------------------------
+Randomness seeded to: 2365088077
+[2026-12-05 00:05:18.662] [info] Loaded plugin Burst statistics 1.0 (1 processor(s))
+[2026-12-05 00:05:18.663] [info] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-05 00:05:18.663] [info] [plugin:demo-agc] created
+[2026-12-05 00:05:18.663] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 00:05:18.663] [info] Loaded plugin DTMF monitor 1.0 (1 processor(s))
+[2026-12-05 00:05:18.666] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:18.694] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:18.719] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:18.743] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:18.748] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:18.748] [info] Opened SoapySDR · sdrx_test / test receiver: rate=7679996 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:18.749] [info] Config migrated from schema 1 to 3
+[2026-12-05 00:05:18.750] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:18.760] [info] Config migrated from schema 1 to 3
+[2026-12-05 00:05:18.860] [info] Receiver started: Remote I/Q · Cauchy MDS @ 240000 Sa/s
+[2026-12-05 00:05:19.107] [error] Receiver: 信号源不支持该中心频率
+[2026-12-05 00:05:19.637] [info] Receiver started: Deliberately failing test source @ 240000 Sa/s
+[2026-12-05 00:05:19.637] [error] Receiver: test device disconnected
+[2026-12-05 00:05:19.643] [info] Receiver started: Deliberately failing test source @ 240000 Sa/s
+[2026-12-05 00:05:19.644] [error] Receiver: 信号源异常: test device disconnected
+[2026-12-05 00:05:19.661] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+DSDDstar::reset_header_strings
+DSDDecoder::resetFrameSync: symbol 0 (0)
+PhaseLock::configure: freq: 0.100000 bandwidth: 0.003000 minsignal: 0.250000, m_lock_delay: 333
+DSDDMR::processVoiceEmbeddedSignalling: decode error
+DSDDstar::reset_header_strings
+DSDDecoder::resetFrameSync: symbol 0 (0)
+PhaseLock::configure: freq: 0.100000 bandwidth: 0.003000 minsignal: 0.250000, m_lock_delay: 333
+DSDDstar::reset_header_strings
+DSDDstar::reset_header_strings
+DSDDecoder::resetFrameSync: symbol 0 (0)
+PhaseLock::configure: freq: 0.050000 bandwidth: 0.003000 minsignal: 0.250000, m_lock_delay: 333
+DSDDstar::reset_header_strings
+DSDDecoder::resetFrameSync: symbol 0 (0)
+PhaseLock::configure: freq: 0.100000 bandwidth: 0.003000 minsignal: 0.250000, m_lock_delay: 333
+DSDYSF::processFICH: Golay KO #0
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processHeader: DCH1 CRC KO
+DSDYSF::processHeader: DCH2 CRC KO
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processVD2Voice: error bit 103
+DSDYSF::processHeader: DCH2 CRC KO
+[2026-12-05 00:05:20.887] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:21.012] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:21.016] [error] Receiver: 请先停止 IQ 和音频录制，再跳转回放位置
+[2026-12-05 00:05:21.020] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:21.023] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:21.032] [error] Receiver: 请先停止 IQ 和音频录制，再跳转回放位置
+[2026-12-05 00:05:21.036] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:21.040] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:21.045] [error] Receiver: 请先停止 IQ 和音频录制，再跳转回放位置
+[2026-12-05 00:05:21.049] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:21.054] [info] [plugin:demo-agc] created
+[2026-12-05 00:05:21.054] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 00:05:21.054] [info] Loaded plugin Test gain 1 (1 processor(s))
+[2026-12-05 00:05:21.058] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:21.060] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:21.076] [info] Loaded plugin Burst statistics 1.0 (1 processor(s))
+[2026-12-05 00:05:21.076] [info] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-05 00:05:21.077] [info] [plugin:demo-agc] created
+[2026-12-05 00:05:21.077] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 00:05:21.077] [info] Loaded plugin DTMF monitor 1.0 (1 processor(s))
+[2026-12-05 00:05:21.083] [error] Receiver: 请先启用要录制的 VFO
+[2026-12-05 00:05:21.083] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:21.098] [error] Receiver: 请先启用要录制的 VFO
+[2026-12-05 00:05:21.098] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:21.113] [error] Receiver: 请先启用要录制的 VFO
+[2026-12-05 00:05:21.114] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:21.131] [error] Receiver: 请先启用要录制的 VFO
+[2026-12-05 00:05:21.132] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:21.152] [error] Receiver: 请先启用要录制的 VFO
+[2026-12-05 00:05:21.152] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:21.168] [error] Receiver: 请先启用要录制的 VFO
+[2026-12-05 00:05:21.169] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:22.203] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:22.256] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:22.368] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:22.583] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:22.621] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 1024000 Sa/s
+[2026-12-05 00:05:27.380] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:27.380] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:27.380] [error] Receiver: 请先停止 IQ 录制，再修改变频器频移
+[2026-12-05 00:05:27.380] [error] Receiver: 请先停止 IQ 录制，再修改设备采样选项
+[2026-12-05 00:05:27.380] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:27.648] [info] Loaded plugin Burst statistics 1.0 (1 processor(s))
+[2026-12-05 00:05:27.649] [info] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-05 00:05:27.649] [info] [plugin:demo-agc] created
+[2026-12-05 00:05:27.649] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 00:05:27.649] [info] Loaded plugin DTMF monitor 1.0 (1 processor(s))
+[2026-12-05 00:05:31.126] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:31.152] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:31.154] [error] Receiver: 设备选项设置失败: 直接采样模式无偏移调谐
+[2026-12-05 00:05:31.154] [error] Receiver: 设备选项设置失败: 直接采样模式须为 0、1 或 2
+[2026-12-05 00:05:31.154] [error] Receiver: 设备选项设置失败: 设备返回无效的开关状态
+[2026-12-05 00:05:31.154] [error] Receiver: 设备选项设置失败: 未知设备设置: unknown
+[2026-12-05 00:05:34.656] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:34.670] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:34.686] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:34.702] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:34.713] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:34.956] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:35.061] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:35.157] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:35.157] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:35.157] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:35.258] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=100000000 Hz
+[2026-12-05 00:05:35.441] [error] Receiver: 信号源不支持频偏校正
+[2026-12-05 00:05:35.445] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.445] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.445] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:35.457] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.457] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.457] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:35.465] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.465] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.465] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:35.474] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.474] [error] Receiver: 请先停止 IQ 录制，再修改 IQ 校正或反转频谱
+[2026-12-05 00:05:35.474] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:35.491] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:35.541] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:35.563] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:35.932] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:35.940] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:36.071] [info] Config migrated from schema 0 to 3
+[2026-12-05 00:05:37.408] [info] Opened SoapySDR · sdrx_test / test receiver: rate=30719984 Sa/s, center=7000000 Hz
+[2026-12-05 00:05:37.410] [error] Receiver: 应用频移后的设备频率超出调谐范围
+[2026-12-05 00:05:37.410] [error] Receiver: 变频器频移无效
+[2026-12-05 00:05:37.625] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:37.625] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:37.665] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:37.687] [error] Receiver: 附加 VFO 的通带必须位于当前采样窗口内
+[2026-12-05 00:05:37.694] [error] Receiver: 附加 VFO 的通带必须位于当前采样窗口内
+[2026-12-05 00:05:37.700] [error] Receiver: 附加 VFO 的通带必须位于当前采样窗口内
+[2026-12-05 00:05:37.707] [error] Receiver: 附加 VFO 的频偏、带宽、音量和静噪必须为有效数值
+[2026-12-05 00:05:37.713] [error] Receiver: 附加 VFO 的频偏、带宽、音量和静噪必须为有效数值
+[2026-12-05 00:05:37.728] [info] Receiver started:  @ 240000 Sa/s
+[2026-12-05 00:05:37.752] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:37.840] [error] Receiver: 已有 IQ 录制在进行
+[2026-12-05 00:05:38.757] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:38.760] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:38.763] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:38.765] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:38.765] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:38.769] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:38.778] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:39.414] [info] Loaded plugin Burst statistics 1.0 (1 processor(s))
+[2026-12-05 00:05:39.414] [info] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-05 00:05:39.414] [info] [plugin:demo-agc] created
+[2026-12-05 00:05:39.414] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 00:05:39.414] [info] Loaded plugin DTMF monitor 1.0 (1 processor(s))
+[2026-12-05 00:05:39.419] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:39.432] [info] Receiver started: Synthetic receiver feature fixture @ 240000 Sa/s
+[2026-12-05 00:05:39.439] [info] Receiver started: 内置演示 · NFM 语音样多音 @ 240000 Sa/s
+[2026-12-05 00:05:39.972] [info] Loaded plugin Burst statistics 1.0 (1 processor(s))
+[2026-12-05 00:05:39.972] [info] Loaded plugin CW Morse Decoder 1.0 (1 processor(s))
+[2026-12-05 00:05:39.972] [info] [plugin:demo-agc] created
+[2026-12-05 00:05:39.972] [info] Loaded plugin Demo Plugin 1.0.0 (1 processor(s))
+[2026-12-05 00:05:39.973] [info] Loaded plugin DTMF monitor 1.0 (1 processor(s))
+[2026-12-05 00:05:40.110] [info] Config migrated from schema 2 to 3
+[2026-12-05 00:05:40.791] [warning] Config parse failed; original file preserved: Error while parsing table header: expected ']', saw '\n'
+[2026-12-05 00:05:40.807] [info] Config migrated from schema 2 to 3
+===============================================================================
+All tests passed (2884994 assertions in 294 test cases)
+
+<end of output>
+Test time =  22.18 sec
+----------------------------------------------------------
+Test Passed.
+"sdrx_tests" end time: Dec 05 00:05 �й���׼ʱ��
+"sdrx_tests" time elapsed: 00:00:22
+----------------------------------------------------------
+
+2/4 Testing: sdrx_controller_tests
+2/4 Test: sdrx_controller_tests
+Command: "<workspace>/build/clean111/bin/Release/sdrx.exe" "--self-test" "-platform" "offscreen"
+Directory: <workspace>/build/clean111/tests
+"sdrx_controller_tests" start time: Dec 05 00:05 �й���׼ʱ��
+Output:
+----------------------------------------------------------
+Found Fitipower FC0013 tuner
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+Disabled direct sampling mode
+[INFO] Using format CF32.
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+[INFO] Opening Generic RTL2832U :: redacted...
+Found Fitipower FC0013 tuner
+Disabled direct sampling mode
+[INFO] Using format CF32.
+<end of output>
+Test time =  38.58 sec
+----------------------------------------------------------
+Test Passed.
+"sdrx_controller_tests" end time: Dec 05 00:06 �й���׼ʱ��
+"sdrx_controller_tests" time elapsed: 00:00:38
+----------------------------------------------------------
+
+3/4 Testing: sdrx_workbench_ui
+3/4 Test: sdrx_workbench_ui
+Command: "<workspace>/build/clean111/bin/Release/sdrx.exe" "--smoke-test" "<workspace>/build/clean111/native-workbench-ui" "--verify-native-radio" "-platform" "offscreen"
+Directory: <workspace>/build/clean111/tests
+"sdrx_workbench_ui" start time: Dec 05 00:06 �й���׼ʱ��
+Output:
+----------------------------------------------------------
+[mpegts @ 000002DD25842C80] start time for stream 0 is not set in estimate_timings_from_pts
+[mpegts @ 000002DD25842C80] Could not find codec parameters for stream 2 (Unknown: none ([5][0][0][0] / 0x0005)): unknown codec
+Consider increasing the value for the 'analyzeduration' (0) and 'probesize' (5000000) options
+Input #0, mpegts, from '<workspace>/build/clean111/bin/Release/demo/television.ts':
+  Duration: 00:00:02.80, start: 1.500000, bitrate: 345 kb/s
+  Program 1 
+    Metadata:
+      service_name    : SDRX TV
+      service_provider: SDRX
+  Stream #0:1[0x100]: Video: mpeg2video (Main) ([2][0][0][0] / 0x0002), yuv420p(tv, progressive), 160x96 [SAR 1:1 DAR 5:3], 10 fps, 10 tbr, 90k tbn
+      Side data:
+        cpb: bitrate max/min/avg: 0/0/0 buffer size: 32768 vbv_delay: N/A
+  Stream #0:2[0x111]: Unknown: none ([5][0][0][0] / 0x0005)
+  No Program
+  Stream #0:0[0x12]: Data: epg
+[mpeg2video @ 000002DD1A513940] too many threads/slices (7), reducing to 6
+<end of output>
+Test time =   9.39 sec
+----------------------------------------------------------
+Test Passed.
+"sdrx_workbench_ui" end time: Dec 05 00:06 �й���׼ʱ��
+"sdrx_workbench_ui" time elapsed: 00:00:09
+----------------------------------------------------------
+
+4/4 Testing: sdrx_receiver_settings_ui
+4/4 Test: sdrx_receiver_settings_ui
+Command: "<workspace>/build/clean111/bin/Release/sdrx.exe" "--smoke-test" "<workspace>/build/clean111/receiver-settings-ui" "--verify-receiver-settings" "-platform" "offscreen"
+Directory: <workspace>/build/clean111/tests
+"sdrx_receiver_settings_ui" start time: Dec 05 00:06 �й���׼ʱ��
+Output:
+----------------------------------------------------------
+Found Fitipower FC0013 tuner
+<end of output>
+Test time =   7.29 sec
+----------------------------------------------------------
+Test Passed.
+"sdrx_receiver_settings_ui" end time: Dec 05 00:06 �й���׼ʱ��
+"sdrx_receiver_settings_ui" time elapsed: 00:00:07
+----------------------------------------------------------
+
+End testing: Dec 05 00:06 �й���׼ʱ��

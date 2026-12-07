@@ -1,0 +1,75 @@
+[
+  {
+    "recording": "95000000-94770000-197",
+    "date": "rx-20261204",
+    "seconds": 7.5,
+    "pilot_hz": 18999.8618,
+    "relative_ppm": -7.27,
+    "phase_rms_rad": 0.0197,
+    "one_second_offset_hz": [
+      -0.141,
+      -0.143,
+      -0.137,
+      -0.139,
+      -0.139,
+      -0.131,
+      -0.137
+    ]
+  },
+  {
+    "recording": "93100000-92870000-197",
+    "date": "rx-20261204",
+    "seconds": 7.5,
+    "pilot_hz": 18999.0078,
+    "relative_ppm": -52.22,
+    "phase_rms_rad": 0.0222,
+    "one_second_offset_hz": [
+      -0.986,
+      -0.994,
+      -0.993,
+      -0.997,
+      -0.986,
+      -0.994,
+      -0.997
+    ]
+  },
+  {
+    "recording": "95000000-197",
+    "date": "rx-upgrade-20261203",
+    "seconds": 3.5,
+    "pilot_hz": 18999.8608,
+    "relative_ppm": -7.32,
+    "phase_rms_rad": 0.0545,
+    "one_second_offset_hz": [
+      -0.156,
+      -0.122,
+      -0.152
+    ]
+  },
+  {
+    "recording": "89600000-197",
+    "date": "rx-upgrade-20261203",
+    "seconds": 3.5,
+    "pilot_hz": 19000.2231,
+    "relative_ppm": 11.74,
+    "phase_rms_rad": 0.0229,
+    "one_second_offset_hz": [
+      0.227,
+      0.213,
+      0.23
+    ]
+  },
+  {
+    "recording": "95000000-58",
+    "date": "rx-upgrade-20261203",
+    "seconds": 3.5,
+    "pilot_hz": 18999.8687,
+    "relative_ppm": -6.91,
+    "phase_rms_rad": 0.068,
+    "one_second_offset_hz": [
+      -0.086,
+      -0.133,
+      -0.123
+    ]
+  }
+]

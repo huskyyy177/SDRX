@@ -1,0 +1,30 @@
+[
+  {
+    "requested_rate": 1024000,
+    "seconds": 15.244,
+    "observed_rate": 1023174,
+    "counter_discontinuities": 0,
+    "minimum_missing_bytes": 0
+  },
+  {
+    "requested_rate": 2048000,
+    "seconds": 15.241,
+    "observed_rate": 2046849,
+    "counter_discontinuities": 0,
+    "minimum_missing_bytes": 0
+  },
+  {
+    "requested_rate": 2400000,
+    "seconds": 15.088,
+    "observed_rate": 2397661,
+    "counter_discontinuities": 0,
+    "minimum_missing_bytes": 0
+  },
+  {
+    "requested_rate": 3200000,
+    "seconds": 15.005,
+    "observed_rate": 3153433,
+    "counter_discontinuities": 7434,
+    "minimum_missing_bytes": 1397592
+  }
+]

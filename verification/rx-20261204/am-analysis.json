@@ -1,0 +1,126 @@
+{
+  "analysis": "Simultaneous upper vs conjugate-lower AM spectra, 300-2800 Hz. Nonoverlapping 1024-sample Hann segments at 16 kHz. Outer control 5-7.5 kHz.",
+  "survey11m": {
+    "peaks_each": [
+      3,
+      4
+    ],
+    "both": [],
+    "analysis": [
+      {
+        "file": "25800000-26100000-197.cu8",
+        "nominal_hz": 25800000,
+        "lo_hz": 26100000,
+        "peak_hz": 25799999.71,
+        "carrier_db_over_local_15_625hz_bin": 1.56,
+        "sideband_db_over_outer": 0.05,
+        "mean_sideband_coherence": 0.0177,
+        "noise_coherence_expectation": 0.0164,
+        "accepted_segments": 61
+      },
+      {
+        "file": "25800000-25941000-197.cu8",
+        "nominal_hz": 25800000,
+        "lo_hz": 25941000,
+        "peak_hz": 25800262.33,
+        "carrier_db_over_local_15_625hz_bin": 0.4,
+        "sideband_db_over_outer": 0.16,
+        "mean_sideband_coherence": 0.015,
+        "noise_coherence_expectation": 0.0164,
+        "accepted_segments": 61
+      }
+    ]
+  },
+  "direct31m": [
+    {
+      "file": "am-1-9600000.cu8",
+      "nominal_hz": 9600000,
+      "lo_hz": 9457000,
+      "peak_hz": 9600003.09,
+      "carrier_db_over_local_15_625hz_bin": 18.37,
+      "sideband_db_over_outer": 0.16,
+      "mean_sideband_coherence": 0.0163,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    },
+    {
+      "file": "am-1-9600000.cu8",
+      "nominal_hz": 9611000,
+      "lo_hz": 9457000,
+      "peak_hz": 9610778.45,
+      "carrier_db_over_local_15_625hz_bin": 0.07,
+      "sideband_db_over_outer": 0.13,
+      "mean_sideband_coherence": 0.0165,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    },
+    {
+      "file": "am-1-9600000-alt.cu8",
+      "nominal_hz": 9600000,
+      "lo_hz": 9707000,
+      "peak_hz": 9600002.33,
+      "carrier_db_over_local_15_625hz_bin": 17.95,
+      "sideband_db_over_outer": 0.2,
+      "mean_sideband_coherence": 0.0208,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    },
+    {
+      "file": "am-1-9600000-alt.cu8",
+      "nominal_hz": 9611000,
+      "lo_hz": 9707000,
+      "peak_hz": 9610880.01,
+      "carrier_db_over_local_15_625hz_bin": -0.83,
+      "sideband_db_over_outer": 0.16,
+      "mean_sideband_coherence": 0.0174,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    }
+  ],
+  "direct75m": [
+    {
+      "file": "am-2-3959437.cu8",
+      "nominal_hz": 3959437,
+      "lo_hz": 3816437,
+      "peak_hz": 3959277.42,
+      "carrier_db_over_local_15_625hz_bin": 12.21,
+      "sideband_db_over_outer": 0.15,
+      "mean_sideband_coherence": 0.0178,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    },
+    {
+      "file": "am-2-3959437.cu8",
+      "nominal_hz": 3970437,
+      "lo_hz": 3816437,
+      "peak_hz": 3970592.97,
+      "carrier_db_over_local_15_625hz_bin": 0.57,
+      "sideband_db_over_outer": 0.13,
+      "mean_sideband_coherence": 0.017,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    },
+    {
+      "file": "am-2-3959437-alt.cu8",
+      "nominal_hz": 3959437,
+      "lo_hz": 4066437,
+      "peak_hz": 3959279.31,
+      "carrier_db_over_local_15_625hz_bin": 14.08,
+      "sideband_db_over_outer": 0.16,
+      "mean_sideband_coherence": 0.0146,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    },
+    {
+      "file": "am-2-3959437-alt.cu8",
+      "nominal_hz": 3970437,
+      "lo_hz": 4066437,
+      "peak_hz": 3970924.56,
+      "carrier_db_over_local_15_625hz_bin": 0.74,
+      "sideband_db_over_outer": 0.18,
+      "mean_sideband_coherence": 0.0175,
+      "noise_coherence_expectation": 0.0164,
+      "accepted_segments": 61
+    }
+  ]
+}

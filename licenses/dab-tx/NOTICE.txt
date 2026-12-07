@@ -1,0 +1,1 @@
+The SDRX ETI(NI) reader and Mode I frame generator are in cmake/eti-modulator. Channel coding, time interleaving and standardized carrier tables use DecDAB (GPL-3.0-or-later), revision bb308fdb4d5e6fc719dd786057ea0e988358e658. Source and build entry points are https://github.com/CasualArclamp/DecDAB and tools/build_eti.py.
