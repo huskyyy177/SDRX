@@ -8,6 +8,7 @@
 #else
 #define VOICE_EXPORT extern "C" __attribute__((visibility("default")))
 #endif
+VOICE_EXPORT unsigned sdrx_codec_abi() { return 1; }
 using Decoder = DSDcc::DSDDecoder;
 VOICE_EXPORT void* sdrx_voice_open(int mode) {
     constexpr Decoder::DSDDecodeMode modes[]{Decoder::DSDDecodeDMR,Decoder::DSDDecodeDStar,Decoder::DSDDecodeDPMR,Decoder::DSDDecodeYSF,Decoder::DSDDecodeNXDN48,Decoder::DSDDecodeNXDN96};

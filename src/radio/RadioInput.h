@@ -1,6 +1,6 @@
 #pragma once
 #include "core/SampleSource.h"
-#include "core/SpscRingBuffer.h"
+#include "core/IqQueue.h"
 #include <span>
 #include <functional>
 #include <memory>
@@ -23,16 +23,20 @@ public:
     std::ptrdiff_t read(cf32* output,std::size_t count) override;
     bool ready() const override {return ready_;}
     std::string lastError() const override;
+    InputLoss inputLoss() const override { std::lock_guard lock(mutex_); return losses_; }
+    std::optional<SampleGap> lastReadGap() const override { return lastGap_; }
     std::uint64_t droppedSamples() const override {return dropped_;}
 private:
     void receiveUdp();
     void receiveKiwi();
     void resetQueueLocked();
     void publishLocked(std::span<const cf32> iq);
+    InputLoss losses_;
+    SampleGap lastGap_,queuedGap_;
     const bool paceReads_;
     Input kind_; InputSettings settings_; SourceInfo initial_;
     mutable std::mutex mutex_; std::string error_;
-    SpscRingBuffer<cf32> queue_{1<<18};
+    IqQueue queue_{1<<18};
     SourcePacer pacer_;
     std::vector<cf32> interpolation_;
     bool primed_ = false;

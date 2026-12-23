@@ -148,5 +148,12 @@ ColumnLayout {
         color: root.validationMessage ? Theme.danger : app.receiveReady ? Theme.accent : app.running ? Theme.warning : Theme.textMuted
         wrapMode: Text.Wrap
     }
+    Label {
+        visible: app.running
+        text: app.frontendStatus.tuneState === "estimated"
+            ? qsTranslate("SDRX","调谐边界为估算值 · 等待 %1 ms").arg(Math.round(app.frontendStatus.settleMs))
+            : qsTranslate("SDRX","调谐待定")
+        wrapMode: Text.WordWrap
+    }
     Label { text: qsTranslate("SDRX", "连接标准 rtl_tcp 服务。网络流未加密，建议仅在可信网络内使用。"); wrapMode: Text.WordWrap }
 }

@@ -30,6 +30,9 @@
 namespace sdrx {
 
 class VstEffect;
+class BurstCapture;
+class IqTrigger;
+class CoherentCapture;
 
 struct VfoStats {
     bool receiving = false, open = false;
@@ -38,7 +41,17 @@ struct VfoStats {
     SignalEstimate classification;
 };
 struct EngineStats {
+    std::uint64_t receiverId=0;
+    double elapsedSeconds=0, dspHeadroomMs=0, spectrumHeadroomMs=0;
+    double lastLossSeconds=-1, lastBlockAgeMs=-1;
+    std::int64_t lastBlockUtcMs=0; // Host receipt time, distinct from capture UTC.
+    std::string lastLossReason;
+    LatencyStats fftPublication, presentation;
+    FftResources fftResources;
+    unsigned fftWorkers=0;
+    std::size_t idleSpectrumBytes=0;
     std::array<VfoStats, kMaxVfos> channels{};
+    bool calibrationHold=false,adcOverload=false;
     bool audioGateOpen = false;
     bool running = false;
     bool sourceReady = false;
@@ -46,10 +59,18 @@ struct EngineStats {
     SourceInfo source;
     std::uint64_t samplesRead = 0;
     std::uint64_t samplesDropped = 0;
+    std::uint64_t sourceOverflows = 0;
+    double sourceControlPeakMs=0,sourceReadWaitPeakMs=0;
+    InputLoss inputLoss;
+    TuneStatus tuning;
+    std::uint64_t rfRevision=0, dspResets=0, staleIq=0, iqGapCount=0;
     std::uint64_t spectrumFrames = 0;
+    std::uint64_t skippedFftWindows = 0;
     std::uint64_t audioDropped = 0;
     std::uint64_t mixDroppedFrames = 0, spectrumQueueDropped = 0;
     std::uint64_t audioUnderruns = 0;
+    MonitorStats monitor;
+    std::array<MonitorStats,kMaxVfos> vfoMonitors{};
     double dspLoadPercent = 0.0;
     double fftLoadPercent = 0.0;
     double fftFps = 0.0;
@@ -87,7 +108,7 @@ class ReceiverEngine {
 public:
     using FrameCallback = std::function<void(SpectrumFrameLease)>;
     ReceiverEngine(std::unique_ptr<ISampleSource> source, SpectrumConfig spectrumConfig,
-                   DemodParams demodParams, PluginManager* plugins);
+                   DemodParams demodParams, PluginManager* plugins, std::uint64_t receiverId=newReceiverId());
     ~ReceiverEngine();
     ReceiverEngine(const ReceiverEngine&) = delete;
     ReceiverEngine& operator=(const ReceiverEngine&) = delete;
@@ -105,27 +126,36 @@ public:
     void setPrimaryMix(double weight, double pan) { channels_[0]->weight = weight; channels_[0]->pan = pan; }
     void setDemodParams(const DemodParams& params);
     bool setChannelParams(int id, const DemodParams& params, double pan = 0.0);
-    bool startCaptureChannel(int id,const DemodParams& params,const std::filesystem::path& path);
-    void endCaptureChannel(int id);
-    void enableChannel(int id, bool enabled);
+    bool setDualCapture(std::shared_ptr<CoherentCapture> capture);
+    void setIqTrigger(std::shared_ptr<IqTrigger> capture);
+    void setBurstCapture(std::shared_ptr<BurstCapture> capture);
+    void enableChannel(int id, bool enabled, bool retainModule=false);
     void removeChannel(int id);
     bool setSecondaryDemodParams(const DemodParams& p) { return setChannelParams(1, p); }
     void setSecondaryEnabled(bool enabled) { enableChannel(1, enabled); }
     bool secondaryEnabled() const { return channels_[1]->enabled.load(); }
     DemodParams secondaryDemodParams() const { return channels_[1]->demod.params(); }
     void setSpectrumConfig(const SpectrumConfig& config);
-    Demodulator::ScanReading scanReading() const { return channels_[0]->demod.scanReading(); }
+    std::uint64_t rfRevision() const { return rfRevision_.load(); }
+    Demodulator::ScanReading scanReading() const {
+        return appliedRf_.load()==rfRevision() && channels_[0]->current()
+            ? channels_[0]->demod.scanReading() : Demodulator::ScanReading{};
+    }
     DemodParams demodParams() const { return channels_[0]->demod.params(); }
     const ISampleSource& source() const { return *source_; }
     SourceInfo sourceInfo() const { return source_->streamInfo(); }
     EngineStats stats() const;
+    bool beginPowerWindow(int id);
+    void cancelPowerWindow(int id);
+    PowerSample powerSample(int id) const;
     std::string lastError() const;
 
     bool setPlaybackLoop(bool enabled);
     bool seek(double seconds);
     double positionSeconds() const { return source_->positionSeconds(); }
     double durationSeconds() const { return source_->durationSeconds(); }
-    bool setCenterFrequency(double hz);
+    bool setCenterFrequency(double hz, const SoapyRetune& request={},
+                            const std::function<void(double)>& commit={});
     bool setGain(double db);
     bool setNextPps(std::int64_t ns);
     bool setFrequencyCorrection(double ppm);
@@ -158,30 +188,43 @@ public:
     void stopAudioRecording();
     void enableHistory(bool enabled);
     double historySeconds();
-    IqHistory::Snapshot snapshotHistory();
+    IqHistory::Frozen freezeHistory();
+    IqHistory::Snapshot snapshotHistory() {return freezeHistory().copy();}
 
 private:
     void sourceLoop(std::stop_token stop);
     void dspLoop(std::stop_token stop);
     void spectrumLoop(std::stop_token stop);
-    void feedSpectrum(const cf32* samples, std::size_t count, double rate, double center);
+    double measuredFftFps() const;
+    friend struct ReceiverTestAccess;
+    void feedSpectrum(const cf32* samples, std::size_t count, double rate, const RfBlockState& rf,std::int64_t inputNs);
     void resetSpectrumInput();
-    void invalidateRfHistory(); // caller holds sourceMutex_
+    void invalidateRfHistory(Gap cause=Gap::Reconfigure); // caller holds sourceMutex_
+    void resetRfConsumers(); // producer-side queues, never reset the live SPSC read head
     void stopStreams(bool closeRecordings);
     void setError(std::string message);
     bool configureSource(const std::function<bool()>& action, const char* fallbackError);
 
+    const std::uint64_t receiverId_;
+    std::atomic<std::int64_t> startedNs_{0},stoppedNs_{0},lastBlockNs_{0},lastBlockUtcMs_{0};
+    std::shared_ptr<SpectrumTiming> timing_;
+    std::atomic_uint fftWorkers_{0};
+    std::atomic<std::uint64_t> lastLoss_{0};
+    static constexpr unsigned audioFull=8192,mixLoss=16384,fftSkipped=32768;
+    void noteLoss(unsigned reason);
     std::unique_ptr<ISampleSource> source_;
     std::shared_ptr<ReceiverBroadcast> feeds_;
     IqCorrection iqCorrection_;
     IqHistory history_;
+    std::shared_ptr<BurstCapture> burstCapture_;
+    std::shared_ptr<IqTrigger> iqTrigger_;
     Preroll iqPrefix_, audioPrefix_;
-    std::uint64_t queuedDspFrames_=0, audioPrefixAfter_=0; // source / audio route lock respectively
+    std::uint64_t queuedDspFrames_=0, audioPrefixAfter_=0; // dispatch / audio route lock respectively
     std::atomic_uint preSeconds_{0};
     AudioRoute preRoute_=AudioRoute::Mix;
     std::atomic<double> iqPrefixSeconds_{0}, audioPrefixSeconds_{0};
     std::atomic_int bankChannels_{0};
-    std::atomic_bool gpuFft_{false};
+    std::atomic_bool gpuFft_{false},calibrationHold_{false},adcOverload_{false};
     std::atomic_int displayGuard_{0};
     std::atomic<double> historySeconds_{0};
     bool correctIq_ = false, invertSpectrum_ = false, removeDc_ = false; // Protected by sourceMutex_.
@@ -189,10 +232,14 @@ private:
         Channel(double rate, const DemodParams& p) : demod(rate, p), weight(p.volume) {}
         Demodulator demod;
         std::atomic<std::shared_ptr<radio::NativeChannel>> native;
-        std::atomic<std::shared_ptr<WavRecorder>> capture;
         std::atomic<bool> enabled{false};
         std::atomic<double> weight, pan{0.0};
-        std::atomic<unsigned> revision{1};
+        // A VFO change invalidates only this channel in already acquired blocks.
+        // Pair its parameters with the minimum admissible source version.
+        std::mutex control;
+        std::uint64_t acceptFrom=0, moduleFrom=0;
+        std::atomic<unsigned> revision{1}, published{0};
+        bool current() const { return enabled && published.load()==revision.load(); }
         // These buffers and the applied revision belong exclusively to the DSP worker.
         unsigned applied = 0;
         std::vector<float> bus;
@@ -216,11 +263,28 @@ private:
     std::atomic<bool> sourceFinished_{true};
     std::atomic<bool> pluginsEnabled_{false};
     std::atomic<double> masterVolume_{0.7};
+    struct DspBlock {
+        RfBlockState rf;
+        double rate;
+        std::uint64_t version, first;
+        std::size_t count;
+        bool clipped=false;
+        std::int64_t inputNs=0;
+    };
+    // The descriptor is the publication fence for the complete IQ run.
     SpscRingBuffer<cf32> ring_{std::size_t{1} << 18};
+    SpscRingBuffer<DspBlock> blocks_{2048};
+    SampleGap pendingRfGap_;
+    std::atomic<std::uint64_t> rfRevision_{0}, dspVersion_{0}, rfBarrier_{0}, appliedRf_{0};
+    std::atomic<std::uint64_t> staleIq_{0}, dspResets_{0}, iqGaps_{0};
     std::jthread sourceThread_;
     std::jthread spectrumThread_;
     std::jthread dspThread_;
+    // Lock order: device -> dispatch -> audio route. A complete descriptor
+    // fences every read before releasing device control for the next retune.
     mutable std::mutex sourceMutex_;
+    std::mutex dispatchMutex_;
+    std::atomic<std::int64_t> controlPeakNs_{0},readWaitPeakNs_{0};
     std::condition_variable sourceControlReady_;
     std::atomic<unsigned> sourceControlsPending_{0};
     std::mutex callbackMutex_;
@@ -229,10 +293,13 @@ private:
     std::condition_variable_any spectrumWake_;
     SpectrumConfig spectrumConfig_;
     SpscRingBuffer<cf32> spectrumInput_{std::size_t{1} << 20};
+    InputMarks spectrumMarks_;
     double spectrumRate_ = 0.0;
     double spectrumCenter_ = 0.0;
     std::uint64_t spectrumRevision_ = 0;
     std::uint64_t spectrumGapSamples_ = 0;
+    std::uint64_t spectrumEpoch_=0, spectrumBase_=0, spectrumRfRevision_=0;
+    bool spectrumHasBase_=false, spectrumFirstGap_=false, spectrumUnknown_=false;
     bool spectrumInputFinished_ = true;
     bool spectrumWorkerFinished_ = true;
     mutable std::mutex errorMutex_;
@@ -254,11 +321,13 @@ private:
     std::atomic_uint effectMask_{0};
     std::mutex effectMutex_;
     std::atomic<std::uint64_t> spectrumFrames_{0};
+    std::atomic<std::uint64_t> skippedFftWindows_{0};
     std::atomic<std::uint64_t> audioDropped_{0};
     std::atomic<std::uint64_t> mixDroppedFrames_{0}, spectrumQueueDropped_{0};
     std::atomic<double> dspLoad_{0.0};
     std::atomic<double> fftLoad_{0.0};
     std::atomic<double> fftFps_{0.0};
+    std::atomic<double> fftMeasuredAt_{0.0};
 };
 
 } // namespace sdrx

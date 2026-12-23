@@ -1,4 +1,5 @@
 #pragma once
+#include "dsp/PowerWindow.h"
 #include "dsp/FmMultipathEqualizer.h"
 #include "dsp/Subtone.h"
 #include <limits>
@@ -98,6 +99,7 @@ public:
     double channelRate() const { return channelRate_; }
     double audioLevelDb() const { return audioLevelDb_.load(std::memory_order_relaxed); }
     double audioRate() const { return kAudioSampleRate; }
+    PowerWindow& powerWindow() {return powerWindow_;}
     float referencePowerDb() const { return referencePowerDb_.load(std::memory_order_relaxed); }
     float channelPowerDb() const { return channelPowerDb_.load(std::memory_order_relaxed); }
     bool squelchOpen() const { return squelchOpen_.load(std::memory_order_relaxed); }
@@ -165,6 +167,7 @@ private:
     detail::AudioState audioFilterState_;
     double squelchHoldSeconds_ = 0.0;
     double gate_ = 0.0;
+    PowerWindow powerWindow_;
     std::atomic<float> referencePowerDb_{-200.0f};
     std::atomic<float> channelPowerDb_{-200.0f};
     std::atomic<bool> squelchOpen_{false};

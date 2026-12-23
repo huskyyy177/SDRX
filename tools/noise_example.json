@@ -1,0 +1,4 @@
+{
+  "points": [{"hz": 95000000, "gain_db": 29.0}, {"hz": 95200000, "gain_db": 29.0}],
+  "width_hz": 100000, "warmup_ms": 1000, "settle_ms": 500, "repeats": 3
+}

@@ -1,5 +1,6 @@
 #pragma once
 #include <QVariantList>
+#include "plugin/PluginWorker.h"
 #include <atomic>
 #include <filesystem>
 #include <memory>
@@ -15,9 +16,13 @@ public:
     QVariantList parameters() const;
     bool setParameter(int index,double value);
     bool process(std::span<float> stereo);
+    PluginHealth health() const;
+    void discontinuity();
     void setBypassed(bool value) { bypassed_.store(value); }
     bool bypassed() const { return bypassed_.load(); }
 private:
+    friend class PluginWorker;
+    static std::shared_ptr<VstEffect> loadLocal(const std::filesystem::path& path,QString& error);
     VstEffect();
     struct State;
     std::unique_ptr<State> state_;

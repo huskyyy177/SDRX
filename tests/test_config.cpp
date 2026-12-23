@@ -985,3 +985,43 @@ TEST_CASE("Overlap and per-VFO IF banks round trip with old profile defaults", "
     REQUIRE(AppConfig::load(path, nullptr).display.fft_overlap_percent == kMaxFftOverlapPercent);
     std::filesystem::remove(path);
 }
+
+TEST_CASE("Configuration refuses stale same-size writes and competing first saves","[config][revision]") {
+    const auto path=testFile("sdrx-profile-concurrency.toml");
+    std::filesystem::remove(path);
+    auto a=AppConfig::load(path,nullptr),b=AppConfig::load(path,nullptr);
+    bool conflict=false;
+    a.display.split_fraction=.15;
+    REQUIRE(a.save(path,nullptr,&conflict)); REQUIRE_FALSE(conflict);
+    REQUIRE_FALSE(b.save(path,nullptr,&conflict)); REQUIRE(conflict);
+    auto c=AppConfig::load(path,nullptr);
+    CHECK(c.display.split_fraction==.15);
+    const auto originalSize=std::filesystem::file_size(path);
+    const auto stamp=std::filesystem::last_write_time(path);
+    a.display.split_fraction=.85;
+    REQUIRE(a.save(path,nullptr));
+    REQUIRE(std::filesystem::file_size(path)==originalSize);
+    std::filesystem::last_write_time(path,stamp);
+    REQUIRE_FALSE(c.save(path,nullptr,&conflict)); REQUIRE(conflict);
+    REQUIRE(AppConfig::load(path,nullptr).display.split_fraction==.85);
+    std::filesystem::remove(path);
+    REQUIRE_FALSE(a.save(path,nullptr,&conflict)); CHECK(conflict);
+    CHECK_FALSE(std::filesystem::exists(path));
+}
+
+TEST_CASE("Custom demodulator bandwidth and split use the same persisted bounds","[config][limits]") {
+    const auto path=testFile("sdrx-settings-bounds.toml");
+    for (const auto width:{99,100,101,1500}) for (const auto split:{.14,.15,.2,.8,.85,.86}) {
+        writeText(path,"[demod]\nmode='X-AM'\nbandwidth_hz="+std::to_string(width)+
+                  "\n[display]\nsplit_fraction="+std::to_string(split)+"\n");
+        auto c=AppConfig::load(path,nullptr);
+        CHECK(c.demod.mode=="X-AM");
+        CHECK(c.demod.bandwidth_hz==std::max(100,width));
+        CHECK(c.display.split_fraction==std::clamp(split,.15,.85));
+        REQUIRE(c.save(path,nullptr));
+        auto saved=AppConfig::load(path,nullptr);
+        CHECK(saved.demod.bandwidth_hz==c.demod.bandwidth_hz);
+        CHECK(saved.display.split_fraction==c.display.split_fraction);
+    }
+    std::filesystem::remove(path);
+}

@@ -1,0 +1,4 @@
+sdrx_vdl2.exe
+https://github.com/szpajder/dumpvdl2/releases/tag/v2.7.0
+https://github.com/z1000biker/dumpvdl2/releases/tag/v2.7.0-windows-x64-r2
+SDRX version with binary IQ file input. See tools/build_vdl2.py.

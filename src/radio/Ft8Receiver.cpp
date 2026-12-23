@@ -23,7 +23,7 @@ std::vector<Ft8Receiver::Reception> Ft8Receiver::decode(Bytes mag, std::int64_t 
         char text[FTX_MAX_MESSAGE_LENGTH]{};
         ftx_message_offsets_t fields{};
         if (ftx_message_decode(&message,nullptr,text,&fields)!=FTX_MESSAGE_RC_OK || !*text) continue;
-        result.push_back({text,2*(lowBin+candidate.freq_offset)+candidate.freq_sub,first+candidate.time_offset});
+        result.push_back({text,2*(lowBin+candidate.freq_offset)+candidate.freq_sub,first+2*candidate.time_offset+candidate.time_sub});
     }
     return result;
 }
@@ -40,26 +40,41 @@ void Ft8Receiver::transform() {
     }
     ++hops_;
     if (hops_<2*symbols || (hops_-2*symbols)%24 || job_.valid()) return;
+    launch();
+}
+void Ft8Receiver::launch() {
+    lastJob_=hops_;
     const auto begin=history_.begin()+(hops_%(symbols*2))*2*bins;
     Bytes capture;
     capture.reserve(history_.size());
     capture.insert(capture.end(),begin,history_.end());
     capture.insert(capture.end(),history_.begin(),begin);
-    job_=std::async(std::launch::async,decode,std::move(capture),hops_/2-symbols);
+    job_=std::async(std::launch::async,decode,std::move(capture),hops_-2*symbols);
 }
 
 void Ft8Receiver::collect(const Report& report) {
     if (!job_.valid() || job_.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
-    std::erase_if(recent_,[this](const auto& r){return hops_/2-r.symbol>symbols+20;});
+    std::erase_if(recent_,[this](const auto& r){return hops_-r.hopIndex>2*(symbols+20);});
     for (auto& r:job_.get()) {
         const bool duplicate=std::any_of(recent_.begin(),recent_.end(),[&](const auto& prev){
-            return prev.text==r.text && std::abs(prev.bin-r.bin)<=2 && std::abs(prev.symbol-r.symbol)<=4;
+            return prev.text==r.text && std::abs(prev.bin-r.bin)<=2 && std::abs(prev.hopIndex-r.hopIndex)<=8;
         });
         if (!duplicate) {
             const int hz=int(std::lround(r.bin*3.125));
-            Message msg{std::to_string(hz)+" Hz  "+r.text}; msg.audioOffsetHz=hz; report(std::move(msg));
+            Message msg{std::to_string(hz)+" Hz  "+r.text}; msg.audioOffsetHz=hz;
+            // 80 ms hops. The first window centre is 80 ms before sample zero.
+            msg.receptionMs=std::max<std::int64_t>(0,(r.hopIndex-1)*80);
+            report(std::move(msg));
             recent_.push_back(std::move(r));
         }
+    }
+}
+
+void Ft8Receiver::finish(const Report& report) {
+    if (job_.valid()) { job_.wait(); collect(report); }
+    // A full FT8 transmission is 79 symbols. The ring is initially zero padded.
+    if (hops_>=2*79 && hops_!=lastJob_) {
+        launch();job_.wait();collect(report);
     }
 }
 

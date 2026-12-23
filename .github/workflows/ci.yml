@@ -6,40 +6,77 @@ on:
   pull_request:
   workflow_dispatch:
 
-jobs:
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 60
+permissions:
+  contents: read
 
+jobs:
+  cpu:
+    name: Linux CPU / demo and file
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - name: Install CPU dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libfftw3-dev qt6-base-dev libspdlog-dev libsoapysdr-dev
+      - name: Compile and test
+        run: |
+          cmake -S . -B build -G Ninja -DSDRX_HEADLESS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 3
+          ctest --test-dir build --output-on-failure
 
-      - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+  windows:
+    name: Windows x64 / ${{ matrix.profile }}
+    runs-on: windows-2022
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [minimal, full]
+    env:
+      QSG_RHI_PREFER_SOFTWARE_RENDERER: "1"
+      CL: /MP2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
         with:
           version: "6.8.3"
           arch: "win64_msvc2022_64"
           modules: "qtshadertools"
           cache: true
-
-      - name: Setup vcpkg
-        uses: lukka/run-vcpkg@v11
+      - uses: lukka/run-vcpkg@v11
         with:
           vcpkgJsonGlob: vcpkg.json
-
+      - name: Restore optional drivers and codecs from the matching distribution
+        if: matrix.profile == 'full'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = [regex]::Match((Get-Content -Raw CMakeLists.txt), 'project\(SDRX VERSION ([\d.]+)').Groups[1].Value
+          $base = "SDRX-$version-x64-portable"
+          gh release download "v$version" --repo huskyyy177/SDRX --pattern "$base.zip" --dir "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE) { throw "Runtime for $version is unavailable" }
+          Expand-Archive -LiteralPath "$env:RUNNER_TEMP/$base.zip" -DestinationPath "$env:RUNNER_TEMP/runtime"
+          $exe = @(Get-ChildItem -Path "$env:RUNNER_TEMP/runtime" -Filter sdrx.exe -File -Recurse)
+          if ($exe.Count -ne 1) { throw "Expected one portable runtime" }
+          ./tools/restore_release_inputs.ps1 -RuntimeDir $exe[0].DirectoryName
       - name: Configure
         shell: pwsh
-        run: >
-          cmake -S . -B build
-          -G "Visual Studio 17 2022" -A x64
-          -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-          -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
-          -DSDRX_BUILD_TESTS=ON
-          -DSDRX_WITH_SOAPY=ON
-          -DSDRX_DEPLOY_QT=OFF
-
-      - name: Build
-        run: cmake --build build --config Release --parallel
-
+        run: |
+          $full = if ('${{ matrix.profile }}' -eq 'full') { 'ON' } else { 'OFF' }
+          $options = @(
+            "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
+            "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR", "-DSDRX_BUILD_TESTS=ON", "-DSDRX_RELEASE_IPO=OFF",
+            "-DSDRX_WITH_SOAPY=$full", "-DSDRX_DEPLOY_QT=$full", "-DSDRX_WITH_LIQUID=$full", "-DSDRX_REQUIRE_BUNDLED=$full"
+          )
+          cmake -S . -B build -G "Visual Studio 17 2022" -A x64 @options
+      - name: Build app, fixtures and benchmarks
+        run: cmake --build build --config Release --parallel 3 --target sdrx_tests sdrx_spectrum_bench
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Test Python tools
+        run: |
+          python -m pip install numpy
+          python -m unittest discover -s tests -p "test_*.py"

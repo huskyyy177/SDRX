@@ -141,3 +141,6 @@ unsafe extern "C" fn sdrx_tv_guide(path:*const c_char, ctx:*mut std::ffi::c_void
     }
     packets
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sdrx_codec_abi() -> u32 { 1 }

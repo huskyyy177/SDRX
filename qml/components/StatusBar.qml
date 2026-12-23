@@ -29,7 +29,13 @@ Rectangle {
         }
         Text { text: qsTranslate("SDRX", "解调 DSP ") + app.dspLoad.toFixed(1) + "%"; color: app.dspLoad > 85 ? Theme.warning : Theme.textMuted; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize }
         Text { visible: root.width >= 900 * Theme.uiScale; text: qsTranslate("SDRX", "频谱 FFT ") + app.fftLoad.toFixed(1) + "%"; color: app.fftLoad > 85 ? Theme.warning : Theme.textMuted; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize }
-        Text { text: qsTranslate("SDRX", "丢样 ") + app.droppedSamples.toFixed(0); color: app.droppedSamples > 0 ? Theme.warning : Theme.textMuted; font.family: Theme.fontSans; renderType: Text.QtRendering; font.pixelSize: Theme.smallSize }
+        Text {
+            text: app.sourceOverflows > 0
+                ? qsTranslate("SDRX", "丢样 %1 · 溢出 %2 次").arg(app.droppedSamples.toFixed(0)).arg(app.sourceOverflows)
+                : qsTranslate("SDRX", "丢样 ") + app.droppedSamples.toFixed(0)
+            color: app.droppedSamples > 0 || app.sourceOverflows > 0 ? Theme.warning : Theme.textMuted
+            font.family: Theme.fontSans; renderType: Text.QtRendering; font.pixelSize: Theme.smallSize
+        }
         Item { Layout.fillWidth: true }
         Text {
             visible: root.width >= 900 * Theme.uiScale

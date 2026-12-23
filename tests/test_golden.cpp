@@ -1,3 +1,4 @@
+#include "Deployment.h"
 #include "core/SampleSource.h"
 #include "dsp/SpectrumEngine.h"
 
@@ -75,7 +76,7 @@ TEST_CASE("Demo recording produces a stable spectrum", "[golden]") {
     }
 
     if (!std::filesystem::exists(goldenPath)) {
-        SKIP("golden spectrum missing; regenerate with SDRX_UPDATE_GOLDEN=1");
+        BUNDLED_MISSING("golden spectrum missing; regenerate with SDRX_UPDATE_GOLDEN=1");
     }
 
     std::ifstream input(goldenPath);

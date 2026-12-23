@@ -23,6 +23,11 @@ public:
         : engine_(engine), main_(main), profiles_(std::move(profiles)) {
         watch(main_);
     }
+    AppController* createTestWindow() {
+        const auto count=sessions_.size();
+        open(main_);
+        return count==sessions_.size() ? nullptr : sessions_.rbegin()->second->receiver.get();
+    }
 private:
     void watch(AppController& receiver) {
         connect(&receiver, &AppController::independentReceiverRequested, this, [this, &receiver] { open(receiver); });

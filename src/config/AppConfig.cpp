@@ -6,6 +6,8 @@
 
 #include <spdlog/spdlog.h>
 #include <toml++/toml.hpp>
+#include <QLockFile>
+#include <QString>
 
 #include <algorithm>
 #include <atomic>
@@ -287,6 +289,7 @@ AppConfig AppConfig::load(const std::filesystem::path& path, std::string* warnin
         return config;
     }
     if (!exists) {
+        config.revision_=std::make_shared<Revision>(path,std::nullopt);
         return config;
     }
 
@@ -533,7 +536,21 @@ AppConfig AppConfig::load(const std::filesystem::path& path, std::string* warnin
                 const auto gain = (*p)["gain_centidb"].value<int>();
                 const auto hz = (*p)["hz"].value<long long>();
                 const auto offset = (*p)["offset_db"].value<double>();
-                if (gain && hz && offset) config.display.calibration.record({text((*p)["profile"],""), *gain, *hz, *offset});
+                if (gain && hz && offset) {
+                    PowerReference point{text((*p)["profile"],""),*gain,*hz,*offset};
+                    point.referenceSource=text((*p)["reference_source"],"");
+                    point.environment=text((*p)["environment"],"");
+                    point.measuredUtc=(*p)["measured_utc"].value_or(0LL);
+                    point.expiresUtc=(*p)["expires_utc"].value_or(0LL);
+                    point.referenceChannel=(*p)["reference_channel"].value_or(-1);
+                    point.samples=(*p)["samples"].value_or(0LL);
+                    point.sampleRate=(*p)["sample_rate"].value_or(0.);
+                    point.meanPower=(*p)["mean_power"].value_or(0.);
+                    point.variance=(*p)["power_variance"].value_or(0.);
+                    point.lossDb=(*p)["loss_db"].value_or(0.);
+                    point.uncertaintyDb=(*p)["uncertainty_db"].value_or(-1.);
+                    config.display.calibration.record(std::move(point));
+                }
             }
         }
         config.display.calibrated_power = boolean((*display)["calibrated_power"], config.display.calibrated_power);
@@ -586,6 +603,13 @@ AppConfig AppConfig::load(const std::filesystem::path& path, std::string* warnin
         readNumber((*audio)["audio_blanker_window_ms"], config.audio.audio_blanker_window_ms);
     }
     config.workspaceState = root["workspace_state"].value<std::string>().value_or("");
+    if (const auto* files=root["plugins"]["disabled"].as_array()) {
+        for (const auto& entry:*files) {
+            const auto file=entry.value<std::string>();
+            if (file && !file->empty() && file->size()<=1024 && file->find_first_of("/\\")==std::string::npos)
+                config.disabledPlugins.push_back(*file);
+        }
+    }
     if (const auto* keys = root["shortcuts"].as_table()) {
         for (const auto& [action, node] : *keys)
             if (auto key = node.value<std::string>(); key && key->size() <= 80)
@@ -634,6 +658,29 @@ AppConfig AppConfig::load(const std::filesystem::path& path, std::string* warnin
         rec.once_hz=(*recording)["once_hz"].value_or(0.0);
         if (rec.once_start_ms<=0 || rec.once_end_ms<=rec.once_start_ms || rec.once_end_ms-rec.once_start_ms>86400000 ||
             !validReceiveFrequency(rec.once_hz)) {rec.once_start_ms=rec.once_end_ms=0; rec.once_hz=0;}
+        rec.once_id=text((*recording)["once_id"], "");
+        rec.daily_id=text((*recording)["daily_id"], "");
+        rec.daily_source=text((*recording)["daily_source"], "");
+        if (const auto* jobs=(*recording)["jobs"].as_array()) for (const auto& row:*jobs) {
+            if (rec.jobs.size()>=32) break;
+            const auto* t=row.as_table();
+            if (!t) continue;
+            RecordingTask job;
+            job.id=text((*t)["id"],""); job.source=text((*t)["source"],"");
+            job.state=text((*t)["state"],""); job.detail=text((*t)["detail"],"").substr(0,1024);
+            job.file=text((*t)["file"],""); job.once=boolean((*t)["once"],false);
+            job.conflicted=boolean((*t)["conflict"],false);
+            job.startMs=(*t)["start_ms"].value_or(std::int64_t{0});
+            job.endMs=(*t)["end_ms"].value_or(std::int64_t{0});
+            job.startedMs=(*t)["started_ms"].value_or(std::int64_t{0});
+            job.changedMs=(*t)["changed_ms"].value_or(std::int64_t{0});
+            job.hz=(*t)["hz"].value_or(0.);
+            if (job.id.empty() || job.id.size()>64 || job.source.empty() || job.source.size()>160 ||
+                job.startMs<=0 || job.endMs<=job.startMs || job.endMs-job.startMs>86400000 ||
+                (job.hz!=0 && !validReceiveFrequency(job.hz)) ||
+                std::any_of(rec.jobs.begin(),rec.jobs.end(),[&](auto& j){return j.id==job.id;})) continue;
+            rec.jobs.push_back(std::move(job));
+        }
         config.recording.write_metadata = boolean((*recording)["write_metadata"], config.recording.write_metadata);
     }
     const auto readChannel = [&](const toml::table& table, SecondaryVfoConfig& c) {
@@ -690,6 +737,7 @@ AppConfig AppConfig::load(const std::filesystem::path& path, std::string* warnin
     std::ostringstream preserved;
     preserved << root;
     config.preserved_toml_ = preserved.str();
+    config.revision_=std::make_shared<Revision>(path,contents);
     config.schema_version = kConfigSchemaVersion;
     config.validate();
     return config;
@@ -797,7 +845,7 @@ void AppConfig::validate() {
     demod.mode = canonicalMode(demod.mode);
     if (backend == 4) source.center_frequency = std::min(source.center_frequency, static_cast<double>(kSpyServerMaxFrequency));
     if (rtlTcp) source.center_frequency = std::min(source.center_frequency, static_cast<double>(kRtlTcpMaxFrequency));
-    demod.bandwidth_hz = finiteClamp(demod.bandwidth_hz, 100.0, maximumBandwidth(inputRate), 12500.0);
+    demod.bandwidth_hz = finiteClamp(demod.bandwidth_hz, minimumBandwidth(demod.mode,inputRate), maximumBandwidth(inputRate), 12500.0);
     const auto [low, high] = tuningRange(inputRate, demod.bandwidth_hz, demod.mode);
     demod.offset_hz = std::clamp(std::isfinite(demod.offset_hz) ? demod.offset_hz : 0.0, low, high);
     demod.cw_shift_hz = finiteClamp(demod.cw_shift_hz, 100.0, 3000.0, 700.0);
@@ -841,7 +889,7 @@ void AppConfig::validate() {
     const double viewLimit = pendingRate ? kMaxSourceSampleRate * 0.5
         : spectrumPanLimit(inputRate, effectiveSpectrumZoom(display.zoom, inputRate));
     display.view_offset_hz = finiteClamp(display.view_offset_hz, -viewLimit, viewLimit, 0.0);
-    display.split_fraction = finiteClamp(display.split_fraction, 0.15, 0.85, 0.45);
+    display.split_fraction = finiteClamp(display.split_fraction,kMinSplitFraction,kMaxSplitFraction,kDefaultSplitFraction);
     if (display.waterfall_rate != 0.0)
         display.waterfall_rate = finiteClamp(display.waterfall_rate, 1.0, kMaxDisplayRefreshRate, 0.0);
     if (display.language != "en" && display.language != "zh_CN") display.language = "zh_CN";
@@ -897,7 +945,7 @@ void AppConfig::validate() {
             c.frequency = 100050000.0;
         }
         c.mode = canonicalMode(c.mode);
-        c.bandwidth_hz = finiteClamp(c.bandwidth_hz, 100.0, maximumBandwidth(inputRate), 12500.0);
+        c.bandwidth_hz = finiteClamp(c.bandwidth_hz, minimumBandwidth(c.mode,inputRate), maximumBandwidth(inputRate), 12500.0);
         c.volume = finiteClamp(c.volume, 0.0, 1.0, 0.5);
         c.pan = finiteClamp(c.pan, -1.0, 1.0, 0.0);
         c.squelch_db = finiteClamp(c.squelch_db, -140.0, 0.0, -95.0);
@@ -917,11 +965,12 @@ void AppConfig::validate() {
         if (bookmark.group.size() > 320 || bookmark.group.find('\0') != std::string::npos) bookmark.group.clear();
         if (std::abs(bookmark.offsetHz) > kMaxConverterShiftHz || !validReceiveFrequency(bookmark.targetFrequency()))
             bookmark.offsetHz = 0.0;
-        bookmark.bandwidth = finiteClamp(bookmark.bandwidth, 100.0, maximumBandwidth(kMaxSourceSampleRate), 12500.0);
+        bookmark.bandwidth = finiteClamp(bookmark.bandwidth, minimumBandwidth(bookmark.mode), maximumBandwidth(kMaxSourceSampleRate), 12500.0);
     }
 }
 
-bool AppConfig::save(const std::filesystem::path& path, std::string* error) const {
+bool AppConfig::save(const std::filesystem::path& path, std::string* error, bool* conflict) const {
+    if (conflict) *conflict=false;
     message(error, {});
     if (!writable) {
         message(error, "原配置未成功加载或版本不受支持，已禁止覆盖");
@@ -1093,7 +1142,10 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error) cons
     displayTable.insert_or_assign("device_curve", clean.display.device_curve);
     toml::array references;
     for (const auto& p : clean.display.calibration.references())
-        references.push_back(toml::table{{"profile",p.profile}, {"gain_centidb",p.gainCentiDb}, {"hz",p.frequencyHz}, {"offset_db",p.offsetDb}});
+        references.push_back(toml::table{{"profile",p.profile}, {"gain_centidb",p.gainCentiDb}, {"hz",p.frequencyHz}, {"offset_db",p.offsetDb},
+            {"reference_source",p.referenceSource},{"environment",p.environment},{"reference_channel",p.referenceChannel},
+            {"measured_utc",p.measuredUtc},{"expires_utc",p.expiresUtc},{"samples",p.samples},{"sample_rate",p.sampleRate},
+            {"loss_db",p.lossDb},{"uncertainty_db",p.uncertaintyDb},{"mean_power",p.meanPower},{"power_variance",p.variance}});
     displayTable.insert_or_assign("power_references",std::move(references));
 
     auto audioTable = section(root, "audio");
@@ -1144,6 +1196,11 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error) cons
 
     if (!clean.workspaceState.empty()) root.insert_or_assign("workspace_state", clean.workspaceState);
     else root.erase("workspace_state");
+    auto plugins=section(root,"plugins");
+    toml::array disabled;
+    for (const auto& file:clean.disabledPlugins) disabled.push_back(file);
+    plugins.insert_or_assign("disabled",std::move(disabled));
+    root.insert_or_assign("plugins",std::move(plugins));
     auto keys = section(root, "shortcuts");
     for (const auto& [action, key] : clean.shortcuts) keys.insert_or_assign(action, key);
     root.insert_or_assign("shortcuts", std::move(keys));
@@ -1181,6 +1238,15 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error) cons
     recordingTable.insert_or_assign("once_start_ms",clean.recording.once_start_ms);
     recordingTable.insert_or_assign("once_end_ms",clean.recording.once_end_ms);
     recordingTable.insert_or_assign("once_hz",clean.recording.once_hz);
+    recordingTable.insert_or_assign("once_id",clean.recording.once_id);
+    recordingTable.insert_or_assign("daily_id",clean.recording.daily_id);
+    recordingTable.insert_or_assign("daily_source",clean.recording.daily_source);
+    toml::array jobs;
+    for (const auto& j:clean.recording.jobs) jobs.push_back(toml::table{
+        {"id",j.id},{"source",j.source},{"state",j.state},{"detail",j.detail},{"file",j.file},
+        {"once",j.once},{"conflict",j.conflicted},{"hz",j.hz},{"start_ms",j.startMs},
+        {"end_ms",j.endMs},{"started_ms",j.startedMs},{"changed_ms",j.changedMs}});
+    recordingTable.insert_or_assign("jobs",std::move(jobs));
     recordingTable.insert_or_assign("write_metadata", clean.recording.write_metadata);
 
     auto writeChannel = [](toml::table table, const SecondaryVfoConfig& c) {
@@ -1247,6 +1313,39 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error) cons
         message(error, filesystemError.message());
         return false;
     }
+    // Serialize competing SDRX writers across processes. Compare the original
+    // bytes, including comments, even on filesystems with coarse timestamps.
+#ifdef _WIN32
+    QLockFile lock(QString::fromStdWString(path.native())+".lock");
+#else
+    QLockFile lock(QString::fromStdString(path.native())+".lock");
+#endif
+    if (!lock.tryLock(0)) {
+        message(error,"配置文件正被另一实例写入或不可写");
+        return false;
+    }
+    if (revision_ && revision_->path==path) {
+        const bool exists=std::filesystem::exists(path,filesystemError);
+        if (filesystemError) { message(error,filesystemError.message()); return false; }
+        bool same=exists==revision_->contents.has_value();
+        if (same && exists) {
+            const auto& old=*revision_->contents;
+            same=std::filesystem::file_size(path,filesystemError)==old.size() && !filesystemError;
+            if (same) {
+                std::ifstream input(path,std::ios::binary);
+                same=input && std::equal(old.begin(),old.end(),std::istreambuf_iterator<char>(input),
+                                         std::istreambuf_iterator<char>()) && !input.bad();
+            }
+        }
+        if (!same) {
+            if (conflict) *conflict=true;
+            message(error,"配置文件已被其他窗口或程序修改，已停止自动保存。请重新打开此配置以加载更新。");
+            return false;
+        }
+    }
+    std::ostringstream serialized;
+    serialized << "# SDRX configuration\n" << root << '\n';
+    const auto revision=std::make_shared<Revision>(path,std::move(serialized).str());
     static std::atomic<std::uint64_t> sequence{0};
     auto temporary = path;
     temporary += ".tmp." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())
@@ -1261,7 +1360,7 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error) cons
             message(error, "无法写入临时配置文件");
             return false;
         }
-        output << "# SDRX configuration\n" << root << '\n';
+        output << *revision->contents;
         output.flush();
         output.close();
         if (!output) {
@@ -1274,6 +1373,7 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error) cons
         cleanup();
         return false;
     }
+    revision_=revision;
     return true;
 }
 

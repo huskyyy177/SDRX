@@ -16,7 +16,10 @@ public:
     void feed(std::span<const cf32> iq,std::string& status);
     void render(std::vector<float>& stereo);
     std::uint64_t audioFrames() const { return frames_; }
+    std::uint64_t dropped() const { return dropped_; }
+    std::size_t buffered() const { return pending_.size()/2; }
 private:
+    std::uint64_t dropped_=0;
     Broadcast type_;
     void* state_{};
     RationalResampler inputI_,inputQ_;

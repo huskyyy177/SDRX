@@ -11,12 +11,8 @@
 namespace sdrx {
 namespace {
 bool isSideband(DemodMode mode) { return mode == DemodMode::Usb || mode == DemodMode::Lsb; }
-double minimumBandwidth(DemodMode mode) {
-    return mode == DemodMode::Cw || (mode == DemodMode::Raw || mode == DemodMode::Plugin) ? 100.0 : (isSideband(mode) ? 500.0 : 1500.0);
-}
 double sidebandShift(const DemodParams& p) {
-    return p.mode == DemodMode::Usb ? p.bandwidthHz * 0.5
-         : p.mode == DemodMode::Lsb ? -p.bandwidthHz * 0.5 : 0.0;
+    return ifCenterShift(demodModeName(p.mode), p.bandwidthHz);
 }
 std::size_t filterLength(double rate, double transition, std::size_t minimum = 31) {
     return std::clamp<std::size_t>(static_cast<std::size_t>(std::ceil(8.0 * rate / transition)) | 1u,
@@ -112,6 +108,7 @@ void Demodulator::reset() {
     snrDb_.store(std::numeric_limits<double>::quiet_NaN(), std::memory_order_relaxed);
     squelchHoldSeconds_ = 0.0;
     gate_ = 0.0f;
+    powerWindow_.interrupt();
     referencePowerDb_.store(-200.0f, std::memory_order_relaxed);
     channelPowerDb_.store(-200.0f, std::memory_order_relaxed);
     squelchOpen_.store(false, std::memory_order_relaxed);
@@ -130,7 +127,7 @@ void Demodulator::configure(const DemodParams& params) {
     subtoneGate_ = {}; rfOpen_ = false;
     DemodParams p = params;
     p.cwShiftHz = std::clamp(std::isfinite(p.cwShiftHz) ? p.cwShiftHz : 700.0, 100.0, 3000.0);
-    const double lower = std::min(minimumBandwidth(p.mode), sourceRate_ * 0.4);
+    const double lower = minimumBandwidth(demodModeName(p.mode),sourceRate_);
     p.bandwidthHz = std::clamp(std::isfinite(p.bandwidthHz) ? p.bandwidthHz : 12500.0,
                                lower, maximumBandwidth(sourceRate_));
     const double targetRate = std::max(p.mode == DemodMode::Wfm ? 152000.0 : kAudioSampleRate,
@@ -203,8 +200,9 @@ void Demodulator::processStereo(const cf32* input, std::size_t count, std::vecto
 void Demodulator::processInternal(const cf32* input, std::size_t count, std::vector<float>& audio, bool stereo, DemodParams requested) {
     audio.clear();
     demodulated_.clear();
+    channel_.clear(); // An empty subband or decimation stage produces no IF this call.
     if (count == 0) return;
-    const double lower = std::min(minimumBandwidth(requested.mode), sourceRate_ * 0.4);
+    const double lower = minimumBandwidth(demodModeName(requested.mode),sourceRate_);
     requested.bandwidthHz = std::clamp(std::isfinite(requested.bandwidthHz) ? requested.bandwidthHz : 12500.0,
                                       lower, maximumBandwidth(sourceRate_));
     requested.cwShiftHz = std::clamp(std::isfinite(requested.cwShiftHz) ? requested.cwShiftHz : 700.0, 100.0, 3000.0);
@@ -322,6 +320,7 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
     if (channel_.empty()) return;
     const auto channelDb = [&] { return powerToDb(detail::streamKernels().energy(channel_.data(),channel_.size()) / channel_.size()); };
     const double inputPowerDb = channelDb();
+    powerWindow_.consume(channel_,channelRate_);
     referencePowerDb_.store(static_cast<float>(inputPowerDb), std::memory_order_relaxed);
     probe_.complex(ProbeTap::FilteredIf, channel_.data(), channel_.size());
     if (requested.ifSettings.enabled()) {
@@ -365,9 +364,6 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
     }
     rfOpen_ = open;
     demodulated_.resize(channel_.size());
-    if (isSideband(requested.mode) || requested.mode == DemodMode::Cw) {
-        audioBfo_.mixInPlace(channel_.data(), channel_.size());
-    }
     const bool fm = requested.mode == DemodMode::Nfm || requested.mode == DemodMode::Wfm;
     if (fm) fmDiscriminator_->process(channel_.data(), channel_.size(), demodulated_.data());
     if (requested.mode == DemodMode::Nfm) open = subtoneGate_.process(requested.subtone,channelRate_,demodulated_) && open;
@@ -429,7 +425,14 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
             demodulated_[i] = 2.2f * amSync_.process(channel_[i], requested.antiFading, requested.stickyLock);
     } else if (!fm && !custom) {
         const bool am = requested.mode == DemodMode::Am;
-        kernels.detect(channel_.data(), demodulated_.data(), nullptr, channel_.size(),
+        const cf32* detectorInput = channel_.data();
+        if (isSideband(requested.mode) || requested.mode == DemodMode::Cw) {
+            // Reuse the full-rate workspace. Keep processedIf() at the same
+            // center frequency as the IF probe and the native decoder metadata.
+            audioBfo_.mix(channel_.data(), mixed_.data(), channel_.size());
+            detectorInput = mixed_.data();
+        }
+        kernels.detect(detectorInput, demodulated_.data(), nullptr, channel_.size(),
                        am ? detail::Detector::Envelope : detail::Detector::Real, am ? 2.2f : 2.0f);
     }
     const bool emphasize = fm && requested.deemphasis;

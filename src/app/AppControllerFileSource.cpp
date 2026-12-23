@@ -30,7 +30,7 @@ bool isLegacyAudioRecording(const QString& path) {
 }
 } // namespace
 
-std::unique_ptr<ISampleSource> AppController::createFileSource(bool paced) const {
+std::unique_ptr<ISampleSource> AppController::createFileSource(bool paced, std::optional<double>* recordedCenter) const {
     if (config_.source.type == "raw" || config_.source.type == "sigmf" || config_.source.type == "sdriq") {
         RawIqSettings settings;
         settings.sampleRate = config_.source.raw_sample_rate;
@@ -41,6 +41,7 @@ std::unique_ptr<ISampleSource> AppController::createFileSource(bool paced) const
             if (!loadSigMfMetadata(wavPath(), metadata, &error)) throw std::runtime_error(error.toStdString());
             if (!metadata.select(config_.source.file_capture, config_.source.file_channel))
                 throw std::runtime_error("Selected SigMF channel or capture is unavailable");
+            if (recordedCenter && metadata.hasCenterFrequency) *recordedCenter = metadata.settings.centerFrequency;
             settings = metadata.settings; settings.centerFrequency = centerFrequency(); path = metadata.dataPath;
         }
         if (config_.source.type == "sdriq") {
@@ -56,6 +57,16 @@ std::unique_ptr<ISampleSource> AppController::createFileSource(bool paced) const
     auto wav = std::make_unique<WavIqSource>(fsPath(wavPath()), paced && config_.source.file_loop, paced, config_.source.file_channel);
     if (!wav->isOpen()) throw std::runtime_error(wav->error());
     return wav;
+}
+
+QString AppController::sourceWarning() const {
+    if (!engine_ || config_.source.type != "sigmf") return {};
+    if (!sigmfRecordedCenter_)
+        return uiText("SigMF 未提供中心频率，当前使用手动标定 %1。可在采样中心修改。").arg(formatFrequency(centerFrequency()));
+    if (std::abs(*sigmfRecordedCenter_ - centerFrequency()) >= 0.5)
+        return uiText("手动标定 %1，SigMF 记录的中心为 %2。")
+            .arg(formatFrequency(centerFrequency()), formatFrequency(*sigmfRecordedCenter_));
+    return {};
 }
 
 QString AppController::playbackIqStatus() const {
@@ -187,10 +198,7 @@ bool AppController::loadSigMfFile(const QUrl& url, int channel, int capture) {
     if (!metadata.select(capture, channel)) {
         emit errorOccurred(uiText("无效的 SigMF 通道或采集段")); return false;
     }
-    if (!metadata.hasCenterFrequency) {
-        metadata.settings.centerFrequency=config_.source.raw_center_frequency;
-        initialWarning_=uiText("SigMF 未提供中心频率，当前使用手动标定 %1；可在“采样中心”的数字上调整。").arg(formatFrequency(metadata.settings.centerFrequency));
-    }
+    if (!metadata.hasCenterFrequency) metadata.settings.centerFrequency=config_.source.raw_center_frequency;
     if (metadata.settings.centerFrequency < 1.0 || metadata.settings.centerFrequency >= 1e10) {
         emit errorOccurred(uiText("SigMF 中心频率超出本应用支持范围（1 Hz 至 10 GHz），未更换当前信号源")); return false;
     }

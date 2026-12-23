@@ -27,9 +27,13 @@ cf32 complexDotScalar(const float* taps, const cf32* samples, std::size_t count)
 }
 
 const FirKernels& firKernels() {
+#ifdef SDRX_SCALAR_ONLY
+    static const FirKernels kernels{realDotScalar,blendedDotScalar,complexDotScalar,false};
+#else
     static const FirKernels kernels = cpuHasAvx2()
         ? FirKernels{realDotAvx2, blendedDotAvx2, complexDotAvx2, true}
         : FirKernels{realDotScalar, blendedDotScalar, complexDotScalar, false};
+#endif
     return kernels;
 }
 

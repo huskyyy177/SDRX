@@ -1,5 +1,6 @@
 #pragma once
 #include "core/SharedIq.h"
+#include "core/Preroll.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -18,6 +19,9 @@ public:
         std::uint64_t sequence, session;
         double rate, center;
         std::vector<float> pairs;
+        RfBlockState rf{};
+        std::size_t inputCount=0;
+        double inputRate=0;
     };
     class Reader {
         friend class SampleBroadcast;
@@ -44,12 +48,14 @@ public:
         ++readers_; return reader;
     }
     void restart() { std::lock_guard lock(mutex_); blocks_.clear(); ++session_; }
-    void publish(const void* pairs, std::size_t frames, double rate, double center) {
+    void publish(const void* pairs, std::size_t frames, double rate, double center,
+                 const RfBlockState& rf={}, std::size_t inputCount=0, double inputRate=0) {
         if (!readers_.load(std::memory_order_relaxed) || !frames) return;
         auto block=std::make_shared<Block>();
         block->pairs.resize(frames*2);
         std::memcpy(block->pairs.data(),pairs,frames*2*sizeof(float));
         block->rate=rate; block->center=center;
+        block->rf=rf; block->inputCount=inputCount; block->inputRate=inputRate;
         {
             std::lock_guard lock(mutex_);
             if (!readers_) return;

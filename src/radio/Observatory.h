@@ -1,7 +1,7 @@
 #pragma once
 #include "core/Types.h"
 #include "dsp/Fft.h"
-#include <QFile>
+#include "radio/ReceiverBuffers.h"
 #include <array>
 #include <filesystem>
 #include <optional>
@@ -13,6 +13,8 @@ struct Measurement { double powerDb, peakHz, velocity, excessDb, elapsed; bool h
 class Observatory {
 public:
     Observatory(Observation mode, double rate, double center, double bandwidth, double seconds, const std::filesystem::path& output);
+    std::string error() const { return file_.error(); }
+    void finish() { file_.finish(); }
     std::optional<Measurement> feed(std::span<const cf32> iq);
 private:
     static constexpr size_t bins=512;
@@ -26,7 +28,7 @@ private:
     size_t pending_=0, count_=0;
     uint64_t samples_=0;
     double norm_=0, energy_=0;
-    QFile file_;
+    OrderedFileWriter file_;
     Measurement publish();
 };
 }

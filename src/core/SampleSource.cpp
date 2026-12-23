@@ -212,6 +212,7 @@ bool WavIqSource::parseHeader() {
     }
     const std::uint64_t riffEnd = riffSize == 0 ? fileSize : riffSize + 8;
     bool haveFormat = false, haveData = false;
+    std::string timelineJson;
     unsigned declaredAlign = 0;
     for (std::uint64_t position = firstChunk; position <= riffEnd && riffEnd - position >= 8;) {
         file_.clear(); file_.seekg(static_cast<std::streamoff>(position));
@@ -262,6 +263,11 @@ bool WavIqSource::parseHeader() {
             if (readU32(media + 4) == 1) {
                 error_ = "这是解调后的音频 WAV，不能作为 IQ 录音载入；请使用音频播放器播放"; return false;
             }
+        } else if (chunkIdEquals(chunk,"sdre")) {
+            if (size<2 || size>4u*1024*1024 || !timelineJson.empty()) {error_="WAV 事件块长度无效或重复";return false;}
+            timelineJson.resize(std::size_t(size));
+            file_.read(timelineJson.data(),std::streamsize(size));
+            if (!file_) {error_="WAV 事件块不完整";return false;}
         } else if (chunkIdEquals(chunk, "sdrf") && size == 40) {
             std::uint8_t anchor[40]{};
             file_.read(reinterpret_cast<char*>(anchor), sizeof(anchor));
@@ -305,14 +311,27 @@ bool WavIqSource::parseHeader() {
     if (dataBytes_ < bytesPerFrame_ || dataBytes_ % bytesPerFrame_ != 0) {
         error_ = "WAV data 为空或末尾 IQ 帧不完整"; return false;
     }
+    if (!timelineJson.empty() && !decodeTimeline(timelineJson,timeline_,0,dataBytes_/bytesPerFrame_)) {
+        error_="WAV 事件时间线无效";return false;
+    }
+    if (timeline_.empty() && info_.recordedRf) {
+        const auto& anchor=*info_.recordedRf;
+        RfBlockState rf{info_.centerFrequency,anchor.ppm,anchor.deviceTimeNs};
+        rf.processing=info_.recordedIqProcessing.value_or(IqProcessing{});
+        rf.indexExact=false;
+        replay_.legacy=advanceRf(rf,anchor.blockOffset,sampleRate_);
+    }
     info_.sampleRate = sampleRate_; dataRemaining_ = dataBytes_;
     file_.clear(); file_.seekg(static_cast<std::streamoff>(dataOffset_));
     return static_cast<bool>(file_);
 }
 bool WavIqSource::start(std::string* error) {
     if (!open_) { if (error) *error = error_; return false; }
-    if (endOfStream() && !seek(0.0)) return false;
-    pacer_.reset(); return true;
+    // A cancelled paced read may have prefetched the next block, even across
+    // a loop boundary. Resume at the last sample position actually delivered.
+    if (seekFrame(endOfStream() ? 0 : positionFrames_.load(std::memory_order_relaxed))) return true;
+    if (error) *error = error_;
+    return false;
 }
 bool WavIqSource::decode(const std::uint8_t* raw, std::size_t frames, cf32* dst) {
     if (codec_->decode(raw + pair_ * 2 * codec_->bytes, bytesPerFrame_, frames, dst)) return true;
@@ -357,12 +376,14 @@ std::ptrdiff_t WavIqSource::read(cf32* dst, std::size_t maxSamples) {
     if (!open_) return -1;
     if (pacer_.cancelled() || maxSamples == 0) return 0;
     if (!dst) { error_ = "Missing WAV read buffer"; return -1; }
+    maxSamples=replay_.prepare(timeline_,dataBytes_/bytesPerFrame_,dataRemaining_/bytesPerFrame_,maxSamples,sampleRate_,loop_);
     std::size_t produced = 0;
+    bool atEnd = false;
     while (produced < maxSamples && !pacer_.cancelled()) {
         if (dataRemaining_ == 0) {
-            if (!loop_) { eof_.store(true, std::memory_order_release); break; }
+            if (!loop_) { atEnd = true; break; }
             file_.clear(); file_.seekg(static_cast<std::streamoff>(dataOffset_));
-            dataRemaining_ = dataBytes_; positionFrames_.store(0, std::memory_order_relaxed);
+            dataRemaining_ = dataBytes_;
         }
         const auto wanted = static_cast<std::size_t>(std::min<std::uint64_t>(
             {maxSamples - produced, dataRemaining_ / bytesPerFrame_, 65536}));
@@ -374,19 +395,28 @@ std::ptrdiff_t WavIqSource::read(cf32* dst, std::size_t maxSamples) {
         }
         if (!decode(scratch_.data(), wanted, dst + produced)) return -1;
         produced += wanted; dataRemaining_ -= wanted * bytesPerFrame_;
-        positionFrames_.fetch_add(wanted, std::memory_order_relaxed);
     }
-    return pacer_.wait(produced, sampleRate_, paced_) ? static_cast<std::ptrdiff_t>(produced) : 0;
+    if (!pacer_.wait(produced, sampleRate_, paced_)) return 0;
+    positionFrames_.store((dataBytes_ - dataRemaining_) / bytesPerFrame_, std::memory_order_relaxed);
+    eof_.store(atEnd, std::memory_order_release);
+    return static_cast<std::ptrdiff_t>(produced);
+}
+std::ptrdiff_t WavIqSource::readBlock(cf32* dst,std::size_t n) {
+    if (!open_) return -1;
+    if (loop_) n=std::min<std::uint64_t>(n,(dataRemaining_ ? dataRemaining_ : dataBytes_)/bytesPerFrame_);
+    return read(dst,n);
 }
 void WavIqSource::rewind() { (void)seek(0.0); }
 bool WavIqSource::seek(double seconds) {
     if (!open_ || !std::isfinite(seconds)) return false;
     const auto frames = dataBytes_ / bytesPerFrame_;
     const auto frame = static_cast<std::uint64_t>(std::llround(std::clamp(seconds, 0.0, durationSeconds()) * sampleRate_));
-    const auto position = std::min(frame, frames);
+    return seekFrame(std::min(frame, frames));
+}
+bool WavIqSource::seekFrame(std::uint64_t position) {
     file_.clear(); file_.seekg(static_cast<std::streamoff>(dataOffset_ + position * bytesPerFrame_));
     if (!file_) { error_ = "WAV 定位失败"; return false; }
-    dataRemaining_ = (frames - position) * bytesPerFrame_;
+    dataRemaining_ = dataBytes_ - position * bytesPerFrame_;
     positionFrames_.store(position, std::memory_order_relaxed);
     eof_.store(false, std::memory_order_release); pacer_.reset(); return true;
 }
@@ -463,6 +493,27 @@ bool RawIqSource::openFile() {
     if (dataBytes_ < bytesPerFrame_ || dataBytes_ % bytesPerFrame_ != 0) {
         error_ = "RAW IQ 数据为空或末尾 I/Q 样本不完整"; return false;
     }
+    if (settings_.legacyAnchor) {
+        const auto& a=*settings_.legacyAnchor;
+        info_.recordedRf=a;
+        RfBlockState rf{info_.centerFrequency,a.ppm,a.deviceTimeNs};
+        rf.indexExact=false;
+        replay_.legacy=advanceRf(rf,a.blockOffset,settings_.sampleRate);
+    }
+    if (settings_.captureUtcNs) {
+        if (!replay_.legacy) replay_.legacy=RfBlockState{settings_.centerFrequency};
+        replay_.legacy->captureUtcNs=settings_.captureUtcNs;
+        for (auto& event:settings_.timeline) if (!event.rf.captureUtcNs)
+            event.rf.captureUtcNs=advanceRf(*replay_.legacy,event.offset,settings_.sampleRate).captureUtcNs;
+    }
+    if (!settings_.timeline.empty()) {
+        const auto& first=settings_.timeline.front();
+        if (settings_.timeline.back().offset>dataBytes_/bytesPerFrame_) {error_="IQ 事件时间线越界";return false;}
+        if (!first.offset) {
+            info_.recordedRf=RecordedRfAnchor{first.rf.ppm,first.sessionFrame,0,first.rf.deviceTimeNs};
+            info_.recordedIqProcessing=first.rf.processing;
+        }
+    }
     dataRemaining_ = dataBytes_;
     file_.clear(); file_.seekg(static_cast<std::streamoff>(settings_.dataOffsetBytes));
     if (!file_) { error_ = "RAW IQ 文件定位失败"; return false; }
@@ -470,8 +521,9 @@ bool RawIqSource::openFile() {
 }
 bool RawIqSource::start(std::string* error) {
     if (!open_) { if (error) *error = error_; return false; }
-    if (endOfStream() && !seek(0.0)) { if (error) *error = error_; return false; }
-    pacer_.reset(); return true;
+    if (seekFrame(endOfStream() ? 0 : positionFrames_.load(std::memory_order_relaxed))) return true;
+    if (error) *error = error_;
+    return false;
 }
 bool RawIqSource::decode(const std::uint8_t* raw, std::size_t frames, cf32* dst) {
     if (codec_->decode(raw + settings_.channel * codec_->bytes * 2, bytesPerFrame_, frames, dst)) return true;
@@ -483,18 +535,19 @@ std::ptrdiff_t RawIqSource::read(cf32* dst, std::size_t maxSamples) {
     if (!dst || maxSamples > static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max())) {
         error_ = "RAW IQ 读取缓冲区无效"; return -1;
     }
+    maxSamples=replay_.prepare(settings_.timeline,dataBytes_/bytesPerFrame_,dataRemaining_/bytesPerFrame_,maxSamples,settings_.sampleRate,loop_);
     std::size_t produced = 0;
+    bool atEnd = false;
     while (produced < maxSamples) {
         if (pacer_.cancelled()) return 0;
         if (dataRemaining_ == 0) {
-            if (!loop_) { eof_.store(true, std::memory_order_release); break; }
+            if (!loop_) { atEnd = true; break; }
             // Keep both the pacing clock and concurrent stop request intact.
             // Public seek() starts a new playback epoch and is not appropriate
             // for an ordinary loop boundary inside an active read.
             file_.clear(); file_.seekg(static_cast<std::streamoff>(settings_.dataOffsetBytes));
             if (!file_) { error_ = "RAW IQ 循环定位失败"; return -1; }
             dataRemaining_ = dataBytes_;
-            positionFrames_.store(0, std::memory_order_relaxed);
         }
         // Bound temporary memory even when a caller asks for a very large read.
         const auto wanted = static_cast<std::size_t>(std::min<std::uint64_t>(
@@ -506,9 +559,16 @@ std::ptrdiff_t RawIqSource::read(cf32* dst, std::size_t maxSamples) {
         }
         if (!decode(scratch_.data(), wanted, dst + produced)) return -1;
         produced += wanted; dataRemaining_ -= wanted * bytesPerFrame_;
-        positionFrames_.fetch_add(wanted, std::memory_order_relaxed);
     }
-    return pacer_.wait(produced, settings_.sampleRate, paced_) ? static_cast<std::ptrdiff_t>(produced) : 0;
+    if (!pacer_.wait(produced, settings_.sampleRate, paced_)) return 0;
+    positionFrames_.store((dataBytes_ - dataRemaining_) / bytesPerFrame_, std::memory_order_relaxed);
+    eof_.store(atEnd, std::memory_order_release);
+    return static_cast<std::ptrdiff_t>(produced);
+}
+std::ptrdiff_t RawIqSource::readBlock(cf32* dst,std::size_t n) {
+    if (!open_) return -1;
+    if (loop_) n=std::min<std::uint64_t>(n,(dataRemaining_ ? dataRemaining_ : dataBytes_)/bytesPerFrame_);
+    return read(dst,n);
 }
 void RawIqSource::rewind() { (void)seek(0.0); }
 bool RawIqSource::seek(double seconds) {
@@ -516,10 +576,12 @@ bool RawIqSource::seek(double seconds) {
     const auto frames = dataBytes_ / bytesPerFrame_;
     // Clamp before converting to avoid overflow near the streamoff limit.
     const auto requested = std::round(std::clamp(seconds, 0.0, durationSeconds()) * settings_.sampleRate);
-    const auto position = requested >= static_cast<double>(frames) ? frames : static_cast<std::uint64_t>(requested);
+    return seekFrame(requested >= static_cast<double>(frames) ? frames : static_cast<std::uint64_t>(requested));
+}
+bool RawIqSource::seekFrame(std::uint64_t position) {
     file_.clear(); file_.seekg(static_cast<std::streamoff>(settings_.dataOffsetBytes + position * bytesPerFrame_));
     if (!file_) { error_ = "RAW IQ 定位失败"; return false; }
-    dataRemaining_ = (frames - position) * bytesPerFrame_;
+    dataRemaining_ = dataBytes_ - position * bytesPerFrame_;
     positionFrames_.store(position, std::memory_order_relaxed);
     eof_.store(false, std::memory_order_release); pacer_.reset(); return true;
 }

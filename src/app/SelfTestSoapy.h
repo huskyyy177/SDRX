@@ -14,6 +14,7 @@
 #include <complex>
 #include <cmath>
 #include <thread>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,6 +22,20 @@
 namespace sdrx::selftest {
 
 inline std::atomic<int> txOpened{}, txActivated{}, txReleased{}, txClosed{}, txWrites{}, duplexReads{}, simultaneousWrites{};
+enum class RxFault { None, Nonfinite, OutOfRange, Throw, Offset, FailRollback };
+inline std::atomic<RxFault> loFault{},gainFault{},ppmFault{},stageFault{},agcFault{};
+inline std::atomic<bool> actualAgc{};
+inline std::atomic<double> actualLo{},actualGain{},actualPpm{};
+inline double injectReadback(std::atomic<RxFault>& fault,double actual) {
+    switch (fault.exchange(RxFault::None)) {
+    case RxFault::Nonfinite: return std::numeric_limits<double>::quiet_NaN();
+    case RxFault::OutOfRange: return 2.1e9;
+    case RxFault::FailRollback: fault=RxFault::Throw; return -5000;
+    case RxFault::Throw: throw std::runtime_error("模拟读回失败");
+    case RxFault::Offset: return actual+20000000;
+    default: return actual;
+    }
+}
 // This factory is registered only by the self-test and GUI smoke-test cases.
 // It does not appear in normal enumeration or touch USB/network hardware.
 class ControllerMockSoapyDevice final : public SoapySDR::Device {
@@ -78,7 +93,10 @@ public:
         if (value < range.minimum() || value > range.maximum()) throw std::runtime_error("模拟驱动频率越界");
         (direction==SOAPY_SDR_TX ? txFrequency_ : frequency_) = std::round(value / 100.0) * 100.0;
     }
-    double getFrequency(int direction, size_t) const override { return direction==SOAPY_SDR_TX ? txFrequency_ : frequency_; }
+    double getFrequency(int direction, size_t) const override {
+        if (direction==SOAPY_SDR_TX) return txFrequency_;
+        actualLo=frequency_; return injectReadback(loFault,frequency_);
+    }
 
     std::vector<std::string> listAntennas(int, size_t) const override {
         return staged() ? std::vector<std::string>{"RX A", "RX B", "拒绝测试端口"} : std::vector<std::string>{"RX"};
@@ -124,7 +142,8 @@ public:
     }
     double getGain(int, size_t) const override {
         if (airspy()) return lna_ + mix_ + vga_;
-        return staged() ? lna_ + vga_ : gain_;
+        actualGain=staged() ? lna_+vga_ : gain_;
+        return injectReadback(gainFault,actualGain);
     }
     void setGain(int, size_t, const std::string& name, double value) override {
         if (airspy()) {
@@ -138,7 +157,7 @@ public:
     }
     double getGain(int, size_t, const std::string& name) const override {
         if (name == "MIX") return mix_;
-        return name == "LNA" ? lna_ : vga_;
+        return injectReadback(stageFault,name == "LNA" ? lna_ : vga_);
     }
 
     SoapySDR::ArgInfoList getSettingInfo() const override {
@@ -185,14 +204,17 @@ public:
         if (!hasGainMode(direction, channel) && enabled) throw std::runtime_error("Controller test device has no hardware AGC");
         automaticGain_ = enabled;
     }
-    bool getGainMode(int, size_t) const override { return automaticGain_; }
+    bool getGainMode(int, size_t) const override {
+        actualAgc=automaticGain_;
+        return injectReadback(agcFault,automaticGain_ ? 1. : 0.)==1.;
+    }
 
     bool hasFrequencyCorrection(int, size_t) const override { return !fixed() && profile_ != "basic"; }
     void setFrequencyCorrection(int direction, size_t channel, double value) override {
         if (!hasFrequencyCorrection(direction, channel) && value != 0.0) throw std::runtime_error("Controller test device has no PPM control");
         ppm_ = std::round(value);
     }
-    double getFrequencyCorrection(int, size_t) const override { return ppm_; }
+    double getFrequencyCorrection(int, size_t) const override { actualPpm=ppm_; return injectReadback(ppmFault,ppm_); }
 
     SoapySDR::Stream* setupStream(int direction, const std::string& format, const std::vector<size_t>&,
                                 const SoapySDR::Kwargs&) override {

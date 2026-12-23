@@ -9,6 +9,7 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QSaveFile>
+#include <atomic>
 #include <QString>
 #include <QVariantList>
 #include <QVector>
@@ -42,17 +43,18 @@ public:
 
     const QVector<BandPlanEntry>& entries() const { return entries_; }
     bool empty() const { return entries_.isEmpty(); }
-    void clear() { entries_.clear(); }
+    void clear() { entries_.clear(); maxEnd_.clear(); }
     bool remove(int index) {
         if (index < 0 || index >= entries_.size()) return false;
-        entries_.removeAt(index);
+        entries_.removeAt(index);reindex();
         return true;
     }
 
     QVector<BandPlanEntry> matching(double frequency) const {
         QVector<BandPlanEntry> result;
         if (!std::isfinite(frequency)) return result;
-        for (const auto& entry : entries_) {
+        for (auto i=firstOverlap(frequency);i<entries_.size();++i) {
+            const auto& entry=entries_[i];
             if (entry.start > frequency) break;
             if (frequency < entry.end) result.append(entry);
         }
@@ -62,16 +64,34 @@ public:
     QVariantList toVariantList() const {
         QVariantList result;
         result.reserve(entries_.size());
-        for (qsizetype i = 0; i < entries_.size(); ++i) {
-            const auto& entry = entries_[i];
-            result.append(QVariantMap{{"index", i}, {"start", entry.start}, {"end", entry.end},
-                {"startHz", entry.start}, {"endHz", entry.end}, {"name", entry.name},
-                {"hasPreset", entry.hasPreset}, {"type", entry.type}, {"mode", entry.mode}, {"bandwidth", entry.bandwidth},
-                {"bandwidthHz", entry.bandwidth}, {"step", entry.step}});
-        }
+        for (qsizetype i=0;i<entries_.size();++i) result.append(label(i));
         return result;
     }
 
+    // Interval starts are sorted. Prefix maxima retain overlaps which begin
+    // before the viewport. Dense views sample across the entire visible span.
+    QVariantList visible(double left,double right,int limit) const {
+        QVariantList result;
+        if (!(right>left) || !std::isfinite(right-left) || limit<1) return result;
+        limit=std::min(limit,200);
+        QVector<qsizetype> indices;
+        for (auto i=firstOverlap(left);i<entries_.size() && entries_[i].start<right;++i)
+            if (entries_[i].end>left) indices.append(i);
+        if (indices.size()>limit) {
+            QVector<qsizetype> bins(limit,-1);
+            for (auto i:indices) {
+                const auto& e=entries_[i];
+                const double middle=(std::max(e.start,left)+std::min(e.end,right))*.5;
+                auto& best=bins[std::clamp(int((middle-left)/(right-left)*limit),0,limit-1)];
+                if (best<0 || (e.hasPreset!=entries_[best].hasPreset ? e.hasPreset :
+                    e.end-e.start<entries_[best].end-entries_[best].start)) best=i;
+            }
+            indices.clear();
+            for (auto i:bins) if (i>=0) indices.append(i);
+        }
+        for (auto i:indices) result.append(label(i));
+        return result;
+    }
     static const QVariantList& referenceLabels() {
         // Common receiving uses in mainland China / ITU Region 3. Equal endpoints
         // mark a channel centre (e.g. ADS-B), not an allocated frequency interval.
@@ -139,7 +159,7 @@ public:
         // Commit only databases whose own saved representation can be reloaded.
         if (encode(imported).size() > maximumFileBytes)
             return fail(error, uiText("合并后的频段数据库超过 8 MiB，无法保存"));
-        entries_ = std::move(imported);
+        entries_ = std::move(imported);reindex();
         return true;
     }
 
@@ -153,13 +173,18 @@ public:
         return importData(bytes, error, append);
     }
 
-    bool saveFile(const QString& path, QString* error = nullptr) const {
+    // A transfer can be cancelled until the atomic replacement begins.
+    enum class WriteState { Preparing, Cancelled, Committing };
+    bool saveFile(const QString& path, QString* error = nullptr, std::atomic<WriteState>* state=nullptr) const {
         if (error) error->clear();
         const QByteArray data = toJson();
         if (data.size() > maximumFileBytes) return fail(error, uiText("频段数据库不得超过 8 MiB"));
         QSaveFile file(path);
         if (!file.open(QIODevice::WriteOnly)) return fail(error, uiText("无法写入频段数据库：%1").arg(file.errorString()));
-        if (file.write(data) != data.size() || !file.commit())
+        if (file.write(data)!=data.size()) return fail(error,uiText("保存频段数据库失败：%1").arg(file.errorString()));
+        auto expected=WriteState::Preparing;
+        if (state && !state->compare_exchange_strong(expected,WriteState::Committing)) {file.cancelWriting();return false;}
+        if (!file.commit())
             return fail(error, uiText("保存频段数据库失败：%1").arg(file.errorString()));
         return true;
     }
@@ -301,6 +326,21 @@ private:
         return true;
     }
 
+    QVariantMap label(qsizetype i) const {
+            const auto& entry = entries_[i];
+            return QVariantMap{{"index", i}, {"start", entry.start}, {"end", entry.end},
+                {"startHz", entry.start}, {"endHz", entry.end}, {"name", entry.name},
+                {"hasPreset", entry.hasPreset}, {"type", entry.type}, {"mode", entry.mode}, {"bandwidth", entry.bandwidth},
+                {"bandwidthHz", entry.bandwidth}, {"step", entry.step}};
+    }
+    qsizetype firstOverlap(double left) const {
+        return std::upper_bound(maxEnd_.cbegin(),maxEnd_.cend(),left)-maxEnd_.cbegin();
+    }
+    void reindex() {
+        maxEnd_.resize(entries_.size());double highest=0;
+        for (qsizetype i=0;i<entries_.size();++i) maxEnd_[i]=highest=std::max(highest,entries_[i].end);
+    }
+    QVector<double> maxEnd_;
     QVector<BandPlanEntry> entries_;
 };
 

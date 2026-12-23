@@ -10,7 +10,7 @@
 
 int main(int argc, char** argv) {
     if (argc < 9) {
-        std::cerr << "sdrx_rx_replay input cu8|cf32 sample_rate offset_hz WFM|AM width_hz bypass|echo|sync|fade output_prefix [--dump-if] [--if-notch offset_hz width_hz]\n";
+        std::cerr << "sdrx_rx_replay input cu8|cf32 sample_rate offset_hz WFM|AM width_hz bypass|echo|sync|fade output_prefix [--dump-if] [--exercise] [--if-notch offset_hz width_hz]\n";
         return 2;
     }
     try {
@@ -22,10 +22,14 @@ int main(int argc, char** argv) {
         p.mode=sdrx::demodModeFromString(mode); p.offsetHz=std::stod(argv[4]); p.bandwidthHz=std::stod(argv[6]);
         p.multipath=feature=="echo"; p.lockCarrier=feature=="sync" || feature=="fade";
         p.antiFading=p.stickyLock=feature=="fade"; p.deemphasisUs=50; p.squelchEnabled=false;
-        bool writeIf = false;
+        p.rdsEnabled=mode=="WFM";
+        p.tunedHz=95000000;
+        p.agc=false;p.volume=.7;p.wfmStereo=true;
+        bool writeIf = false, exercise=false;
         for (int i = 9; i < argc; ++i) {
             const std::string option = argv[i];
             if (option == "--dump-if") writeIf = true;
+            else if (option=="--exercise") exercise=true;
             else if (option == "--if-notch" && i + 2 < argc) {
                 const double offset = std::stod(argv[++i]);
                 const double width = std::stod(argv[++i]);
@@ -43,7 +47,7 @@ int main(int argc, char** argv) {
         if (writeIf) ifOutput.open(prefix+".if", std::ios::binary);
         if (mode=="WFM") mpx.open(prefix+".mpx",std::ios::binary);
         if (!input || !audio || !stats || (writeIf && !ifOutput) || (mode=="WFM" && !mpx)) throw std::runtime_error("unable to open replay files");
-        stats << "input_samples,if_rate,channel_dbfs,locked,blend\n";
+        stats << "input_samples,if_rate,channel_dbfs,locked,blend,rds_pi,rds_groups,rds_bad,audio_frames\n";
         std::vector<sdrx::cf32> iq(16384);
         std::vector<unsigned char> bytes(iq.size()*2);
         std::vector<float> lr;
@@ -56,6 +60,14 @@ int main(int argc, char** argv) {
             const auto n=static_cast<std::size_t>(input.gcount())/stride;
             if (!n) break;
             if (format=="cu8") for (std::size_t i=0;i<n;++i) iq[i] = {(bytes[2*i]-127.5f)/128,(bytes[2*i+1]-127.5f)/128};
+            if (exercise) {
+                const auto phase=int(total*4/rate);
+                p.squelchEnabled=(phase%2)==1;
+                p.squelchDb=-120;
+                p.notchEnabled=phase%3==1;p.notchHz=3300;
+                p.noiseReduction=phase%4>=2;p.noiseReductionStrength=.15;
+                demod.setParams(p);
+            }
             demod.processStereo(iq.data(),n,lr);
             if (writeIf) {
                 const auto& channel = demod.processedIf();
@@ -67,7 +79,9 @@ int main(int argc, char** argv) {
                 mpx.write(reinterpret_cast<const char*>(multiplex.data()),multiplex.size()*sizeof(float));
             }
             total+=n;
-            stats << total << ',' << demod.channelRate() << ',' << demod.channelPowerDb() << ',' << demod.stereoLocked() << ',' << demod.stereoBlend() << '\n';
+            const auto rds=demod.rdsStatus();
+            stats << total << ',' << demod.channelRate() << ',' << demod.channelPowerDb() << ',' << demod.stereoLocked() << ',' << demod.stereoBlend()
+                  << ',' << rds.pi << ',' << rds.goodGroups << ',' << rds.badBlocks << ',' << lr.size()/2 << '\n';
         }
         if (!total || !audio || !stats || (writeIf && !ifOutput) || (mode=="WFM" && !mpx)) throw std::runtime_error("empty input or failed output write");
         std::cout << (sdrx::detail::firKernels().avx2 ? "AVX2" : "scalar FIR") << ", " << total << " IQ samples\n";

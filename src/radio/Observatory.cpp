@@ -13,14 +13,13 @@ Observatory::Observatory(Observation mode,double rate,double center,double bandw
     : mode_(mode),rate_(rate),center_(center),bandwidth_(bandwidth),
       windowCount_(std::max<size_t>(1,size_t(std::ceil(seconds*rate/bins)))),file_(path) {
     for(size_t i=0;i<bins;++i) { hann_[i]=float(.5-.5*std::cos(kTwoPi*i/bins)); norm_+=hann_[i]*hann_[i]; }
-    if(!file_.open(QIODevice::WriteOnly|QIODevice::NewOnly)) throw std::runtime_error(file_.errorString().toStdString());
     QByteArray header="processing_utc,sample_seconds,center_hz,input_rate_hz,bandwidth_hz,integration_s,channel_dbfs";
     if(mode_==Observation::Hydrogen) {
         header+=",peak_hz,topocentric_km_s,peak_over_band_edge_db";
         for(size_t i=0;i<bins;++i) header+=",bin_"+QByteArray::number(center_+(double(i)-bins/2)*rate_/bins,'f',2)+"_hz_dbfs";
     }
     header+='\n';
-    if(file_.write(header)!=header.size()) throw std::runtime_error(file_.errorString().toStdString());
+    file_.append(std::move(header));
 }
 Measurement Observatory::publish() {
     Measurement m{};m.elapsed=samples_/rate_;m.powerDb=db(energy_/(bins*count_));
@@ -48,7 +47,7 @@ Measurement Observatory::publish() {
         for(size_t i=0;i<bins;++i) add(db(sum_[(i+bins/2)%bins]*scale));
     }
     row+='\n';
-    if(file_.write(row)!=row.size() || !file_.flush()) throw std::runtime_error(file_.errorString().toStdString());
+    file_.append(std::move(row));
     m.summary=summary.toStdString();
     count_=0; energy_=0; sum_.fill(0); return m;
 }

@@ -1,4 +1,5 @@
 #include "core/NetworkIqSource.h"
+#include "core/StreamSequence.h"
 
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -204,6 +205,8 @@ bool NetworkIqSource::setCenterFrequency(double hz) {
     }
     error_.clear();
     if (requestedCenter_.exchange(frequency) != frequency) {
+        ++tuneVersion_;status_.tune.pending=true;status_.tune.roundTripMs=status_.tune.settleMs=-1;
+        status_.tune.discarded+=queue_.readAvailable();
         ready_.store(false);
         queue_.reset();
     }
@@ -219,13 +222,33 @@ std::ptrdiff_t NetworkIqSource::read(cf32* dst, std::size_t count) {
     return static_cast<std::ptrdiff_t>(received);
 }
 
-void NetworkIqSource::publish(const cf32* samples, std::size_t count, std::uint64_t center) {
+void NetworkIqSource::discard(std::size_t count) {
+    std::lock_guard lock(mutex_);status_.tune.discarded+=count;
+}
+void NetworkIqSource::publish(const cf32* samples,std::size_t count,std::uint64_t center,
+                              std::uint64_t version,SampleGap gap,double settlingMs) {
     const std::lock_guard lock(mutex_);
-    if (stopping_.load() || failed_.load() || (status_.canTune && requestedCenter_.load() != center)) return;
+    if (stopping_.load() || failed_.load()) return;
+    if (requestedCenter_.load()!=center || version!=tuneVersion_) {
+        status_.tune.discarded+=count;return;
+    }
     streamCenter_.store(center);
-    const auto written = queue_.write(samples, count);
-    dropped_.fetch_add(count - written);
-    if (written) ready_.store(true);
+    if (gap.has(Gap::SenderRestart)) {
+        ++status_.tune.restarts;
+        status_.tune.discarded+=queue_.readAvailable();queue_.reset();
+    }
+    if (gap.has(Gap::NetworkPacket)) {
+        lostPackets_.fetch_add(gap.frames);
+        if (gap.unknown) status_.tune.unknownPackets+=gap.frames;
+        dropped_.fetch_add(gap.samples);
+    }
+    queue_.mark(gap);
+    const auto written=queue_.write(samples,count);
+    dropped_.fetch_add(count-written);
+    if (written) {
+        if (status_.tune.pending) status_.tune.settleMs=settlingMs;
+        status_.tune.pending=false;ready_.store(true);
+    }
 }
 
 void NetworkIqSource::runSpyServer() {
@@ -234,7 +257,10 @@ void NetworkIqSource::runSpyServer() {
     socket.setProxy(QNetworkProxy::NoProxy);
     socket.setReadBufferSize(maxSpyBody + 20);
     QTimer watch;
-    QElapsedTimer activity, settling;
+    QElapsedTimer activity, tuneTimer;
+    IqSequence iqSeq(IqSequence::Format::Spy32);
+    bool awaiting=false;
+    std::uint64_t version=0;
     activity.start();
     QByteArray deviceInfo, sync;
     std::vector<cf32> samples;
@@ -276,6 +302,7 @@ void NetworkIqSource::runSpyServer() {
         if (hi < lo) { disconnect("SpyServer 没有可用的调谐范围"); return; }
         {
             const std::lock_guard lock(mutex_);
+            version=tuneVersion_;
             center = canTune ? std::clamp<quint64>(requestedCenter_.load(), lo, hi) : state(12);
             if (center == 0) center = state(8);
             if (center != 0) requestedCenter_.store(center);
@@ -300,6 +327,8 @@ void NetworkIqSource::runSpyServer() {
         }
         commands += spySetting(103, 0); // No client boost. Integer IQ carries the server's digital gain in the header.
         commands += spySetting(1, 1);
+        awaiting=canTune && center!=(state(12)?state(12):state(8));
+        tuneTimer.start();
         started = send(socket, commands);
         if (!started) disconnect("无法设置 SpyServer IQ 流");
     };
@@ -316,6 +345,7 @@ void NetworkIqSource::runSpyServer() {
             const auto protocol = qFromLittleEndian<quint32>(header.constData());
             const auto type = qFromLittleEndian<quint32>(header.constData() + 4);
             const auto stream = qFromLittleEndian<quint32>(header.constData() + 8);
+            const auto sequence=qFromLittleEndian<quint32>(header.constData()+12);
             const auto size = qFromLittleEndian<quint32>(header.constData() + 16);
             if ((protocol >> 24) != 2u || size > maxSpyBody) { disconnect("SpyServer 协议版本或消息长度无效"); return; }
             if (socket.bytesAvailable() < 20 + static_cast<qint64>(size)) return;
@@ -335,12 +365,15 @@ void NetworkIqSource::runSpyServer() {
                     status_.minFrequency = lo;
                     status_.maxFrequency = hi;
                 }
-                if (!canTune && iqCenter && (center != iqCenter || requestedCenter_.load() != iqCenter)) {
-                    center = iqCenter;
-                    requestedCenter_.store(center);
-                    queue_.reset();
-                    ready_.store(false);
-                    settling.invalidate();
+                if (!canTune && iqCenter && (center!=iqCenter || requestedCenter_!=iqCenter || awaiting)) {
+                    center=iqCenter;requestedCenter_=center;version=++tuneVersion_;
+                    status_.tune.discarded+=queue_.readAvailable();
+                    queue_.reset();ready_=false;awaiting=false;
+                    status_.tune.pending=true;status_.tune.roundTripMs=-1;tuneTimer.start();
+                    iqSeq.reset();
+                } else if (awaiting && iqCenter==center && version==tuneVersion_) {
+                    awaiting=false;status_.tune.roundTripMs=tuneTimer.nsecsElapsed()/1.e6;
+                    iqSeq.reset();
                 }
             }
             else if (started && stream == 1 && message >= 100 && message <= 103) {
@@ -350,8 +383,9 @@ void NetworkIqSource::runSpyServer() {
                 if (!decodeIq(body, 0, width, scale, samples)) { disconnect("SpyServer IQ 数据长度无效"); return; }
                 receivedIq = true;
                 activity.restart();
-                if (!settling.isValid() || settling.elapsed() >= tuneSettleMs)
-                    publish(samples.data(), samples.size(), center);
+                if (awaiting) {discard(samples.size());continue;}
+                const auto observed=iqSeq.next(sequence,samples.size());
+                if (observed.accept) publish(samples.data(),samples.size(),center,version,observed.gap,tuneTimer.elapsed());
             }
         }
     });
@@ -363,10 +397,13 @@ void NetworkIqSource::runSpyServer() {
             return;
         }
         const auto target = requestedCenter_.load();
-        if (started && canTune && target != center) {
+        if (awaiting && tuneTimer.elapsed()>handshakeTimeoutMs) {
+            disconnect("SpyServer 未确认请求的频率，已丢弃待定期间的 I/Q");return;
+        }
+        if (started && canTune && (target!=center || version!=tuneVersion_)) {
             if (!send(socket, spySetting(101, static_cast<quint32>(target)))) { disconnect("SpyServer 调谐命令发送失败"); return; }
-            center = target;
-            settling.start();
+            center=target;version=tuneVersion_;awaiting=true;
+            tuneTimer.start();
         }
     });
     socket.connectToHost(QString::fromStdString(spySettings_.host), static_cast<quint16>(spySettings_.port));
@@ -392,7 +429,8 @@ void NetworkIqSource::runRfspace() {
     const int width = rfSettings_.bits / 8;
     quint64 center = 0;
     std::optional<quint64> pendingTune;
-    std::optional<quint16> lastPacket;
+    IqSequence iqSeq(IqSequence::Format::NetSdr16);
+    std::uint64_t version=0;
     std::vector<cf32> samples;
     bool started = false;
     bool receivedIq = false;
@@ -400,6 +438,7 @@ void NetworkIqSource::runRfspace() {
     const auto disconnect = [&](const std::string& message) { fail(message); loop.quit(); };
     const auto requestTune = [&](quint64 hz) {
         if (!send(tcp, rfTune(hz))) return false;
+        version=tuneVersion_;
         pendingTune = hz;
         tuneTimer.start();
         return true;
@@ -445,9 +484,13 @@ void NetworkIqSource::runRfspace() {
                     return;
                 }
                 const std::lock_guard lock(mutex_);
-                if (requestedCenter_.load() == pendingTune.value_or(center)) requestedCenter_.store(actual);
+                if (pendingTune && *pendingTune!=center && actual==center) continue; // delayed echo of the old LO
+                if (version==tuneVersion_ && requestedCenter_.load()==pendingTune.value_or(center)) requestedCenter_.store(actual);
                 if (center != actual || pendingTune) {
-                    center = actual;
+                    center=actual;
+                    status_.tune.pending=true;
+                    status_.tune.discarded+=queue_.readAvailable();
+                    if (version==tuneVersion_) status_.tune.roundTripMs=pendingTune ? tuneTimer.nsecsElapsed()/1.e6 : -1;
                     queue_.reset();
                     ready_.store(false);
                     settling.start();
@@ -492,24 +535,12 @@ void NetworkIqSource::runRfspace() {
             if (!knownPacketSize) continue;
             if (!decodeIq(bytes, 4, width, 1.0f, samples)) continue;
             const auto sequence = qFromLittleEndian<quint16>(bytes.constData() + 2);
-            if (lastPacket) {
-                // NetSDR reserves zero for the first packet. Its steady-state
-                // sequence wraps from 65535 straight to 1.
-                if (sequence == 0 || sequence == *lastPacket) continue;
-                const int distance = sequence > *lastPacket ? sequence - *lastPacket
-                                                          : sequence + 65535 - *lastPacket;
-                if (distance > 32767) continue; // Late packet.
-                if (distance > 1) {
-                    const auto missing = static_cast<std::uint64_t>(distance - 1);
-                    lostPackets_.fetch_add(missing);
-                    dropped_.fetch_add(missing * samples.size());
-                }
+            receivedIq=true;activity.restart();
+            if (pendingTune || !center || !settling.isValid() || settling.elapsed()<tuneSettleMs) {
+                discard(samples.size());continue;
             }
-            lastPacket = sequence;
-            receivedIq = true;
-            activity.restart();
-            if (!pendingTune && center && settling.elapsed() >= tuneSettleMs)
-                publish(samples.data(), samples.size(), center);
+            const auto observed=iqSeq.next(sequence,samples.size());
+            if (observed.accept) publish(samples.data(),samples.size(),center,version,observed.gap,tuneTimer.elapsed());
         }
     });
     QObject::connect(&tcp, &QTcpSocket::errorOccurred, &loop, [&] { disconnect(tcp.errorString().toStdString()); });
@@ -525,7 +556,7 @@ void NetworkIqSource::runRfspace() {
             disconnect("RFSPACE 调谐确认超时");
             return;
         }
-        if (!pendingTune && target != center && !requestTune(target)) {
+        if (!pendingTune && (target!=center || version!=tuneVersion_) && !requestTune(target)) {
             disconnect("RFSPACE 调谐命令发送失败");
             return;
         }

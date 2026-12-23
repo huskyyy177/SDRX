@@ -28,6 +28,7 @@ public:
     std::ptrdiff_t read(cf32* dst, std::size_t count) override;
     bool setCenterFrequency(double hz) override;
     bool ready() const override;
+    std::optional<SampleGap> lastReadGap() const override;
     std::uint64_t droppedSamples() const override;
     std::string lastError() const override;
 private:

@@ -1,4 +1,7 @@
 #include "app/SigMfImport.h"
+#include "core/IqTrigger.h"
+#include "core/CoherentCapture.h"
+#include <random>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -194,4 +197,110 @@ TEST_CASE("Changing capture centers, clocks and headers selects the requested Si
     REQUIRE(output[0] == cf32(.5f,-.5f)); REQUIRE(output[1] == output[0]);
     REQUIRE(rx.seek(0)); REQUIRE(rx.read(output.data(),1) == 1); REQUIRE(output[0] == cf32(.5f,-.5f));
     REQUIRE_FALSE(meta.select(2,0)); REQUIRE_FALSE(meta.select(1,2));
+}
+
+TEST_CASE("IQ trigger aligns tracks to absolute positions and reopens both SigMF files","[trigger]") {
+    QTemporaryDir dir;
+    const auto path=dir.filePath("burst.sigmf-data");
+    TriggerOptions o;
+    o.widthUs=500;o.threshold=-12;
+    IqTrigger trigger(10000,o);
+    std::vector<cf32> input(10500,cf32(.05f,0));
+    input[2500]={1,0}; // too short
+    for(int i=4500;i<4510;++i) input[i]={0,.8f};
+    RfBlockState rf{95000000,0,1000000000,100000,1,1};
+    rf.captureUtcNs=1730000000000000000LL;
+    for (int j=0;j<10500;j+=500)
+        trigger.push(std::span(input).subspan(j,500),10000,advanceRf(rf,j,10000));
+    auto c=trigger.clip();
+    REQUIRE(c);
+    REQUIRE_FALSE(trigger.armed());
+    REQUIRE(c->iq.size()==7000);
+    REQUIRE(c->marker==2000);
+    REQUIRE(c->absolute==104500);
+    REQUIRE(*c->first.sourceIndex==102500);
+    REQUIRE(*c->first.captureUtcNs==*rf.captureUtcNs+250000000);
+    REQUIRE(c->at(2000)==cf32(0,.8f));
+    std::atomic_bool cancel=true;
+    REQUIRE_FALSE(c->save(path,cancel).isEmpty());
+    REQUIRE_FALSE(QFile::exists(path));
+    cancel=false;
+    REQUIRE(c->save(path,cancel).isEmpty());
+    REQUIRE_FALSE(c->save(path,cancel).isEmpty());
+    SigMfMetadata meta;
+    QString error;
+    const auto metadata=dir.filePath("burst.sigmf-meta");
+    REQUIRE(loadSigMfMetadata(metadata,meta,&error));
+    RawIqSource replay(meta.dataPath,meta.settings,false,false);
+    REQUIRE(replay.isOpen());
+    std::vector<cf32> decoded(7000);
+    REQUIRE(replay.read(decoded.data(),decoded.size())==decoded.size());
+    REQUIRE(std::equal(decoded.begin(),decoded.end(),input.begin()+2500));
+    QFile f(metadata);REQUIRE(f.open(QIODevice::ReadOnly));
+    const auto mark=QJsonDocument::fromJson(f.readAll()).object()["annotations"].toArray().last().toObject();
+    REQUIRE(mark["core:sample_start"].toInt()==2000);
+    REQUIRE(mark["sdrx:trigger"].toObject()["absolute_sample"].toString()=="104500");
+}
+TEST_CASE("IQ trigger rejects gaps and enforces edge width hold and pinned buffers","[trigger]") {
+    TriggerOptions o;
+    o.edge=TriggerOptions::Edge::Falling;o.threshold=-12;o.widthUs=2000;o.holdMs=1500;o.single=false;
+    IqTrigger t(1000,o);
+    std::vector<cf32> x(4000,cf32(1,0));
+    for(int p:{300,900,1800,2500}) x[p]=x[p+1]={0,0};
+    RfBlockState rf{95000000,0,{},0,1,1};
+    t.push(std::span(x).first(500),1000,rf);
+    REQUIRE_FALSE(t.clip());
+    auto boundary=advanceRf(rf,500,1000);
+    boundary.gap.add(Gap::Device,0);
+    t.push(std::span(x).subspan(500,1400),1000,boundary);
+    REQUIRE(t.resets()==1);
+    const auto first=t.clip();
+    REQUIRE(first); REQUIRE(first->absolute==900);
+    t.push(std::span(x).subspan(1900),1000,advanceRf(rf,1900,1000));
+    REQUIRE(t.clip()->number==2);
+    REQUIRE(t.clip()->absolute==2500);
+    REQUIRE(first->absolute==900);
+    REQUIRE(first->at(200)==cf32{});
+    REQUIRE(t.armed());
+    t.push(std::span(x).first(20),2000,rf);
+    REQUIRE_FALSE(t.armed());
+}
+
+TEST_CASE("Synchronous raw RX captures measure delay and phase and reject slips","[coherent]") {
+    constexpr auto n=CoherentCapture::length;
+    std::mt19937 gen(1);
+    std::normal_distribution<float> noise(0,.12f);
+    std::vector<cf32> a(n),b(n);
+    for (auto& z:a) z={noise(gen),noise(gen)};
+    for (std::size_t i=7;i<n;++i) b[i]=a[i-7]*std::polar(.8f,.5f);
+    CoherentCapture capture;
+    constexpr std::int64_t utc=1720000000000000000LL;
+    for (std::size_t i=0;i<n;i+=4096) capture.feed(std::span(a).subspan(i,4096),std::span(b).subspan(i,4096),
+        2048000,95000000,utc+int(i/4096)*2000000);
+    REQUIRE(capture.state()==CoherentCapture::State::Complete);
+    auto estimate=capture.estimate();
+    REQUIRE(estimate.locked);
+    REQUIRE(estimate.delay==7);
+    REQUIRE(std::abs(estimate.phaseDegrees-28.6479)<.01);
+    REQUIRE(estimate.correlation>.9999);
+    QTemporaryDir dir;
+    auto path=dir.filePath("dual.sigmf-data");
+    REQUIRE(capture.save(path,0,1,estimate).isEmpty());
+    REQUIRE_FALSE(capture.save(path,0,1,estimate).isEmpty());
+    QFile file(path);REQUIRE(file.open(QIODevice::ReadOnly));
+    std::vector<cf32> ab(2*n);
+    REQUIRE(file.read(reinterpret_cast<char*>(ab.data()),2*n*sizeof(cf32))==2*n*sizeof(cf32));
+    for (std::size_t i=0;i<n;++i) if (ab[i*2]!=a[i] || ab[i*2+1]!=b[i]) FAIL("Crossed RX samples");
+    CoherentCapture slip;
+    for (std::size_t i=n/2;i<n;++i) b[i]*=cf32(0,1);
+    slip.feed(a,b,2048000,95000000,{});
+    REQUIRE_FALSE(slip.estimate().locked);
+    CoherentCapture gap;
+    gap.feed(std::span(a).first(4096),std::span(b).first(4096),2048000,95000000,0);
+    gap.feed(a,b,2048000,95000000,3000000);
+    REQUIRE(gap.state()==CoherentCapture::State::Lost);
+    std::fill(a.begin(),a.end(),cf32(.5f,0));
+    CoherentCapture ambiguous;
+    ambiguous.feed(a,a,2048000,95000000,{});
+    REQUIRE_FALSE(ambiguous.estimate().locked);
 }

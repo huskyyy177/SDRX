@@ -47,6 +47,10 @@ set(SDRX_CORE_SOURCES
     radio/NativeChannel.cpp
     radio/AngelVoice.cpp
     core/SampleSource.cpp
+    core/RecordingTimeline.cpp
+    core/BurstCapture.cpp
+    core/IqTrigger.cpp
+    core/CoherentCapture.cpp
     core/SoapySource.cpp
     core/RtlTcpSource.cpp
     core/NetworkIqSource.cpp
@@ -61,6 +65,7 @@ set(SDRX_CORE_SOURCES
     dsp/SimdAvx2.cpp
     dsp/GpuFft.cpp
     dsp/SpectrumEngine.cpp
+    dsp/SpectrumDensity.cpp
     dsp/Fir.cpp
     dsp/Resampler.cpp
     dsp/ChannelProbe.cpp
@@ -85,11 +90,10 @@ set(SDRX_CORE_SOURCES
 )
 
 find_package(xsimd CONFIG REQUIRED)
-find_package(pffft CONFIG REQUIRED)
 add_library(sdrx_core STATIC ${SDRX_CORE_SOURCES})
 target_include_directories(sdrx_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${CMAKE_SOURCE_DIR}/third_party/vst3-api")
 target_link_libraries(sdrx_core PUBLIC spdlog::spdlog tomlplusplus::tomlplusplus
-                                  PRIVATE xsimd pffft::pffft Qt6::Network sdrx_orbit sdrx_ft8)
+                                  PRIVATE xsimd FFTW3::fftw3f Qt6::Network sdrx_orbit sdrx_ft8)
 if(SDRX_WITH_LIQUID AND WIN32)
     target_compile_definitions(sdrx_core PRIVATE SDRX_WITH_LIQUID=1)
 else()
@@ -126,6 +130,8 @@ set(SDRX_QML_FILES
     "${CMAKE_SOURCE_DIR}/qml/components/ControlDeck.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/SoapyControls.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/DiagnosticsDrawer.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/ReceiverCheck.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/PluginList.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/FlatButton.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/FrequencyDialog.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/FrequencyWheelField.qml"
@@ -135,6 +141,8 @@ set(SDRX_QML_FILES
     "${CMAKE_SOURCE_DIR}/qml/components/NumberField.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/InputField.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/SignalTools.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/SpectrumDensityView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/TriggerView.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/ProbePlot.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/ChannelPlot.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/SettingsDialog.qml"
@@ -168,6 +176,7 @@ qt_add_executable(sdrx
     app/AppController.cpp
     app/StationInstruments.cpp
     app/AppControllerDevice.cpp
+    app/ReceiverCheck.cpp
     app/AppControllerSource.cpp
     app/AppControllerFileSource.cpp
     app/AppControllerRecording.cpp
@@ -185,8 +194,10 @@ qt_add_executable(sdrx
     app/RemoteControl.cpp
     app/AppControllerTdoa.cpp
     app/AppControllerAnalysis.cpp
+    app/AppControllerTrigger.cpp
     app/AppControllerSettings.cpp
     app/SmokeTest.cpp
+    app/ReceiverBench.cpp
     ui/EarthSurface.cpp
     ui/RasterTiles.cpp
     ui/ProgrammeGuide.cpp

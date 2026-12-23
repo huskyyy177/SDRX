@@ -21,6 +21,7 @@ struct Message {
     std::optional<double> latitude, longitude;
     std::optional<double> radial; // VOR magnetic radial from the transmitting beacon.
     TrafficInfo traffic;
+    std::optional<std::int64_t> receptionMs; // from start of the contiguous decoder stream
     std::optional<int> audioOffsetHz; // FT8 offset from the dial frequency.
 };
 using Report = std::function<void(Message)>;

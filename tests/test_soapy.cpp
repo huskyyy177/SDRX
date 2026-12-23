@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <future>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -13,6 +14,7 @@
 #if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
 #include <SoapySDR/Constants.h>
 #include <SoapySDR/Device.hpp>
+#include <SoapySDR/Errors.hpp>
 #include <SoapySDR/Registry.hpp>
 #include <SoapySDR/Version.h>
 
@@ -31,7 +33,9 @@ public:
     explicit MockSoapyDevice(const SoapySDR::Kwargs& args)
         : controls_(args.find("profile") == args.end() || args.at("profile") != "basic"),
           gainControl_(args.find("profile") == args.end() || args.at("profile") != "no_gain"),
-          dual_(args.contains("profile") && args.at("profile")=="dual") {
+          dual_(args.contains("profile") && args.at("profile")=="dual"),
+          overflow_(args.contains("profile") && args.at("profile")=="overflow"),
+          jump_(args.contains("profile") && args.at("profile")=="jump") {
         ++liveMockDevices;
     }
     ~MockSoapyDevice() override { --liveMockDevices; }
@@ -102,10 +106,17 @@ public:
     int activateStream(SoapySDR::Stream*, int, long long, size_t) override { return 0; }
     int deactivateStream(SoapySDR::Stream*, int, long long) override { return 0; }
     int readStream(SoapySDR::Stream*, void* const* buffers, size_t count, int& flags, long long& timeNs, long) override {
+        if (overflow_) {
+            // 101 loud samples, one unknown-length gap, then 202 quiet samples.
+            if (readCount_ == 1) { ++readCount_; return SOAPY_SDR_OVERFLOW; }
+            if (readCount_ >= 4) return SOAPY_SDR_TIMEOUT;
+        }
         count = std::min<std::size_t>(count, 101);
         flags = readCount_ < 2 ? SOAPY_SDR_HAS_TIME : 0;
-        timeNs = 123456789000LL + std::llround(readCount_ * 101.e9 / rate_); ++readCount_;
-        std::fill_n(static_cast<sdrx::cf32*>(buffers[0]), count, sdrx::cf32(.25f,-.25f));
+        timeNs = 123456789000LL + std::llround(readCount_ * (jump_ ? 128.e9 : 101.e9) / rate_); ++readCount_;
+        const auto value = jump_ ? sdrx::cf32(readCount_==1 ? 1.f : 0.f) :
+            overflow_ ? sdrx::cf32(readCount_ == 1 ? 1.f : .125f) : sdrx::cf32(.25f,-.25f);
+        std::fill_n(static_cast<sdrx::cf32*>(buffers[0]), count, value);
         if (dual_ && mockChannels.size()==2) std::fill_n(static_cast<sdrx::cf32*>(buffers[1]),count,sdrx::cf32(1,0));
         return int(count);
     }
@@ -115,7 +126,7 @@ private:
     unsigned readCount_ = 0;
     bool controls_;
     bool gainControl_;
-    bool dual_; std::string clock_="internal",time_="internal";
+    bool dual_, overflow_, jump_; std::string clock_="internal",time_="internal";
     bool automaticGain_ = false;
     double rate_ = 6000000, frequency_ = 100000000, gain_ = 20, ppm_ = 0;
     std::map<std::string, std::string> options_{{"direct_samp", "0"}, {"digital_agc", "false"},
@@ -150,6 +161,20 @@ sdrx::SoapySourceSettings mockSettings(const std::string& profile = "full") {
 #endif
 
 using namespace sdrx;
+
+TEST_CASE("RTL gain steps use the signed tuner range, not the normalized total", "[soapy][gain]") {
+    SoapyGainStage stage{"TUNER", {-9.9,19.7,0.}, {}};
+    stage.readTenths("-99,-73,-65,-63,-60,-58,-54,58,61,63,65,67,68,70,71,179,181,182,184,186,188,191,197");
+    REQUIRE(stage.steps.size() == 23);
+    CHECK(stage.steps.front() == -9.9);
+    CHECK(stage.steps[21] == 19.1);
+    CHECK(stage.steps.back() == 19.7);
+    for (const auto* invalid : {"", "-99,,197", "-99,-99,197", "-99,197,", "0,197", "-99,198",
+                                "-99,60x,197", "-99,2147483648,197", "-99,63,62,197"}) {
+        stage.readTenths(invalid);
+        CHECK(stage.steps.empty());
+    }
+}
 
 TEST_CASE("Receiver has no hardware readback for a generated source", "[engine][soapy]") {
     ReceiverEngine engine(std::make_unique<DemoSource>(DemoMode::NfmTone, 240000, false), {}, {}, nullptr);
@@ -190,6 +215,48 @@ TEST_CASE("Soapy sample rate metadata distinguishes discrete and continuous choi
 }
 
 #if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+TEST_CASE("Driver overflow breaks the FFT and IQ history even with preroll disabled", "[soapy][engine][fft]") {
+    registerMockDevice();
+    auto settings = mockSettings("overflow");
+    settings.sampleRate = 6000000;
+    auto source = std::make_unique<SoapySource>(settings);
+    REQUIRE(source->isOpen());
+    std::promise<float> firstPeak;
+    auto first = firstPeak.get_future();
+    ReceiverEngine engine(std::move(source), {128, WindowType::Rectangular, 0.f}, {}, nullptr);
+    engine.enableHistory(true);
+    engine.setFrameCallback([&](auto frame) {
+        if (frame->sequence == 1) firstPeak.set_value(frame->peakDb);
+    });
+    REQUIRE(engine.start(false));
+    REQUIRE(first.wait_for(std::chrono::seconds(3)) == std::future_status::ready);
+    REQUIRE(first.get() == Catch::Approx(20. * std::log10(.125)).margin(.0001));
+    const auto stats = engine.stats();
+    REQUIRE(stats.sourceOverflows == 1);
+    REQUIRE(stats.samplesDropped == 0); // The driver supplies no sample count.
+    REQUIRE(stats.spectrumFrames == 1);
+    REQUIRE(engine.snapshotHistory().iq.size() == 202);
+    engine.stop();
+}
+
+TEST_CASE("Hardware clock jumps reset software decimators before the first new sample","[soapy][gaps]") {
+    registerMockDevice();
+    auto settings=mockSettings("jump"); settings.decimation=4;
+    SoapySource source(settings); REQUIRE(source.start());
+    std::array<cf32,128> block;
+    REQUIRE(source.read(block.data(),block.size())==26);
+    REQUIRE(std::abs(block[25])>.01);
+    const auto count=source.read(block.data(),block.size());
+    REQUIRE(count==26);
+    auto gap=source.lastReadGap();
+    REQUIRE(gap);
+    CHECK(gap->has(Gap::Clock));
+    CHECK(gap->samples==6);
+    CHECK_FALSE(gap->unknown);
+    CHECK(std::all_of(block.begin(),block.begin()+count,[](cf32 x){return x==cf32{};}));
+    source.stop();
+}
+
 TEST_CASE("Soapy block clocks follow the driver flag and the phase and delay of software decimation", "[soapy][recording]") {
     registerMockDevice();
     for (unsigned factor : {1u, 4u}) {
@@ -290,6 +357,23 @@ TEST_CASE("Soapy opens high-rate devices and reports actual driver settings", "[
     REQUIRE(source.settings().gain == Catch::Approx(20.5));
     REQUIRE(source.setFrequencyCorrection(-1.7));
     REQUIRE(source.settings().frequencyCorrection == Catch::Approx(-2));
+}
+
+TEST_CASE("Soapy admits only actual centers fitting the requested passband", "[engine][soapy]") {
+    registerMockDevice();
+    auto hw=std::make_unique<SoapySource>(mockSettings());
+    REQUIRE(hw->isOpen());
+    ReceiverEngine engine(std::move(hw),{},{},nullptr);
+    double committed=0;
+    auto commit=[&](double hz){ committed=hz; };
+    SoapyRetune limits{145000020.,145000050.};
+    REQUIRE_FALSE(engine.setCenterFrequency(145000023.,limits,commit));
+    REQUIRE(committed==0);
+    REQUIRE(engine.sourceInfo().centerFrequency==100000000.);
+    limits.minimum=145000000.;
+    REQUIRE(engine.setCenterFrequency(145000023.,limits,commit));
+    REQUIRE(committed==145000000.);
+    REQUIRE(engine.deviceSettings()->centerFrequency==committed);
 }
 
 TEST_CASE("Receiver copies actual quantized hardware settings after controls", "[engine][soapy]") {

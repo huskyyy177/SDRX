@@ -50,7 +50,7 @@ bool RtlTcpSource::start(std::string* error) {
     }
     {
         const std::lock_guard lock(queueMutex_);
-        queue_.reset();
+        queue_.reset();tune_={true,true,true};readCenter_=0;
     }
     failed_.store(false, std::memory_order_release);
     dropped_.store(0, std::memory_order_relaxed);
@@ -87,7 +87,9 @@ std::ptrdiff_t RtlTcpSource::read(cf32* dst, std::size_t maxSamples) {
     if (stopRequested_.load(std::memory_order_acquire)) return 0;
     if (failed_.load(std::memory_order_acquire)) return -1;
     const std::lock_guard lock(queueMutex_);
-    return static_cast<std::ptrdiff_t>(queue_.read(dst, maxSamples));
+    const auto count=queue_.read(dst,maxSamples);
+    if (count) readCenter_=requestedFrequency_.load();
+    return static_cast<std::ptrdiff_t>(count);
 }
 
 bool RtlTcpSource::setCenterFrequency(double hz) {
@@ -96,7 +98,8 @@ bool RtlTcpSource::setCenterFrequency(double hz) {
     const std::lock_guard lock(queueMutex_);
     if (frequency != requestedFrequency_.load(std::memory_order_relaxed)) {
         ready_.store(false, std::memory_order_release);
-        queue_.reset();
+        tune_.discarded+=queue_.readAvailable();tune_.pending=true;tune_.settleMs=-1;
+        queue_.reset();++tuneRequest_;
         requestedFrequency_.store(frequency, std::memory_order_release);
     }
     info_.centerFrequency = frequency;
@@ -108,7 +111,8 @@ bool RtlTcpSource::setFrequencyCorrection(double ppm) {
     const std::lock_guard lock(queueMutex_);
     if (requestedPpm_ != int(ppm)) {
         ready_ = false;
-        queue_.reset();
+        tune_.discarded+=queue_.readAvailable();tune_.pending=true;tune_.settleMs=-1;
+        queue_.reset();++tuneRequest_;
         requestedPpm_ = int(ppm);
     }
     return true;
@@ -128,6 +132,8 @@ void RtlTcpSource::receive() {
     std::uint32_t sentFrequency = 0;
     std::optional<int> sentPpm;
     qint64 pending = 0;
+    std::uint64_t sentRequest=0;
+    bool pendingValid=false;
     constexpr std::size_t kChunkBytes = 16384;
     std::array<std::uint8_t, kChunkBytes> raw{};
     std::array<cf32, kChunkBytes / 2> decoded{};
@@ -148,6 +154,7 @@ void RtlTcpSource::receive() {
         return true;
     };
     const auto updateTuning = [&] {
+        const auto request=tuneRequest_.load();
         const int ppm = requestedPpm_.load();
         if (sentPpm != ppm) {
             if (!send(Ppm, static_cast<quint32>(ppm))) return;
@@ -155,7 +162,9 @@ void RtlTcpSource::receive() {
             socket.flush(); settling.start();
         }
         const auto target = requestedFrequency_.load(std::memory_order_acquire);
-        if (target != sentFrequency && send(Frequency, target)) {
+        if (target!=sentFrequency || request!=sentRequest) {
+            if (target!=sentFrequency && !send(Frequency,target)) return;
+            sentRequest=request;pendingValid=false;
             sentFrequency = target;
             socket.flush();
             settling.start(); // The protocol cannot confirm the server's exact tune boundary.
@@ -192,21 +201,28 @@ void RtlTcpSource::receive() {
             const auto available = static_cast<std::size_t>(received + pending);
             const auto pairs = available / 2;
             // Keep an unmatched I byte across TCP reads, including during settling.
-            if (pairs > 0 && settling.isValid() && settling.elapsed() >= kRetuneSettleMs) {
+            const bool settled=settling.isValid() && settling.elapsed()>=kRetuneSettleMs
+                && sentRequest==tuneRequest_.load();
+            const auto skip=std::size_t(pending && !pendingValid && pairs>0);
+            if (pairs>skip && settled) {
                 for (std::size_t i = 0; i < pairs; ++i) {
                     decoded[i] = {(static_cast<float>(raw[2 * i]) - 127.5f) / 128.0f,
                                   (static_cast<float>(raw[2 * i + 1]) - 127.5f) / 128.0f};
                 }
                 const std::lock_guard lock(queueMutex_);
-                if (sentFrequency == requestedFrequency_.load(std::memory_order_acquire) && sentPpm == requestedPpm_.load()) {
-                    const auto written = queue_.write(decoded.data(), pairs);
-                    dropped_.fetch_add(pairs - written, std::memory_order_relaxed);
-                    ready_.store(true, std::memory_order_release);
-                }
+                if (sentRequest==tuneRequest_ && sentFrequency==requestedFrequency_ && sentPpm==requestedPpm_) {
+                    const auto written=queue_.write(decoded.data()+skip,pairs-skip);
+                    dropped_.fetch_add(pairs-skip-written,std::memory_order_relaxed);
+                    tune_.discarded+=skip;
+                    if (written && tune_.pending) {tune_.pending=false;tune_.settleMs=settling.elapsed();}
+                    if (written) ready_.store(true,std::memory_order_release);
+                } else tune_.discarded+=pairs;
+            } else if (pairs) {
+                std::lock_guard lock(queueMutex_);tune_.discarded+=pairs;
             }
             if (pairs > 0) lastIq.restart();
             pending = static_cast<qint64>(available % 2);
-            if (pending) raw[0] = raw[available - 1];
+            if (pending) {raw[0]=raw[available-1];pendingValid=settled;}
         }
     });
     QObject::connect(&watchdog, &QTimer::timeout, &loop, [&] {

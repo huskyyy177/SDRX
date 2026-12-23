@@ -169,6 +169,14 @@ ColumnLayout {
              : app.running ? qsTranslate("SDRX", "正在等待服务器 IQ 数据…") : qsTranslate("SDRX", "未连接")
     }
     Caption {
+        visible: app.running
+        text: root.status.tuneState === "pending" ? qsTranslate("SDRX","调谐待定")
+            : (Number(root.status.roundTripMs) >= 0
+                ? qsTranslate("SDRX","调谐回读 %1 ms").arg(Number(root.status.roundTripMs).toFixed(1))
+                : qsTranslate("SDRX","服务器已报告中心频率"))
+                + (root.status.unknownPackets > 0 ? qsTranslate("SDRX"," · %1 个丢包的样本数未知").arg(root.status.unknownPackets) : "")
+    }
+    Caption {
         visible: root.spy && app.receiveReady
         text: qsTranslate("SDRX", "抽取级 ") + root.status.decimation + qsTranslate("SDRX", "（可选 ") + root.status.minDecimation + "–" + root.status.maxDecimation
               + qsTranslate("SDRX", "） · 增益档上限 ") + root.status.maxGain + " · "

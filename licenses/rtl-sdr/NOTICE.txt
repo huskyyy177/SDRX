@@ -1,0 +1,7 @@
+SDRX 2.0.0 includes a modified SoapyRTLSDR 0.3.4 driver.
+Original source https://github.com/pothosware/SoapyRTLSDR/tree/soapy-rtlsdr-0.3.4
+Changes by the SDRX contributors, 2026, distributed under the same MIT license.
+See cmake/soapy-rtl/gain.patch and cmake/soapy-rtl/CMakeLists.txt in the SDRX source.
+The module exposes the driver's signed tuner gain table and checks gain mode
+and tuner write results. It preserves the normalized aggregate SoapySDR scale.
+Receive gain readback is the driver's value. It does not measure analog gain.

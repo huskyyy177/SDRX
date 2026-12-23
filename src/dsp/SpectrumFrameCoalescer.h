@@ -1,9 +1,8 @@
 #pragma once
 
 #include "dsp/SpectrumEngine.h"
+#include "dsp/StreamKernels.h"
 
-#include <algorithm>
-#include <cmath>
 #include <memory>
 #include <mutex>
 #include <utility>
@@ -22,19 +21,25 @@ public:
         std::lock_guard lock(mutex_);
         const bool notify = !pending_;
         const bool discontinuity = pending_ &&
-            (frame->fftSize != pending_->fftSize || frame->sampleRate != pending_->sampleRate
+            (frame->resetPeaks || frame->rfRevision!=pending_->rfRevision || frame->timeEpoch!=pending_->timeEpoch || frame->fftSize != pending_->fftSize || frame->sampleRate != pending_->sampleRate
              || frame->centerFrequency != pending_->centerFrequency || frame->db.size() != pending_->db.size()
              || frame->sequence <= pending_->sequence);
         if (pending_ && !discontinuity) {
-            // Only peaks cross frame boundaries. The latest traces never move or copy.
-            if (frame->maxDb.empty() && !pending_->maxDb.empty()) {
-                frame->maxDb.swap(pending_->maxDb);
+            // A reset belongs to the whole batch even if the frame carrying
+            // it is replaced again before the UI drains the queue.
+            frame->resetPeaks = pending_->resetPeaks;
+            frame->retainOlderTiming(*pending_);
+            // The old frame is exclusively owned here. Donate its strongest
+            // trace on the first merge, avoiding a full-size allocation/copy.
+            if (frame->maxDb.empty()) {
+                auto& previous = !pending_->maxDb.empty() ? pending_->maxDb
+                               : !pending_->rawDb.empty() ? pending_->rawDb : pending_->db;
+                frame->maxDb.swap(previous);
                 merge(frame->maxDb, frame->instantaneousDb());
             } else {
-                if (frame->maxDb.empty()) frame->maxDb = frame->instantaneousDb();
                 merge(frame->maxDb, pending_->peakInput());
             }
-        }
+        } else if (discontinuity) frame->resetPeaks = true;
         pending_ = std::move(frame);
         return notify;
     }
@@ -51,8 +56,7 @@ public:
 
 private:
     static void merge(std::vector<float>& dst, const std::vector<float>& src) {
-        for (std::size_t i = 0; i < dst.size(); ++i)
-            if (std::isfinite(src[i]) && (!std::isfinite(dst[i]) || src[i] > dst[i])) dst[i] = src[i];
+        detail::streamKernels().mergePeaks(dst.data(), src.data(), dst.size());
     }
     std::mutex mutex_;
     SpectrumFrameLease pending_;

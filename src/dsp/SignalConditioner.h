@@ -79,6 +79,10 @@ private:
 
     void updateNotch();
     void processSpectrum();
+    void resetSpectrum();
+    bool started_=false;
+    std::size_t prime_=0;
+    float wet_=0;
 
 
     double sampleRate_;

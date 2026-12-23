@@ -1,5 +1,5 @@
 #pragma once
-#include "core/Types.h"
+#include "core/SampleEvents.h"
 #include <array>
 #include <chrono>
 #include <map>
@@ -17,10 +17,16 @@ class RemoteDecoder {
 public:
     using Receive=std::function<void(std::span<const cf32>,double,double)>;
     void push(std::span<const std::uint8_t> packet,const Receive& receive);
-    std::uint64_t lost=0, repaired=0;
+    std::uint64_t lost=0, repaired=0, lostSamples=0, unknownFrames=0, restarts=0;
+    SampleGap lastGap() const {return lastGap_;}
 private:
     struct Group { std::map<unsigned,Datagram> shards; };
     bool decode(Group& group,const Receive& receive);
+    std::uint64_t lastStamp_=0,epochStamp_=0,missing_=0;
+    std::size_t frameSize_=0;
+    double rate_=0,center_=0;
+    bool ambiguous_=false;
+    SampleGap pending_,lastGap_;
     std::map<int,Group> groups_; int next_=-1;
 };
 }

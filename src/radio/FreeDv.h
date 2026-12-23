@@ -19,7 +19,7 @@ public:
     int speechRate() const { return speechRate_; }
 private:
     void* modem_ = nullptr;
-    int modemRate_,speechRate_,nominal_,speechCount_;
+    int modemRate_,speechRate_,nominal_,speechCount_,maxModem_;
     std::unique_ptr<RationalResampler> iRate_,qRate_,audioRate_;
     std::vector<float> inI_,inQ_,downI_,downQ_,decoded_,resampled_;
     std::vector<cf32> pending_;

@@ -22,7 +22,8 @@ RigReceiver AppController::rigReceiver() {
     rig.width = [this] { return qRound(activeBandwidth()); };
     rig.setMode = [this](QByteArray code, int width) {
         if (code == "FM" || code == "FMN") code = "NFM";
-        if (!demodModes().contains(QString::fromLatin1(code)) || width > maxBandwidthHz()) return false;
+        if (!demodModes().contains(QString::fromLatin1(code)) || width > maxBandwidthHz()
+            || (width && width < minimumBandwidth(code.toStdString(),tuningLimitRate()))) return false;
         if (scanning_) setScanning(false);
         const auto mode = code.toStdString();
         return applyActivePreset(activeFrequency(), mode, width ? width : modeDefaultBandwidth(demodModes().indexOf(QString::fromLatin1(code))));

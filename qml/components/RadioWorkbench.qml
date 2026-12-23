@@ -16,6 +16,13 @@ ColumnLayout {
     property int page: 0
     onPageChanged: if (page!==1) app.releasePtt()
     onVisibleChanged: if (!visible) app.releasePtt()
+    // Include draft edits too, even before the operator presses Add.
+    readonly property string txDraft: JSON.stringify([txKey, String(media), txOffset.text, txTone.text,
+        deviation.text, msg.text, call.text, dest.text, mmsi.text, dac.value, fi.value, useMic.checked,
+        manualKey.checked, paddleKey.checked, paddlePort.text, paddleWpm.value, sweepEnd.text, sweepStep.text,
+        dwell.value, listen.text, listenPort.value, txTvWidth.khz, txSymbols.text, endpoint.text, udpPort.value,
+        txRate.text, txHz.text, txGain.text, seconds.value, centerListEnabled.checked, centerList.text, centerDwell.value])
+    onTxDraftChanged: app.invalidatePtt()
     function outputOptions() {
         return {endpoint:endpoint.text, port:udpPort.value, rate:Number(txRate.text), frequency:Number(txHz.text), gain:Number(txGain.text), seconds:seconds.value, centers:centerListEnabled.checked ? centerList.text : "", centerDwellMs:centerDwell.value}
     }
@@ -80,7 +87,12 @@ ColumnLayout {
     function mountRx(parallel) {
         const beacon = root.rxKey==="vor" && (beaconLat.text.trim() || beaconLon.text.trim())
                        ? {name:beaconId.text, lat:beaconLat.text, lon:beaconLon.text, declination:beaconDec.text} : {}
-        return app.mountReceiver(root.rxKey,parallel,Number(baud.text),shift.value,reverse.checked,root.rxKey==="p25p2" ? {service:p25Network.text} : ["dab","drm"].includes(root.rxKey) ? {service:dabService.text} : ["dvbs","dvbs2"].includes(root.rxKey) ? {symbols:Number(rxSymbols.text)} : ["dvbt","dvbt2"].includes(root.rxKey) ? {tvKhz:rxTvWidth.khz} : root.observation ? {integration:Number(obsSeconds.text)} : beacon)
+        if (root.rxKey==="lora")
+            return app.mountReceiver(root.rxKey,parallel,45.45,170,false,{sf:sf.currentIndex+7,bw:Number(loraBw.currentText)*1000,cr:cr.currentIndex+1})
+        if (root.rxKey==="adsb" && (surfaceLat.text.trim() || surfaceLon.text.trim()))
+            return app.mountReceiver(root.rxKey,parallel,45.45,170,false,{lat:surfaceLat.text.trim(),lon:surfaceLon.text.trim()})
+        const rtty = root.rxKey==="rtty"
+        return app.mountReceiver(root.rxKey,parallel,rtty ? Number(baud.text) : 45.45,rtty ? shift.value : 170,rtty && reverse.checked,root.rxKey==="p25p2" ? {service:p25Network.text} : ["dab","drm"].includes(root.rxKey) ? {service:dabService.text} : ["dvbs","dvbs2"].includes(root.rxKey) ? {symbols:Number(rxSymbols.text)} : ["dvbt","dvbt2"].includes(root.rxKey) ? {tvKhz:rxTvWidth.khz} : root.observation ? {integration:Number(obsSeconds.text)} : beacon)
     }
     component Note: Text {
         textFormat: Text.PlainText; color: Theme.textMuted; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize
@@ -97,6 +109,22 @@ ColumnLayout {
             Note { text: qsTranslate("SDRX", "波特率") } InputField { id: baud; Layout.preferredWidth: 85; text: "45.45"; Accessible.name: qsTranslate("SDRX", "波特率") }
             Note { text: qsTranslate("SDRX", "频移 Hz") } NumberField { id: shift; from: 50; to: 1000; value: 170; Layout.preferredWidth: 100 }
             CheckBox { id: reverse; text: qsTranslate("SDRX", "反极性") }
+        }
+        Note {
+            readonly property var current: app.rxModules[rxPick.currentIndex] || {}
+            text: qsTranslate("SDRX","最低采样率 %1 Sa/s").arg(root.rxKey==="lora" ? 192000*(1<<loraBw.currentIndex) : current.minRate || 0)
+        }
+        RowLayout {
+            visible: root.rxKey==="lora"; Layout.fillWidth: true
+            SelectField { id: sf; Layout.fillWidth: true; model: ["SF7","SF8","SF9","SF10","SF11","SF12"] }
+            SelectField { id: loraBw; Layout.fillWidth: true; model: ["125","250","500"] }
+            Note { text: "kHz" }
+            SelectField { id: cr; Layout.fillWidth: true; model: ["4/5","4/6","4/7","4/8"] }
+        }
+        RowLayout {
+            visible: root.rxKey==="adsb"; Layout.fillWidth: true
+            InputField { id: surfaceLat; Layout.fillWidth:true; placeholderText:qsTranslate("SDRX","地面 CPR 参考纬度（可选）") }
+            InputField { id: surfaceLon; Layout.fillWidth:true; placeholderText:qsTranslate("SDRX","参考经度") }
         }
         InputField { id:p25Network; visible:root.rxKey==="p25p2"; Layout.fillWidth:true; placeholderText:qsTranslate("SDRX", "WACN + SYSID + NAC（11 位十六进制，可留空）") }
         FlatButton { visible:["dvbt","dvbt2","dvbs","dvbs2"].includes(root.rxKey); compact:true; label:qsTranslate("SDRX", "打开已有电视录制"); onClicked:savedTv.open() }
@@ -142,12 +170,17 @@ ColumnLayout {
                     FlatButton { visible:modelData.key==="ft8" && modelData.heard.length>0; compact:true; label:"ADIF…"; onClicked:root.openContact(modelData.heard.slice(),"FT8") }
                     FlatButton { compact: true; ghost: true; label: qsTranslate("SDRX", "卸载"); onClicked: app.unmountReceiver(modelData.id) }
                 }
+                Note {
+                    visible: modelData.speechDelayMs > 0 || modelData.expiredSpeechFrames > 0
+                    text: qsTranslate("SDRX","语音队列 %1 ms · 已丢弃 %2 个过期帧").arg(Math.round(modelData.speechDelayMs)).arg(modelData.expiredSpeechFrames)
+                }
                 Image {
                     id:preview; Layout.fillWidth:true; Layout.preferredHeight:visible?190:0; fillMode:Image.PreserveAspectFit; cache:false
                     visible:["wefax","apt","atv625","atv525"].includes(modelData.key) && modelData.frames>0
                     Timer { interval:["wefax","apt"].includes(modelData.key) ? 3000 : 200; running:preview.visible; repeat:true; triggeredOnStart:true; onTriggered:preview.source=app.radioPicture(modelData.id) }
                 }
-                Note { text: modelData.status + "   ·   " + modelData.rate.toFixed(0) + " Sa/s   ·   " + modelData.samples + qsTranslate("SDRX", " 样本   ·   ") + modelData.frames + qsTranslate("SDRX", " 条结果") }
+                Note { text: modelData.status + "   ·   " + modelData.rate.toFixed(0) + " Sa/s   ·   " + modelData.samples + qsTranslate("SDRX", " 样本   ·   ") + modelData.frames + qsTranslate("SDRX", " 条结果")
+                    + (typeof modelData.rejected === "number" ? qsTranslate("SDRX"," · 拒收 %1").arg(modelData.rejected) : "") }
                 Note { visible: modelData.text.length>0; font.family: Theme.fontMono; color: Theme.text; text: modelData.text.slice(-500) }
             }
         }
@@ -210,7 +243,7 @@ ColumnLayout {
         RowLayout { visible: sink.currentIndex!==0; Layout.fillWidth: true
             InputField { id: endpoint; Layout.fillWidth: true; text: sink.currentIndex!==2 ? "127.0.0.1" : ""; placeholderText: qsTranslate("SDRX", "Soapy 设备参数，如 driver=plutosdr") }
             NumberField { visible: sink.currentIndex===1 || sink.currentIndex===3; id: udpPort; from: 1; to: 65535; value: sink.currentIndex===3 ? 9090 : 7355 }
-            InputField { visible: sink.currentIndex===2; id: txGain; text: "0"; placeholderText: qsTranslate("SDRX", "增益 dB"); Layout.preferredWidth: 80 }
+            InputField { visible: sink.currentIndex===2; id: txGain; objectName:"txGainInput"; text: "0"; placeholderText: qsTranslate("SDRX", "增益 dB"); Layout.preferredWidth: 80 }
         }
         RowLayout { Layout.fillWidth: true
             Note { text: qsTranslate("SDRX", "中心 Hz") } InputField { id: txHz; text: String(Math.round(app.centerFrequency)); Layout.preferredWidth: 115 }
@@ -235,7 +268,7 @@ ColumnLayout {
                 onClicked: { if (app.txState.remoteArmed) app.releasePtt(); else app.armRemotePtt(root.outputOptions()) }
             }
             FlatButton {
-                objectName:"hardwarePtt"; visible:sink.currentIndex===2; enabled:app.txState.ptt!=="idle"
+                objectName:"hardwarePtt"; visible:sink.currentIndex===2; enabled:app.txState.ptt!=="idle" && !app.txState.remoteArmed
                 label:app.txState.ptt==="keyed" ? qsTranslate("SDRX", "发射中 · 松开停发") : qsTranslate("SDRX", "按住 PTT"); checked:app.txState.ptt==="keyed"; accentColor:Theme.danger
                 onPressed:app.pressPtt(root.outputOptions()); onReleased:app.releasePtt(); onCanceled:app.releasePtt()
                 onDownChanged:if (!down) app.releasePtt()
@@ -269,6 +302,7 @@ ColumnLayout {
             spacing: Math.round(8 * Theme.uiScale)
             StationMap {
                 id: stationChart
+                onLayerReady: error => mapFileError.text=error
                 docked: !!root.mapHost && root.mapHost.pinned
                 scrollViewport: docked ? root.mapHost.viewport : root.settingsViewport
                 Layout.fillWidth: true
@@ -284,7 +318,7 @@ ColumnLayout {
                     for (const channel of app.radioChannels)
                         for (const target of channel.targets) result.push(target)
                     for (const [index,p] of (root.tdoaResult.fixes || []).entries())
-                        result.push({uid:"tdoa/"+index,kind:"site",id:"TDOA "+(index+1),lon:p.lon,lat:p.lat,source:qsTranslate("SDRX","时差交点")})
+                        result.push({uid:"tdoa/"+index,kind:"tdoa",id:"TDOA "+(index+1),lon:p.lon,lat:p.lat,source:qsTranslate("SDRX","时差交点")})
                     const satellite=root.mapSatellite
                     if (satellite.lat!==undefined) {
                         const sample=!!root.exampleOrbit.name
@@ -377,6 +411,7 @@ ColumnLayout {
                     if (match.tle) {tle.text=match.tle; mapFileError.text=qsTranslate("SDRX", "与首行时间相差 %1 天").arg(Math.abs(match.ageDays).toFixed(2))} else mapFileError.text=match.error
                 } }
                 FileDialog { id:aptMapFile; nameFilters:[qsTranslate("SDRX", "APT 双通道图像 (*.png *.bmp *.jpg)")]; onAccepted:mapFileError.text=stationChart.loadAptFile(selectedFile,tle.text,aptStart.text,aptBand.currentIndex) }
+                FlatButton { visible:stationChart.layerLoading; compact:true; label:qsTranslate("SDRX","取消图层加载"); onClicked:stationChart.cancelLoad() }
                 Note { id:mapFileError; visible:text.length>0 }
                 FileDialog { id:beaconFile; nameFilters:[qsTranslate("SDRX", "点信标 (*.geojson *.json)")]; onAccepted:mapFileError.text=stationChart.loadBeacons(selectedFile) }
                 FileDialog { id:cloudFile; nameFilters:[qsTranslate("SDRX", "等经纬度云图 (*.png *.jpg *.jpeg)")]; onAccepted:mapFileError.text=stationChart.loadCloud(selectedFile,Number(cloudWest.text),Number(cloudSouth.text),Number(cloudEast.text),Number(cloudNorth.text)) }
@@ -514,7 +549,12 @@ ColumnLayout {
         RowLayout {
             CheckBox { text:qsTranslate("SDRX", "缓存最近 8 秒"); checked:app.replayState.enabled; onClicked:app.enableReplay(checked) }
             Note { text:Number(app.replayState.seconds).toFixed(2)+qsTranslate("SDRX", " 秒 · 最多 32 MiB") }
-            FlatButton { compact:true; label:qsTranslate("SDRX", "保存片段"); enabled:app.replayState.seconds>0; onClicked:app.saveReplay() }
+            FlatButton {
+                compact:true
+                label:app.replayState.busy ? qsTranslate("SDRX","取消导出") : qsTranslate("SDRX", "保存片段")
+                enabled:app.replayState.busy || app.replayState.seconds>0
+                onClicked:app.replayState.busy ? app.cancelReplayExport() : app.saveReplay()
+            }
             FlatButton { compact:true; label:qsTranslate("SDRX", "回放片段"); enabled:!!app.replayState.file && !app.recordingAudio && !app.recordingIq; onClicked:app.playReplay() }
         }
         Heading { text: qsTranslate("SDRX", "天线尺寸") }

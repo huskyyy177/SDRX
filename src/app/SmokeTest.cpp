@@ -11,6 +11,7 @@
 #include "core/SourceCatalog.h"
 #include "core/RtlTcpSource.h"
 #include "ui/Theme.h"
+#include "ui/SpectrumItem.h"
 #include "ui/EarthSurface.h"
 #include "app/StationInstruments.h"
 
@@ -60,6 +61,27 @@
 #include <vector>
 
 namespace sdrx {
+struct ControllerTestAccess {
+    static bool preset(AppController& c,double hz,const std::string& mode,double width) {return c.applyActivePreset(hz,mode,width);}
+    static void tick(AppController& c,qint64 ms) { c.dailyTickAt(ms); }
+    static qint64 coincide(AppController& c) {
+        c.dailyTimer_.stop();
+        auto& r=c.config_.recording;
+        for (auto& j:r.jobs) if (j.id==r.daily_id) {j.startMs=r.once_start_ms; j.endMs=j.startMs+1000LL*r.daily_seconds;}
+        return r.once_start_ms;
+    }
+    static void scheduleYesterday(AppController& c,QDate day) {
+        c.dailyTimer_.stop();
+        auto& r=c.config_.recording;
+        r.daily_minute=1439; r.daily_seconds=180; r.daily_days=127;
+        for (auto& j:r.jobs) if (j.id==r.daily_id) {
+            j.startMs=QDateTime(day.addDays(-2),QTime(23,59)).toMSecsSinceEpoch();
+            j.endMs=j.startMs+180000;
+        }
+    }
+    static qint64 deadline(const AppController& c) { return c.daily_ ? c.daily_->deadlineMs : 0; }
+    static void expirePtt(AppController& c) { c.remotePttDeadline_=std::chrono::steady_clock::now(); }
+};
 namespace {
 
 struct CheckFailure : std::runtime_error {
@@ -649,8 +671,8 @@ void writeFragmented(QTcpSocket& peer, const QByteArray& frame) {
     }
 }
 
-QByteArray spyFrame(quint32 message, const QByteArray& body, quint32 stream = 0) {
-    return leWords({0x020006a4, message, stream, 0, static_cast<quint32>(body.size())}) + body;
+QByteArray spyFrame(quint32 message, const QByteArray& body, quint32 stream = 0,quint32 sequence=0) {
+    return leWords({0x020006a4, message, stream, sequence, static_cast<quint32>(body.size())}) + body;
 }
 
 QByteArray rfControl(quint16 item, const QByteArray& data) {
@@ -732,13 +754,21 @@ int runControllerChecks(const QString& outputDirectory) {
         c.enableReplay(true);
         require(pumpUntil([&]{return c.replayState()["seconds"].toDouble()>.25;}),"Replay buffer stayed empty");
         const auto center=c.centerFrequency(), rate=c.sampleRate();
-        require(c.saveReplay(),"Cannot save IQ replay");
+        require(c.saveReplay() && c.replayState()["busy"].toBool(),"Cannot queue IQ replay");
+        require(!c.saveReplay(),"Overlapping replay export accepted");
+        c.cancelReplayExport();
+        require(pumpUntil([&]{return !c.replayState()["busy"].toBool();}) && c.replayState()["file"].toString().isEmpty(),
+                "A canceled replay replaced the previous result");
+        require(c.saveReplay() && pumpUntil([&]{return !c.replayState()["busy"].toBool();}),"Cannot save IQ replay");
         const QString path=c.replayState()["file"].toString();
         WavIqSource saved(controller_detail::fsPath(path),false,false);
         require(saved.isOpen() && saved.info().sampleRate==rate && saved.info().centerFrequency==center
                 && saved.durationSeconds()>=.25 && saved.durationSeconds()<=8,"Invalid replay format or duration");
         std::array<cf32,1024> iq;
-        require(saved.read(iq.data(),iq.size())==iq.size() && std::any_of(iq.begin(),iq.end(),[](cf32 v){return std::norm(v)>1e-5;}),"Replay contains no signal");
+        require(saved.read(iq.data(),iq.size())==std::ptrdiff_t(iq.size()) && std::any_of(iq.begin(),iq.end(),[](cf32 v){return std::norm(v)>1e-5;}),"Replay contains no signal");
+        const auto recorded=saved.lastRecordedState();
+        require(recorded && recorded->sourceIndex && recorded->revision && near(recorded->centerHz,center),
+                "Replay lost its first sample or RF configuration");
         c.playReplay(); c.start();
         require(c.sourceId()=="file" && pumpUntil([&]{return c.playbackPosition()>0 && c.playbackDuration()>0;}),"Saved replay did not play");
         c.stop();
@@ -798,10 +828,14 @@ int runControllerChecks(const QString& outputDirectory) {
         require(pumpUntil([&] { return peer->bytesAvailable() >= 5; }) && peer->readAll() == rtlCommand(1, 101000000),
                 "The live center frequency did not reach rtl_tcp");
         require(!source.setCenterFrequency(4294967296.0), "RTL-TCP allowed an overflowing center frequency");
+        require(source.tuneStatus().pending,"RTL-TCP settling was not indicated");
+        peer->write(QByteArray::fromHex("7f"));peer->flush();
         pumpFor(100);
-        peer->write(QByteArray::fromHex("2080"));
+        peer->write(QByteArray::fromHex("ab2080"));
         require(pumpUntil([&] { return source.ready(); }) && source.read(iq, 2) == 1
                     && near(iq[0].real(), (32.0 - 127.5) / 128, 1e-7), "RTL-TCP did not recover data after a retune");
+        require(source.tuneStatus().estimated && !source.tuneStatus().pending && source.tuneStatus().roundTripMs<0
+             && source.tuneStatus().settleMs>=75,"Unacknowledged RTL tuning presented as measured");
         peer->disconnectFromHost();
         require(pumpUntil([&] { return source.read(iq, 2) < 0; }) && !source.ready() && !source.lastError().empty(),
                 "Server disconnect was not propagated to the reader");
@@ -895,6 +929,9 @@ int runControllerChecks(const QString& outputDirectory) {
                                              2, 8, 2, 17, 2, 8, 103, 0, 2, 8, 1, 1});
         require(readLocalWire(*peer, expected.size()) == expected, "SpyServer ignored requested gain, format or decimation");
         const auto samples = spyFrame(101 | (6u << 16), QByteArray::fromHex("00c00020"), 1);
+        writeFragmented(*peer,samples);
+        require(!source.ready() && source.tuneStatus().pending,"IQ published before initial SpyServer confirmation");
+        writeFragmented(*peer,sync(true,100000000));
         writeFragmented(*peer, samples);
         cf32 sample;
         require(pumpUntil([&] { return source.ready(); }) && source.read(&sample, 1) == 1
@@ -905,9 +942,20 @@ int runControllerChecks(const QString& outputDirectory) {
         require(source.setCenterFrequency(101e6) && !source.ready()
                     && readLocalWire(*peer, 16) == leWords({2, 8, 101, 101000000}), "SpyServer retune was not sent");
         pumpFor(125);
+        writeFragmented(*peer,samples);
+        writeFragmented(*peer,sync(true,100000000));
+        require(!source.ready() && source.read(&sample,1)==0,"Delayed IQ was labelled with the new SpyServer center");
+        writeFragmented(*peer,sync(true,101000000));
         peer->write(samples);
         require(pumpUntil([&] { return source.ready() && source.streamInfo().centerFrequency == 101e6; }),
                 "No IQ at the new SpyServer center");
+        require(source.tuneStatus().roundTripMs>=125 && !source.tuneStatus().pending && source.tuneStatus().discarded>=2,
+                "SpyServer readback timing missing");
+        peer->write(spyFrame(101,QByteArray::fromHex("00c00020"),1,1)+spyFrame(101,QByteArray::fromHex("00c00020"),1,4));
+        require(pumpUntil([&]{return source.status().lostPackets==2;}) && source.tuneStatus().unknownPackets==2,
+                "SpyServer IQ counter loss was not marked unknown");
+        peer->write(spyFrame(101,QByteArray::fromHex("00c00020"),1,0));
+        require(pumpUntil([&]{return source.tuneStatus().restarts==1;}),"SpyServer IQ sequence restart not recognized");
         writeFragmented(*peer, sync(false, 102000000));
         require(pumpUntil([&] { return !source.ready() && !source.status().canTune; }) && !source.setCenterFrequency(103e6),
                 "Shared SpyServer tuning permissions or stale IQ were not refreshed");
@@ -1069,12 +1117,18 @@ bandwidth_hz = 1400000
                         && source.lastReadCenterFrequency() == 25e6 + shift
                         && source.droppedSamples() == (bits == 16 ? 256 : 240),
                     "RFSPACE IQ, rate readback or sequence loss at wrap was wrong");
+            auto shorter=rfDatagram(5,bits).left(bits==16?516:388);
+            qToLittleEndian(quint16(0x8000|shorter.size()),shorter.data());
+            udp.writeDatagram(shorter,QHostAddress::LocalHost,server.serverPort());
+            require(pumpUntil([&]{return source.status().lostPackets==2;}) &&
+                source.tuneStatus().unknownPackets==1 && source.droppedSamples()==(bits==16?256:240),
+                "Variable RFSPACE packet size fabricated a sample count");
             require(source.setCenterFrequency(5e9 + shift) && !source.ready(), "RFSPACE retune was rejected");
             const auto retune = readRfCommand(*peer);
             require(retune == QByteArray::fromHex("200000") + leWords({705032704}) + QByteArray(1, '\1'), "RFSPACE 40-bit tune is incorrect");
             writeFragmented(*peer, rfControl(0x20, QByteArray(1, '\0') + leWords({705032704 - 25}) + QByteArray(1, '\1')));
             pumpFor(125);
-            push(4);
+            push(6);
             require(pumpUntil([&] { return source.ready() && source.streamInfo().centerFrequency == 4999999975.0 + shift; })
                         && source.read(&sample, 1) == 1 && source.lastReadCenterFrequency() == 4999999975.0 + shift,
                     "RFSPACE failed to apply the offset to its acknowledged center and IQ sample metadata");
@@ -1114,6 +1168,70 @@ bandwidth_hz = 1400000
                     && QString::fromStdString(source.lastError()).contains(QStringLiteral("超出所选位深")),
                 "Invalid RFSPACE readback replaced the rate or failed to report a protocol error");
         return QJsonObject{{"max_24_bit_rate", kRfspaceMaxRate24}, {"automatic_bits", c.frontendOptions().value("bits").toInt()}};
+    });
+    report.run("paused trace, peak and bin measurements select the same sample window", [&] {
+        SpectrumItem plot;
+        auto push=[&](int i,int bin,float power,int revision=1) {
+            auto frame=std::make_shared<SpectrumFrame>();
+            frame->db.assign(1024,-120.f); frame->db[bin]=power;
+            frame->sampleRate=1024000.; frame->centerFrequency=100e6;
+            frame->fftSize=1024; frame->peakDb=power; frame->peakBin=bin;
+            frame->sampleStart=1024*i; frame->sampleEnd=1024*(i+1);
+            frame->sequence=i+1; frame->rfRevision=revision; frame->timeEpoch=revision;
+            plot.pushFrame(frame);
+        };
+        push(0,510,-20); push(250,513,-30);
+        plot.setWaterfallPaused(true);
+        push(500,518,-45);
+        require(near(plot.peakOffset(),6000) && near(plot.peakPower(),-45),"Paused waterfall must retain live spectrum");
+        plot.stepReview(1);
+        push(750,527,-60);
+        require(near(plot.reviewAge(),.25,1.e-9) && near(plot.peakOffset(),-2000) && near(plot.peakPower(),-20) &&
+                near(plot.binPower(100e6-2000),plot.peakPower()),"Historical peak changed under the cursor");
+        plot.stepReview(-1);
+        require(near(plot.peakPower(),-60) && near(plot.peakOffset(),15000),"Returning to live peak did not work");
+        plot.setWaterfallPaused(false);
+        push(1000,517,-34,2);
+        plot.setWaterfallPaused(true); plot.stepReview(1);
+        require(!std::isfinite(plot.reviewAge()),"Unknown gap was given a synthetic time");
+        plot.clearHistory();
+        require(!plot.hasPeak() && !plot.reviewDepth() && !std::isfinite(plot.rowDelta(0.,.1)),"Stale history after reset");
+        return QJsonObject{{"pulse_interval_ms",250},{"historical_peak_hz",-2000},{"live_peak_hz",15000}};
+    });
+    report.run("50 ms AM capture completes before the first 4M display window", [&] {
+        const auto profile=createProfile(profiles.path(),"burst-4m");
+        const auto path=QDir(profile).filePath("pulse.cf32");
+        constexpr int rate=1024000;
+        std::mt19937 random(425);
+        std::uniform_real_distribution<float> noise(-.0003f,.0003f);
+        auto block=[&](bool carrier) {
+            std::vector<cf32> iq(rate/100);
+            for (std::size_t i=0;i<iq.size();++i) {
+                iq[i]={noise(random),noise(random)};
+                if (carrier) iq[i]+=std::polar(.45f+.25f*float(std::cos(kTwoPi*i/1024)),float(kTwoPi*(i%8)/8));
+            }
+            return QByteArray(reinterpret_cast<const char*>(iq.data()),qsizetype(iq.size()*sizeof(cf32)));
+        };
+        const auto quiet=block(false);
+        writeBytes(path,quiet.repeated(95)+block(true).repeated(5)+quiet.repeated(200));
+        AppController c(profile,logsFor(profile),nullptr,false);
+        require(c.loadRawFile(QUrl::fromLocalFile(path),rate,100e6,"cf32_le") &&
+                c.setRecordingDirectory(QUrl::fromLocalFile(profile)),"Cannot set up AM burst capture");
+        c.setFftSize(kMaxFftSize);
+        c.start();
+        require(pumpUntil([&]{return c.receiveReady();}) && c.armBursts(true,"AM",18,1),"Cannot arm AM capture");
+        require(pumpUntil([&]{auto s=c.burstCapture();return s["count"].toInt()>0 && s["active"].toStringList().isEmpty();},3500),
+                "Burst detector waited for the main display or missed a 50 ms pulse");
+        const auto s=c.burstCapture();
+        const auto first=s["firstSample"].toLongLong(),trigger=s["triggerSample"].toLongLong();
+        const auto file=s["file"].toString();
+        require(c.fftSize()==kMaxFftSize && s["count"].toInt()==1 && !s["dropped"].toLongLong() &&
+                first<rate*95/100 && trigger<rate && trigger>first && QFileInfo(file).size()>130000 &&
+                readBytes(file+".json").contains("burst.first_source_sample"),"AM pre-trigger samples or capture metadata missing");
+        c.armBursts(false,"AM",18,1);
+        c.stop();
+        return QJsonObject{{"first_sample",first},{"trigger_window",trigger},{"onset",rate*95/100},
+                           {"sample_rate",rate},{"display_fft",kMaxFftSize},{"wav_bytes",QFileInfo(file).size()}};
     });
     report.run("scheduled IQ records real data and stops automatically", [&] {
         const QString profile = createProfile(profiles.path(), "scheduled-iq");
@@ -1164,6 +1282,77 @@ bandwidth_hz = 1400000
             require(saved.source.center_frequency==center && saved.demod.offset_hz==offset,"Temporary tuning survived teardown");
         }
         return QJsonObject{{"endings",5}};
+    });
+    report.run("Independent daily and UTC jobs retry overlaps, respect manual capture and expire across sleep", [&] {
+        const auto profile=createProfile(profiles.path(),"calendar-overlap");
+        const auto stamp=[](int seconds){return QDateTime::currentDateTimeUtc().addSecs(seconds).toString(Qt::ISODateWithMs);};
+        auto job=[](AppController& c,bool once) {
+            for (const auto& row:c.settings()["recording.jobs"].toList())
+                if (row.toMap()["once"].toBool()==once) return row.toMap();
+            return QVariantMap{};
+        };
+        QString onceId;
+        {
+            AppController c(profile,logsFor(profile),nullptr,false);
+            require(c.setRecordingDirectory(QUrl::fromLocalFile(profile)),"Calendar directory");
+            const auto t=QTime::currentTime();
+            require(c.configureDaily(t.hour()*60+t.minute(),60,"100.525 MHz",127)
+                && pumpUntil([&]{return c.recordingIq();},2800),"Daily did not start");
+            const auto dailyFile=c.recordingStatus();
+            require(c.scheduleUtcWindow(stamp(-1),stamp(30),"100.025 MHz"),"Failed to queue UTC over daily");
+            const auto pending=job(c,true);
+            onceId=pending["id"].toString();
+            require(!onceId.isEmpty() && job(c,false)["id"]!=onceId && pending["state"]=="conflict"
+                    && pending["hz"].toDouble()==100025000 && c.recordingStatus()==dailyFile && c.tunedFrequency()==100525000,
+                    "Overlapping UTC interrupted or replaced the daily run");
+            require(c.setDailyIqSchedule(-1,60) && pumpUntil([&]{return c.recordingIq();},2800)
+                    && c.recordingProgress()["onceActive"].toBool() && c.tunedFrequency()==100025000,
+                    "UTC did not retry after release");
+            c.cancelUtcWindow();
+            require(!c.running() && !c.recordingIq() && job(c,true)["conflict"].toBool(),"Standby not restored");
+            c.toggleIqRecording(); const auto manual=c.recordingStatus();
+            require(c.recordingIq() && c.scheduleUtcWindow(stamp(-1),stamp(15),"101 MHz"),"Manual fixture");
+            ControllerTestAccess::tick(c,QDateTime::currentMSecsSinceEpoch()+90000000);
+            require(c.recordingIq() && c.recordingStatus()==manual && job(c,true)["state"]=="expired"
+                    && job(c,true)["conflict"].toBool(),"Sleep expiration interrupted manual IQ");
+            c.toggleIqRecording(); c.stop();
+        }
+        AppController c(profile,logsFor(profile),nullptr,false);
+        require(job(c,true)["state"]=="expired" && c.settings()["recording.jobs"].toList().size()>=3,
+                "Calendar ledger lost on restart");
+        const auto t=QTime::currentTime().addSecs(120);
+        require(c.configureDaily(t.hour()*60+t.minute(),120,"101 MHz",127)
+                && c.scheduleUtcWindow(stamp(100),stamp(200),"100 MHz"),"Concurrent fixture");
+        const auto first=ControllerTestAccess::coincide(c);
+        ControllerTestAccess::tick(c,first);
+        require(c.recordingProgress()["onceActive"].toBool() && job(c,false)["state"]=="conflict","UTC lost a simultaneous start");
+        ControllerTestAccess::tick(c,first+250000);
+        require(!c.running() && job(c,true)["state"]=="expired" && !c.recordingIq(),"Missing first sample passed the deadline");
+        return QJsonObject{{"overlap_id",onceId},{"rows",c.settings()["recording.jobs"].toList().size()}};
+    });
+    report.run("Calendar recovers the remaining overnight window and yields pending tuning to manual audio", [&] {
+        const auto profile=createProfile(profiles.path(),"calendar-midnight");
+        AppController c(profile,logsFor(profile),nullptr,false);
+        const auto day=QDate::currentDate().addDays(3);
+        const auto midnight=QDateTime(day,QTime(0,0));
+        const auto iso=[&](int seconds){return midnight.addSecs(seconds).toUTC().toString(Qt::ISODate);};
+        require(!c.previewScheduleOverlap(iso(0),iso(100),1439,180,127).isEmpty()
+             && c.previewScheduleOverlap(iso(120),iso(180),1439,180,127).isEmpty(),"Overlap preview missed midnight or included an adjacent interval");
+        const auto later=QTime::currentTime().addSecs(300);
+        require(c.setRecordingDirectory(QUrl::fromLocalFile(profile)) &&
+                c.configureDaily(later.hour()*60+later.minute(),180,"100.525 MHz",127),"Daily setup failed");
+        const auto original=c.tunedFrequency();
+        ControllerTestAccess::scheduleYesterday(c,day);
+        ControllerTestAccess::tick(c,midnight.toMSecsSinceEpoch());
+        ControllerTestAccess::tick(c,midnight.toMSecsSinceEpoch()+10);
+        auto jobs=c.settings()["recording.jobs"].toList();
+        require(jobs.size()==2 && jobs.back().toMap()["state"]=="expired" && jobs.front().toMap()["state"]=="waiting"
+             && ControllerTestAccess::deadline(c)==midnight.addSecs(120).toMSecsSinceEpoch(),"Overnight recovery missed or extended a pending window");
+        c.toggleAudioRecording();
+        require(c.recordingAudio() && !c.recordingProgress()["dailyActive"].toBool() && near(c.tunedFrequency(),original)
+             && c.settings()["recording.jobs"].toList().front().toMap()["state"]=="conflict","Manual recording inherited temporary tuning");
+        c.toggleAudioRecording(); c.stop();
+        return QJsonObject{{"remaining_seconds",120},{"jobs",jobs.size()}};
     });
     report.run("UTC pass window survives restart, records until LOS and never replays", [&] {
         const auto profile=createProfile(profiles.path(),"pass-window"); const auto now=QDateTime::currentDateTimeUtc();
@@ -1352,7 +1541,8 @@ bandwidth_hz = 1400000
         {"6000 Hz", 6000.0}, {"125 kHz", 125000.0}, {"100.100 MHz", 100100000.0},
         {"100.100", 100100000.0}, {"100100000", 100100000.0}, {"0.1 GHz", 100000000.0},
         {" +1e2 mhz ", 100000000.0}, {"100_100_000 Hz", 100100000.0},
-        {"1 Hz", 1.0}, {"9.999999999 GHz", 9999999999.0}
+        {"1 Hz", 1.0}, {"9.999999999 GHz", 9999999999.0},
+        {"95,500,000", 95500000.0}, {"9999", 9999000000.0}, {"10000", 10000.0}
     };
     for (const auto& item : valid) {
         report.run(QStringLiteral("parse valid: %1").arg(QString::fromLatin1(item.input)), [item] {
@@ -1363,7 +1553,8 @@ bandwidth_hz = 1400000
         });
     }
     const char* invalid[] = {"", "foo", "nan", "inf", "0 Hz", "-1 MHz", "10 GHz",
-                             "1e300 GHz", "100 MHz garbage", "0.1 Hz"};
+                             "1e300 GHz", "100 MHz garbage", "0.1 Hz", "95,5 MHz", "1__000",
+                             "1,0_00", "1.23,456", "1e_3", "1000_ Hz"};
     for (const char* item : invalid) {
         const QString input = QString::fromLatin1(item);
         report.run(QStringLiteral("parse invalid: %1").arg(input), [input] {
@@ -1708,7 +1899,8 @@ bandwidth_hz = 1400000
             require(pumpUntil([&] { return c.receiveReady() && c.activeMeter().value("referenceDb").toDouble() > -40; }),
                     "Calibration tone did not reach the channel meter");
             require(near(c.activeFrequency(), 100024000) && c.powerCalibration().value("available").toBool(), "Reference profile unavailable");
-            require(c.measurePowerReference(-60) && !c.measurePowerReference(-55), "Acquisition did not exclude overlapping measurements");
+            require(c.measurePowerReferenceWithDetails(-58,{{"source","fixture"},{"environment","lab"},{"loss",2.0},{"uncertainty",.25},{"days",30}})
+                    && !c.measurePowerReference(-55), "Acquisition did not exclude overlapping measurements");
             require(pumpUntil([&] { return !c.powerCalibration().value("measuring").toBool(); }, 6500), "Reference acquisition timed out");
             measured = c.powerCalibration().value("offset").toDouble();
             require(c.powerCalibration().value("points").toInt() == 1 && near(measured, -60 - 20*std::log10(0.125), .08),
@@ -1716,6 +1908,11 @@ bandwidth_hz = 1400000
             const auto rows = c.powerReferencePoints();
             require(rows.size() == 1 && rows.first().toMap().value("hz").toLongLong() == 100024000 &&
                     near(rows.first().toMap().value("offset").toDouble(), measured), "Settings omitted the saved reference point");
+            auto acquired=rows.first().toMap();
+            require(acquired["samples"].toLongLong()==qRound64(2*acquired["rate"].toDouble()) &&
+                    acquired["samples"].toLongLong()>0 && acquired["variance"].toDouble()>=0 &&
+                    acquired["source"].toString()=="fixture" && acquired["uncertainty"].toDouble()==.25 &&
+                    acquired["loss"].toDouble()==2 && !acquired["expires"].toString().isEmpty(),"Reference provenance or integration length missing");
             int interrupted = 0;
             QObject::connect(&c, &AppController::errorOccurred, &c, [&](const QString&) { ++interrupted; });
             require(c.measurePowerReference(-35), "Could not remeasure a point");
@@ -1766,6 +1963,17 @@ bandwidth_hz = 1400000
             controller.setDeviceGain(20.3); controller.setDevicePpm(-1.7);
             require(near(controller.deviceGain(), 20.5) && near(controller.devicePpm(), -2.0),
                     "Controller displayed requested controls instead of quantized hardware readback");
+            const auto check=controller.receiverCheck();
+            require(check["quantized"].toBool() && near(check["requestedCenterHz"].toDouble(),150000043)
+                    && near(check["loHz"].toDouble(),150000000) && near(check["offsetHz"].toDouble(),43)
+                    && near(check["upperHz"].toDouble()-check["lowerHz"].toDouble(),controller.activeBandwidth()),
+                    "Receiver check omitted readback evidence");
+            const auto file=QDir(profile).filePath("rx-summary.json");
+            require(controller.saveReceiverCheck(QUrl::fromLocalFile(file)) &&
+                    !controller.saveReceiverCheck(QUrl::fromLocalFile(file)), "Receiver check replaced an existing file");
+            const auto bytes=readBytes(file);
+            require(!bytes.contains("profile=full") && !bytes.contains(profile.toUtf8()) &&
+                    !bytes.contains("serial") && QJsonDocument::fromJson(bytes).isObject(),"Receiver summary leaked device arguments");
             require(controller.applyDeviceArguments("driver=sdrx_controller_test,profile=basic"),
                     "Switching to hardware without AGC/PPM retained unsupported old-device controls");
             require(!controller.hardwareAgc() && near(controller.devicePpm(), 0.0)
@@ -1784,6 +1992,46 @@ bandwidth_hz = 1400000
         require(!restored.audioRunning() && !restored.running(), "Hardware regression opened an audio device or reception stream");
         return controllerState(restored);
     });
+    report.run("Soapy retunes, gain and PPM validate readback and roll back as one operation", [&] {
+        using selftest::RxFault;
+        selftest::registration();
+        const auto profile=createProfile(profiles.path(),"rollback");
+        AppController c(profile,profile,nullptr,false);
+        require(c.applyDeviceArguments("driver=sdrx_controller_test,profile=staged"),"No staged device");
+        c.setSourceIndex(2); c.setHardwareAgc(false);
+        c.setCenterFrequency(100000000); c.setDeviceGain(12); c.setDevicePpm(1);
+        c.setZoom(4); c.setViewOffset(10000);
+        require(c.setSetting("secondary.enabled",true),"Cannot open secondary");
+        const auto mode=c.activeModeName();
+        const double view=c.viewOffset(),tune=c.tunedFrequency(),bw=c.bandwidthHz(),center=c.centerFrequency();
+        const auto vfos=c.vfos();
+        QString error;
+        QObject::connect(&c,&AppController::errorOccurred,&c,[&](const QString& s){error=s;});
+        for (auto fault:{RxFault::Nonfinite,RxFault::OutOfRange,RxFault::Throw}) {
+            selftest::loFault=fault; c.setCenterFrequency(145e6);
+            require(c.centerFrequency()==center && selftest::actualLo==center && c.vfos()==vfos,"LO was not restored");
+            selftest::ppmFault=fault; c.setDevicePpm(8);
+            require(c.devicePpm()==1 && selftest::actualPpm==1,"PPM was not restored");
+            selftest::gainFault=fault; c.setDeviceGain(26);
+            require(c.deviceGain()==12 && selftest::actualGain==12,"Gain stages were not restored");
+            const auto panel=c.devicePanel();
+            selftest::stageFault=fault;
+            require(!c.applyDeviceGainStage("LNA",24) && c.deviceGain()==12 && selftest::actualGain==12 &&
+                    c.devicePanel()==panel,"Individual gain stage was not rolled back");
+            selftest::agcFault=fault; c.setHardwareAgc(true);
+            require(!c.hardwareAgc() && !selftest::actualAgc && c.deviceGain()==12 && selftest::actualGain==12,
+                    "Automatic gain mode changed on a failed readback");
+        }
+        selftest::loFault=RxFault::Offset;
+        require(!ControllerTestAccess::preset(c,145e6,"LSB",2500) && c.vfos()==vfos && c.activeModeName()==mode &&
+            c.tunedFrequency()==tune && c.bandwidthHz()==bw && c.viewOffset()==view && selftest::actualLo==center,
+            "Out-of-window readback partially committed a preset");
+        c.start(); require(c.running(),"Mock source did not start");
+        selftest::loFault=RxFault::FailRollback; c.setCenterFrequency(145e6);
+        require(!c.running() && error.contains("回滚失败") && c.centerFrequency()==center,"Unverified rollback kept streaming");
+        c.start(); require(c.running() && c.centerFrequency()==center,"Cannot reopen the last verified profile"); c.stop();
+        return QJsonObject{{"readback_failures",15},{"unusable_lo",1},{"failed_rollback",1}};
+    });
     report.run("manual total gain recalls by device and local band across a restart", [&] {
         selftest::registration();
         const QString profile = createProfile(profiles.path(), "band-gain");
@@ -1796,6 +2044,10 @@ bandwidth_hz = 1400000
             require(c.setSetting("source.remember_band_gain", true), "Gain memory unavailable");
             c.setCenterFrequency(100000000); c.setDeviceGain(12);
             c.setCenterFrequency(145000000); c.setDeviceGain(26);
+            selftest::gainFault=selftest::RxFault::Nonfinite;
+            c.setCenterFrequency(100000000);
+            require(c.centerFrequency()==145000000 && c.deviceGain()==26 && selftest::actualGain==26 && selftest::actualLo==145000000,
+                    "Failed band recall partially committed LO or gain");
             c.setCenterFrequency(100000000);
             require(near(c.deviceGain(), 12), "Broadcast band gain was not restored");
             c.saveNow();
@@ -1889,6 +2141,28 @@ bandwidth_hz = 1400000
         return QJsonObject{{"monitor", "B"}, {"recording", "A"}};
     });
 
+    report.run("scan dwell expires on pending stale or unconfirmed observations", [&] {
+        ScanPolicy policy;
+        using D=ScanPolicy::Decision;
+        auto tick=[&](int now,bool fresh,bool open,bool pending=false) {
+            return policy.observe(now,pending,fresh,open,1000,100,60);
+        };
+        policy.reset(0);
+        require(tick(40,true,true,true)==D::Waiting && tick(100,true,true,true)==D::Unresolved,"Pending tune stalled scan");
+        policy.reset(0);
+        require(tick(20,true,true)==D::Waiting && tick(100,false,true)==D::Unresolved,"Stale signal held scan");
+        policy.reset(0);
+        tick(20,true,true); tick(80,true,false);
+        require(tick(100,true,true)==D::Unresolved,"Unconfirmed candidate");
+        policy.reset(0);
+        tick(20,true,true); tick(80,true,false);
+        require(tick(100,true,false)==D::Advance,"Valid quiet channel");
+        policy.reset(0);
+        tick(20,true,false); tick(80,true,true);
+        require(tick(100,true,true)==D::Holding && tick(200,false,true)==D::Unresolved,"Stalled receiver held scan");
+        return QJsonObject{{"dwell_ms",100}};
+    });
+
     report.run("scan timing settles hangs resumes and caps continuous signals", [&] {
         ScanPolicy policy;
         policy.reset(100);
@@ -1976,6 +2250,17 @@ bandwidth_hz = 1400000
         AppController controller(profile, logsFor(profile), nullptr, false);
         controller.setFreeTuning(false);
         controller.setScanMode(1);
+        require(controller.frequencyPreview("1e3", true) == "1000 Hz"
+                && controller.frequencyPreview("95,5 MHz", false).isEmpty(), "Scan and tuning previews disagree");
+        for (const auto* step : {"1000","1e3","1 kHz"}) {
+            require(controller.configureScanRange("99.950 MHz","100.05 MHz",step)
+                    && near(controller.scanStepHz(), 1000), "Default step units are not Hz");
+        }
+        const double before = controller.tunedFrequency();
+        require(!controller.applyTunedFrequency("95,5 MHz") && near(controller.tunedFrequency(), before)
+                && !controller.configureScanRange("100 MHz","100.02 MHz","1,5 kHz")
+                && near(controller.scanStepHz(), 1000) && near(controller.scanStartHz(), 99950000),
+                "Ambiguous decimal comma partially changed the receiver");
         require(controller.configureScanRange("99.950 MHz", "100.050 MHz", "25000"), "Valid scan range was rejected");
         require(!controller.configureScanRange("100.1 MHz", "100 MHz", "1 kHz"), "Reversed range was accepted");
         require(!controller.configureScanRange("99 MHz", "101 MHz", "1 kHz"), "Out-of-band offline range was accepted");
@@ -2228,6 +2513,19 @@ bandwidth_hz = 1400000
         require(controller.wavPath() == metaPath && near(controller.centerFrequency(), 145500000.0)
                     && near(controller.sampleRate(), 240000.0) && near(controller.playbackDuration(), .1, 1e-6),
                 "SigMF import lost its capture metadata or sample count");
+        require(controller.sourceWarning().isEmpty(), "A recorded center was labeled as manual");
+        const QString manual = QDir(profile).filePath("manual.sigmf-meta");
+        writeBytes(manual, R"({"global":{"core:version":"1.2.6","core:datatype":"ci16_le","core:sample_rate":240000,"core:dataset":"capture.sigmf-data"},"captures":[{"core:sample_start":0}]})");
+        require(controller.loadSigMfFile(QUrl::fromLocalFile(manual))
+                && controller.sourceWarning().contains("145.500000"), "Manual center warning disappeared on engine creation");
+        controller.setCenterFrequency(99500000.);
+        require(controller.sourceWarning().contains("99.500000"), "Manual center warning has a stale frequency");
+        controller.setSourceIndex(0);
+        require(controller.sourceWarning().isEmpty(), "Demo inherited a file warning");
+        controller.setSourceIndex(1);
+        require(controller.sourceWarning().contains("99.500000"), "Reopened file lost its manual center");
+        require(controller.loadSigMfFile(QUrl::fromLocalFile(metaPath)) && controller.sourceWarning().isEmpty(),
+                "A tagged SigMF retained the previous source warning");
         const QString sigmfSource = controller.sourceName();
         controller.setDemoIndex(6);
         controller.setCenterFrequency(88500000.0);
@@ -2239,7 +2537,7 @@ bandwidth_hz = 1400000
         writeBytes(badMeta,
             R"({"global":{"core:version":"1.2.6","core:datatype":"unsupported","core:sample_rate":240000,"core:dataset":"capture.sigmf-data"},"captures":[{"core:sample_start":0,"core:frequency":145500000}]})");
         require(!controller.loadSigMfFile(QUrl::fromLocalFile(badMeta)), "Unsupported SigMF encoding was accepted");
-        require(controller.wavPath() == metaPath && near(controller.centerFrequency(), 145500000.0),
+        require(controller.sourceWarning().isEmpty() && controller.wavPath() == metaPath && near(controller.centerFrequency(), 145500000.0),
                 "Rejected SigMF import changed the existing source");
         const QString badFrequencyMeta = QDir(profile).filePath("invalid-frequency.sigmf-meta");
         for (double frequency : {0.0, 20000000000.0}) {
@@ -2332,6 +2630,15 @@ bandwidth_hz = 1400000
         require(saved.analysisInputs.contains(1) && saved.analysisInputs.at(1)==0,"Route missing from saved configuration");
         c.setActiveVfo(0); c.setAnalysisInput(1); require(c.removeVfo(1) && c.analysisInput()==0,"Removed source still selected");
         require(c.addVfo()==1 && c.analysisInput()==1,"Reused VFO inherited a stale input");
+        require(c.editIfNotch(-1,450,100,20),"Create B notch");
+        const auto bToken = c.ifOptions()["editToken"].toString();
+        c.setActiveVfo(0);
+        require(c.editIfNotch(-1,900,150,30) && !c.editIfNotch(0,1250,130,32,bToken)
+                && !c.removeIfNotch(0,bToken),"Stale B selection changed A");
+        const auto aToken = c.ifOptions()["editToken"].toString();
+        require(c.removeIfNotch(0,aToken) && c.editIfNotch(-1,700,105,20)
+                && !c.removeIfNotch(0,aToken),"Reused row accepted an old edit token");
+        require(c.removeVfo(1) && c.addVfo()==1 && !c.editIfNotch(0,1100,200,60,bToken),"Reused B accepted a stale edit");
         return QJsonObject{{"from","A"},{"to","B"}};
     });
     report.run("Local trunk event stream filters grants, follows MPT analog voice and releases the VFO", [&] {
@@ -2362,11 +2669,20 @@ bandwidth_hz = 1400000
         for (const QString system : {"P25","DMR","NXDN48","NXDN96"}) {
             if (!radio::StreamDecoder::available(radio::StreamMode::TrunkP25)) break;
             require(c.followTrunkSystem(system,0,{}),"Could not mount "+system);
+            const auto channelAt = [&](double hz) {
+                const auto rows = c.radioChannels();
+                if (rows.size() != 1) return false;
+                const auto row = rows.first().toMap();
+                return row["key"] == "trunk" && !row["label"].toString().isEmpty()
+                    && near(row["frequency"].toDouble(), hz);
+            };
+            require(pumpUntil([&]{return channelAt(home);}),"Missing trunk channel in the receiver list");
             const int port=c.trunkPort(); QTcpSocket peer; peer.connectToHost(QHostAddress::LocalHost,port);
             require(pumpUntil([&]{return peer.state()==QTcpSocket::ConnectedState;}),"Cannot connect to the trunk tuner");
             const auto target=qRound64(home+20000); peer.write("F "+QByteArray::number(target)+"\nf\n");
             QByteArray reply; require(pumpUntil([&]{reply+=peer.readAll();return reply.count('\n')==2;}),"Tuner timeout");
             require(reply=="RPRT 0\n"+QByteArray::number(target)+"\n" && near(c.tunedFrequency(),target),"Decoder retune failed");
+            require(pumpUntil([&]{return channelAt(target);}),"Trunk channel still shows the old frequency");
             require(c.followP25(false,0) && near(c.tunedFrequency(),home),"Control frequency was not restored");
             require(pumpUntil([&]{return peer.state()==QTcpSocket::UnconnectedState;}) && !c.trunkPort(),"Rig socket still active");
             systems.append(system);
@@ -2399,11 +2715,49 @@ bandwidth_hz = 1400000
         AppController c(profile,profile,nullptr,false);
         require(c.loadRawFile(QUrl::fromLocalFile(path),rate,100e6,"cf32_le"),"Cannot load P25 capture");
         c.setTunedFrequency(100e6); c.start(); require(pumpUntil([&]{return c.receiveReady();}),"No capture samples");
-        require(c.followP25(true,42,"driver=sdrx_controller_test,profile=tx_duplex,serial=VOICE",240000),"Cannot start RX2");
+        const QString voiceDevice = "driver=sdrx_controller_test,profile=tx_duplex,serial=VOICE";
+        if (!radio::rxAvailable(radio::RxKind::P25p1)) {
+            require(!c.followP25(true,42,voiceDevice,240000) && !c.followingP25(),
+                    "RX2 accepted a missing voice decoder");
+            require(c.mountReceiver("p25cc",false,45.45,170,false,{}), "Cannot mount the built-in control decoder");
+            require(pumpUntil([&]{
+                const auto rows = c.radioChannels();
+                return !rows.empty() && rows.first().toMap()["text"].toString().contains("TG 42 · 100325000 Hz");
+            },4500), "No grant from the built-in control decoder");
+            return QJsonObject{{"voice_decoder_available",false},{"rx2_rejected",true},{"granted_hz",100325000}};
+        }
+        require(c.followP25(true,42,voiceDevice,240000),"Cannot start RX2");
         require(pumpUntil([&]{return c.trunkStatus().contains("TG 42") && c.trunkStatus().contains("RX2");},4500),"External grant missing: "+c.trunkStatus());
         const auto status=c.trunkStatus(); require(c.tunedFrequency()==100e6 && c.centerFrequency()==100e6,"Control channel was retuned");
         require(c.followP25(false,0) && !c.followingP25(),"Second receiver was not released");
         return QJsonObject{{"status",status},{"control_hz",100000000},{"granted_hz",100325000}};
+    });
+    report.run("AFC tracks IF on both one-sided passband edges and ignores hidden RTTY fields", [&] {
+        QJsonObject result;
+        for (const int side : {1,-1}) {
+            const QString mode=side==1 ? "USB" : "LSB";
+            const auto profile=createProfile(profiles.path(),"afc"+mode);
+            const auto path=QDir(profile).filePath("edge.cf32");
+            constexpr int rate=240000;
+            constexpr double center=100e6;
+            const double dial=center-side*119500, target=dial+side*100;
+            std::vector<cf32> cycle;
+            for (int n=0;n<rate/10;++n) cycle.push_back(std::polar(.5f,float(std::remainder(kTwoPi*n*(-side*117900.)/rate,kTwoPi))));
+            writeBytes(path,QByteArray(reinterpret_cast<const char*>(cycle.data()),qsizetype(cycle.size()*sizeof(cf32))).repeated(50));
+            AppController c(profile,profile,nullptr,false);
+            require(c.loadRawFile(QUrl::fromLocalFile(path),rate,center,"cf32_le"),"Cannot open AFC reference");
+            c.selectMode(mode); c.setBandwidthHz(3000); c.setTunedOffset(dial-center);
+            const auto invalid=std::numeric_limits<double>::quiet_NaN();
+            require(!c.mountReceiver("rtty",false,invalid,0,true,{}),"Invalid RTTY parameters accepted");
+            require(c.mountReceiver("afc",side<0,invalid,0,true,{}) && c.activeModeName()==mode && c.activeFrequency()==dial,
+                    mode+" edge mount failed");
+            c.start();
+            const bool converged=pumpUntil([&]{return std::abs(c.activeFrequency()-target)<10;},4000);
+            c.stop();
+            require(converged,mode+" AFC failed at "+QString::number(c.activeFrequency(),'f',0));
+            result[mode]=c.activeFrequency()-target;
+        }
+        return result;
     });
     report.run("Independent RX samples and bounded TX share one full-duplex Soapy device", [&] {
         selftest::registration(); const auto profile=createProfile(profiles.path(),"duplex");
@@ -2430,6 +2784,21 @@ bandwidth_hz = 1400000
         const auto press=[&](const char* target,int seconds) { require(c.armPtt(true) && c.pressPtt(opts(target,seconds)),"Cannot key simulated PTT"); };
         require(!c.pressPtt(opts("tx_ok",1)) && !c.runTransmitter("hardware",opts("tx_ok",1)),"Hardware keyed without arming");
         selftest::txOpened=0; selftest::txActivated=0; selftest::txReleased=0; selftest::txClosed=0; selftest::txWrites=0;
+        const auto arm=[&]{require(c.armRemotePtt(opts("tx_ok",5)) && c.txState()["remoteArmed"].toBool(),"PTT grant missing");};
+        const auto rejected=[&]{require(!c.triggerRemotePtt() && idle() && !c.txState()["remoteArmed"].toBool()
+                             && selftest::txOpened==0 && selftest::txWrites==0,"Changed grant reached the mock device");};
+        arm(); require(c.addTxChannel("rtty",{}),"Cannot edit channels"); rejected();
+        arm(); c.removeTxChannel(1); rejected();
+        arm(); ControllerTestAccess::expirePtt(c); rejected();
+        arm(); require(!c.pressPtt(opts("tx_ok",1)),"Manual key bypassed remote grant");
+        c.invalidatePtt(); rejected();
+        const auto file=QDir(profile).filePath("input.wav");
+        writeBytes(file,"first");
+        require(c.addTxChannel("am",{{"input",QUrl::fromLocalFile(file)}}),"No input channel");
+        arm(); writeBytes(file,"replaced"); rejected();
+        arm(); require(QFile::rename(file,file+".old"),"Cannot replace the fixture");
+        writeBytes(file,"replaced"); rejected(); c.removeTxChannel(1);
+        arm(); c.setSourceIndex(1); rejected(); c.setSourceIndex(0);
         require(!c.triggerRemotePtt() && c.armRemotePtt(opts("tx_ok",5)) && c.triggerRemotePtt() && !c.triggerRemotePtt(),
                 "Remote trigger did not consume exactly one local authorization");
         require(pumpUntil([&]{return c.txState()["ptt"]=="keyed" && selftest::txWrites>0;}),c.txState()["status"].toString());
@@ -2513,11 +2882,13 @@ bandwidth_hz = 1400000
         require(controller.settings().value("secondary.enabled").toBool()
                     && near(controller.settings().value("secondary.frequency").toDouble(), controller.tunedFrequency()),
                 "New VFO B did not initialize at VFO A within the current sample window");
-        require(controller.setSetting("secondary.mode", "NFM") && controller.setSetting("secondary.bandwidth_hz", 100.0)
+        require(controller.setSetting("secondary.mode", "NFM") && controller.setSetting("secondary.bandwidth_hz", 1500.0)
+                    && !controller.setSetting("secondary.bandwidth_hz", 1499.0)
                     && near(controller.settings().value("secondary.bandwidth_hz").toDouble(), 1500.0),
                 "NFM VFO B did not report its effective minimum bandwidth");
         for (const QString& mode : {QStringLiteral("USB"), QStringLiteral("LSB")}) {
-            require(controller.setSetting("secondary.mode", mode) && controller.setSetting("secondary.bandwidth_hz", 100.0)
+            require(controller.setSetting("secondary.mode", mode) && controller.setSetting("secondary.bandwidth_hz", 500.0)
+                        && !controller.setSetting("secondary.bandwidth_hz", 499.0)
                         && near(controller.settings().value("secondary.bandwidth_hz").toDouble(), 500.0),
                     "SSB VFO B did not report its effective minimum bandwidth");
         }
@@ -2678,6 +3049,10 @@ bandwidth_hz = 1400000
                 controller.selectMode("USB");
                 controller.setZoom(8.0);
                 controller.addBookmark("must not overwrite protected config");
+                controller.setDemoIndex(4);
+                controller.setDiagnosticsActive(true);
+                require(!controller.configWarning().isEmpty() && controller.diagnosticsText().contains(controller.configWarning()),
+                        "Configuration warning disappeared during an engine rebuild");
                 controller.saveNow();
                 require(readBytes(path) == protectedFiles[index], "saveNow overwrote the protected file");
             }
@@ -2686,6 +3061,68 @@ bandwidth_hz = 1400000
         });
     }
 
+#ifdef _WIN32
+    report.run("Per-plugin inventory, pending scans and profile persistence", [&] {
+        const auto dir=createProfile(profiles.path(),"plugin-catalog");
+        const auto name=QStringLiteral("demo_agc.dll");
+        auto row=[&](const AppController& c){
+            for (const auto& v:c.pluginCatalog()) if (v.toMap()["file"]==name) return v.toMap();
+            return QVariantMap{};
+        };
+        {
+            AppController c(dir,logsFor(dir),nullptr,false);
+            require(c.pluginCatalog().size()>=5 && row(c)["abi"].toInt()==1 && row(c)["enabled"].toBool(),
+                    "Plugin ABI or bundled processors missing");
+            require(!c.setPluginEnabled("../demo_agc.dll",false) && c.setPluginEnabled(name,false) &&
+                    !c.setPluginEnabled(name,true),"Concurrent or unknown plugin request was accepted");
+            require(pumpUntil([&]{return !c.pluginScanBusy();},7000) && !row(c)["enabled"].toBool(),
+                    "Worker stayed active after disable");
+            c.saveNow();
+        }
+        AppController c(dir,logsFor(dir),nullptr,false);
+        require(!row(c)["enabled"].toBool() && c.setPluginEnabled(name,true),"Disabled DLL was reloaded");
+        require(pumpUntil([&]{return !c.pluginScanBusy();},7000) && row(c)["abi"].toInt()==1,
+                "Worker could not be re-enabled");
+        const auto modes=c.demodModes();
+        for (const auto& m:modes) if (m.startsWith("X-")) {
+            c.selectMode(m);
+            require(c.activeModeName()==m && !c.setPluginEnabled("envelope_demod.dll",false),
+                    "Allowed removal of a mounted demodulator");
+            break;
+        }
+        return QJsonObject{{"plugins",c.pluginCatalog().size()}};
+    });
+#endif
+    report.run("shared settings limits and concurrent configuration writers", [&] {
+        const auto profile=createProfile(profiles.path(),"concurrent-settings");
+        {
+            AppController first(profile,logsFor(profile),nullptr,false);
+            AppController second(profile,logsFor(profile),nullptr,false);
+            require(first.minimumBandwidthHz("X-AM",240000)==100 && first.minimumBandwidthHz("USB",240000)==500,
+                    "UI bandwidth bounds differ from demodulator");
+            auto rig=first.rigReceiver();
+            for (const auto& mode:QList<QByteArray>{"NFM","USB","LSB","CW","RAW"}) {
+                int floor=int(minimumBandwidth(mode.toStdString(),first.sampleRate()));
+                require(rig.setMode(mode,floor) && near(first.bandwidthHz(),floor),"Valid rig minimum rejected");
+                require(!rig.setMode(mode,floor-1) && near(first.bandwidthHz(),floor),"Invalid rig width changed the channel");
+                require(first.setSetting("demod.bandwidth_hz",floor+100) &&
+                        !first.setSetting("demod.bandwidth_hz",floor-1) && near(first.bandwidthHz(),floor+100),
+                        "Invalid setting silently changed passband");
+            }
+            for (const auto value:{.15,.85}) {
+                require(first.setSetting("display.split_fraction",value) && near(first.splitFraction(),value),
+                        "Split limit rejected by settings");
+                first.saveNow();
+            }
+            require(!first.setSetting("display.split_fraction",.851) && near(first.splitFraction(),.85),
+                    "Invalid split changed a setting");
+            second.setSplitFraction(.33); second.saveNow();
+            require(!second.configWarning().isEmpty(),"Other window overwrote profile without warning");
+        }
+        AppController restored(profile,logsFor(profile),nullptr,false);
+        require(near(restored.splitFraction(),.85) && near(restored.bandwidthHz(),200),"Destructor overwrote the winning profile");
+        return QJsonObject{{"split",restored.splitFraction()}};
+    });
     report.run("named workspace restores channel layout, scanner settings and operator shortcuts", [&] {
         const auto path = createProfile(profiles.path(), "workspace-120");
         {
@@ -2777,6 +3214,127 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         state->steps.push_back({delay, QString::fromUtf8(name), std::move(action)});
     };
 
+    if (QCoreApplication::arguments().contains("--verify-analysis")) {
+        const auto grab=[](UiSmokeState& s,const QString& name) {
+            require(s.window->grabWindow().save(QDir(s.directory).filePath(name+".png")),"Cannot capture analysis UI");
+        };
+        add(120,"cancel a stale layer and apply the latest local band plan",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            s.window->resize(1280,820);
+            c.setMuted(true);c.start();
+            QTemporaryDir fixtures;require(fixtures.isValid(),"No temp folder");
+            EarthSurface earth;
+            const auto file=fixtures.filePath("test.png");
+            QImage image(128,64,QImage::Format_RGB32);image.fill(Qt::cyan);
+            require(image.save(file),"No map image");
+            const auto url=QUrl::fromLocalFile(file);
+            earth.requestCloud(url,-180,-90,180,90);
+            earth.clearCloud();
+            require(!earth.loading() && !earth.cloudLoaded(),"Cancelled layer kept working");
+            earth.requestCloud(QUrl::fromLocalFile(fixtures.filePath("missing")),0,0,1,1);
+            earth.requestCloud(url,100,10,130,20);
+            require(pumpUntil([&]{return !earth.loading() && earth.cloudLoaded();}),"Valid layer did not replace stale request");
+            const auto bands=fixtures.filePath("bands.json");
+            writeBytes(bands,R"({"format":"SDRX band plan","version":1,"bands":[{"start":100020000,"end":100030000,"name":"Bench band","mode":"NFM","bandwidth":12500,"step":12500}]})");
+            require(c.requestBandTransfer(QUrl::fromLocalFile(bands),true) &&
+                pumpUntil([&]{return !c.bandTransferActive();}) && c.bandCount()==1,"Band plan job failed");
+            const auto out=fixtures.filePath("output.json");
+            require(c.requestBandTransfer(QUrl::fromLocalFile(out),false) &&
+                pumpUntil([&]{return !c.bandTransferActive();}) && QFile::exists(out),"Band export missing");
+            c.clearBandPlan();
+            invokeUi(uiObject(s,"diagnosticsDrawer"),"open");
+            uiObject(s,"diagnosticContent")->setProperty("page",1);
+            return QJsonObject{};
+        });
+        add(300,"inspect receiver and masked sample clock",[grab](UiSmokeState& s){
+            require(uiObject(s,"receiverCheck")->property("visible").toBool(),"Device check page hidden");
+            require(pumpUntil([&]{return s.controller->receiverCheck().contains("lastBlockUtc");}),"No live clock");
+            grab(s,"device-check");
+            uiObject(s,"diagnosticContent")->setProperty("page",2);
+            return QJsonObject{};
+        });
+        add(200,"inspect installed plugins",[grab](UiSmokeState& s) {
+            require(uiObject(s,"pluginList")->property("visible").toBool(),"Plugin list hidden");
+            grab(s,"plugins");
+            invokeUi(uiObject(s,"diagnosticsDrawer"),"close");
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            invokeUi(uiObject(s,"signalToolPage17"),"clicked");
+            return QJsonObject{};
+        });
+        add(750,"spectrum density receives raw FFT windows",[grab](UiSmokeState& s) {
+            auto page=uiObject(s,"spectrumDensityView");
+            require(pumpUntil([&]{return page->property("ready").toBool();}),"Empty spectrum density");
+            grab(s,"density");
+            invokeUi(uiObject(s,"signalToolPage18"),"clicked");
+            require(s.controller->armTrigger(0,2,-160,0,1000,true),"Demo IQ trigger could not arm");
+            return QJsonObject{};
+        });
+        add(1150,"aligned trigger tracks share a cursor and survive changing language",[grab](UiSmokeState& s) {
+            auto& c=*s.controller;
+            const auto f=c.triggerView(2./7,1);
+            require(!f["armed"].toBool() && f["number"].toULongLong()==1 && f["points"].toList().size()==1536 &&
+                f["marker"]==f["sample"],"Missing IQ trigger or cursor not aligned");
+            grab(s,"trigger");
+            c.setSetting("display.language","en");
+            return QJsonObject{{"sample",f["marker"].toString()}};
+        });
+        add(250,"English IQ controls",[grab](UiSmokeState& s) {
+            grab(s,"trigger-en");
+            invokeUi(uiObject(s,"signalToolPage17"),"clicked");
+            return QJsonObject{};
+        });
+        add(750,"English density controls",[grab](UiSmokeState& s) {
+            grab(s,"density-en");
+            invokeUi(uiObject(s,"signalToolsDialog"),"close");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-waterfall")) {
+        add(200,"rendered waterfall rows keep sample time, pause markers and the historical peak",[](UiSmokeState& s) {
+            auto* plot=qobject_cast<SpectrumItem*>(uiObject(s,"receiverSpectrum"));
+            require(plot && plot->parentItem() && plot->parentItem()->parentItem(),"No spectrum item");
+            auto* card=plot->parentItem()->parentItem();
+            auto& c=*s.controller;
+            c.stop();
+            c.setWaterfallRate(30);
+            pumpFor(120); // Drain auto-started demo frames before injecting test windows.
+            plot->clearHistory();
+            auto push=[&](std::uint64_t sequence,std::uint64_t start,int bin,unsigned revision) {
+                auto f=std::make_shared<SpectrumFrame>();
+                f->fftSize=1024; f->sampleRate=1024000;
+                f->db.assign(f->fftSize,-110.f); f->db[bin]=-15.f;
+                f->peakDb=-15; f->peakBin=bin; f->centerFrequency=100e6;
+                f->sequence=sequence; f->sampleStart=start; f->sampleEnd=start+f->fftSize;
+                f->rfRevision=revision; f->timeEpoch=revision;
+                f->gapBefore=f->timingUnknown=f->resetPeaks=revision==2;
+                plot->pushFrame(std::move(f));
+            };
+            push(1,0,510,1);
+            push(2,4194304,519,1);
+            constexpr double other=122./kWaterfallRows;
+            const auto ready=pumpUntil([&]{return plot->waterfallRow(other)["valid"].toBool();},2400);
+            require(ready,QString("Renderer did not publish the expected rows (API %1, revision %2, latest %3, rate %4)")
+                    .arg(int(s.window->rendererInterface()->graphicsApi())).arg(plot->rowRevision())
+                    .arg(plot->waterfallRow(0)["end"].toULongLong()).arg(plot->waterfallRate()));
+            require(plot->waterfallRow(1./kWaterfallRows)["repeat"].toBool() && plot->rowDelta(0,1./kWaterfallRows)==0 &&
+                    near(plot->rowDelta(0,other),4.096,1.e-8),"Displayed texture row clock mismatch");
+            c.setWaterfallPaused(true);
+            plot->stepReview(1);
+            require(near(plot->peakOffset(),-2000),"Paused peak is not the selected historical peak");
+            card->setProperty("measureMarkers",true); card->setProperty("markerRowA",0.);
+            card->setProperty("markerRowB",other);
+            const auto label=card->property("markerTime").toString();
+            require(label.contains("4096.000"),"QML readout did not use sample clocks");
+            c.setWaterfallPaused(false); c.setWaterfallRate(0);
+            push(3,5200000,528,2);
+            require(pumpUntil([&]{return plot->waterfallRow(0)["gap"].toBool();}),"Missing gap row");
+            require(plot->waterfallRow(1./kWaterfallRows)["valid"].toBool() &&
+                    !std::isfinite(plot->rowDelta(0,1./kWaterfallRows)),"Rate change lost history or bridged a gap");
+            return QJsonObject{{"marker",label},{"rows_between",122},{"zero_on_repeat",true},{"gap_unknown",true}};
+        });
+        scheduleNext(state); return;
+    }
     if (QCoreApplication::arguments().contains("--verify-receiver-settings")) {
         add(0, "open interface settings at 150 percent in the minimum window", [](UiSmokeState& s) {
             s.window->resize(1080, 720);
@@ -2909,6 +3467,20 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             auto* notch = qobject_cast<QQuickItem*>(uiObject(s, "signalToolPage6"));
             clickPoint(notch, notch->boundingRect().center());
             require(tools->property("page").toInt() == 6, "IF processing is unreachable from Signal Tools");
+            auto& c = *s.controller;
+            invokeUi(uiObject(s,"addIfNotch"),"clicked");
+            auto* update = uiObject(s,"updateIfNotch");
+            require(update->property("enabled").toBool() && c.addVfo()==1,"Unable to select an A notch or create B");
+            require(c.editIfNotch(-1,2500,200,40) && !update->property("enabled").toBool()
+                    && !uiObject(s,"removeIfNotch")->property("enabled").toBool(), "B inherited A's notch selection");
+            c.setAnalysisInput(0);
+            require(uiObject(s,"probeInputLabel")->property("text").toString().contains("VFO B"),
+                    "Cross-VFO operation target was omitted");
+            invokeUi(update, "clicked");
+            require(near(c.ifOptions()["notches"].toList().first().toMap()["offset"].toDouble(),2500),"A edited B's notch");
+            c.clearIfNotches();
+            require(c.removeVfo(1),"Cannot restore single VFO");
+            c.clearIfNotches();
             invokeUi(tools, "close");
             return QJsonObject{};
         });
@@ -3055,7 +3627,11 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         add(0,"unmount A, keep B and write native RTTY IQ", [](UiSmokeState& s){
             auto& c=*s.controller; require(c.radioChannels().size()==2,"Second VFO missing"); c.unmountReceiver(0);
             require(c.radioChannels().size()==1 && c.radioChannels().first().toMap()["id"].toInt()==1,"VFO identities changed");
-            require(c.addTxChannel("rtty",{{"text","LOOP 73"}}) && c.runTransmitter("file",{{"rate",48000},{"seconds",4}}),"File TX failed to start");
+            require(c.addTxChannel("rtty",{{"text","LOOP 73"}}),"Cannot add TX module");
+            require(c.armRemotePtt({{"endpoint","driver=sdrx_controller_test,profile=tx_ok"}}),"Cannot arm local test");
+            uiObject(s,"txGainInput")->setProperty("text","1");
+            require(!c.txState()["remoteArmed"].toBool() && c.txState()["ptt"]=="idle","QML output edit retained the grant");
+            require(c.runTransmitter("file",{{"rate",48000},{"seconds",4}}),"File TX failed to start");
             return QJsonObject{};
         });
         add(0,"reopen generated IQ through the normal file source", [](UiSmokeState& s){
@@ -3159,6 +3735,34 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             return QJsonObject{};
         });
         add(100,"capture globe beside the live receiver",[](UiSmokeState& s){ return capture(s,"map-3d.png",s.window->width(),s.window->height(),false); });
+        add(0,"TDOA candidates cannot replace the map observer",[](UiSmokeState& s){
+            auto* map = uiObject(s,"stationMap");
+            auto* wb = uiObject(s,"radioWorkbench");
+            auto* lat = uiObject(s,"siteLatitude");
+            auto* lon = uiObject(s,"siteLongitude");
+            const auto oldLat = lat->property("text"), oldLon = lon->property("text");
+            lat->setProperty("text","0"); lon->setProperty("text","179.5");
+            const QVariant station = QVariantMap{{"uid","target"},{"lat",0.},{"lon",-179.5}};
+            const auto range = [&] {
+                QVariant result;
+                require(QMetaObject::invokeMethod(map,"rangeFromSite",Q_RETURN_ARG(QVariant,result),Q_ARG(QVariant,station)),
+                        "Range calculation unavailable");
+                return result.toString();
+            };
+            const auto original=range();
+            require(original.contains("111") && original.contains("90.0"),"Wrong bearing across the date line");
+            wb->setProperty("tdoaResult",QVariantMap{{"fixes",QVariantList{
+                QVariantMap{{"lat",30.},{"lon",10.}},QVariantMap{{"lat",31.},{"lon",11.}}}}});
+            require(range()==original, "A TDOA result took ownership of the map reference");
+            map->setProperty("hiddenKinds", QVariantList{"site"});
+            require(range()==original, "Hiding the observer changed the range");
+            lat->setProperty("text","");
+            require(range().isEmpty(), "A TDOA candidate filled in for an absent observer");
+            wb->setProperty("tdoaResult",QVariantMap{});
+            map->setProperty("hiddenKinds", QVariantList{});
+            lat->setProperty("text",oldLat); lon->setProperty("text",oldLon);
+            return QJsonObject{{"range",original}};
+        });
         add(0,"follow a changing observer fix and search the offline place index",[](UiSmokeState& s){
             auto* map=uiObject(s,"stationMap"); auto* surface=qobject_cast<EarthSurface*>(uiObject(s,"earthSurface"));
             require(surface && !surface->findPlaces(QStringLiteral("富山")).isEmpty() && !surface->findPlaces("Toyama").isEmpty(),"Missing bilingual city index");
@@ -4450,6 +5054,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         require(uiObject(s, "controlDeck")->setProperty("pageIndex", 2), "Could not select hardware controls");
         c.stop();
         c.refreshDevices();
+        require(pumpUntil([&]{return !c.deviceRefreshBusy();},5000),"Device refresh did not complete");
         const bool noDevice = c.deviceIndex() < 0;
         if (noDevice) {
             ExpectedErrorScope expected(s, "hardware reception must fail when no device is present");
@@ -4638,7 +5243,8 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         activateCombo(s, "sourceSelector", choiceIndex("airspy"));
         require(!panel().value("isOpen").toBool(), "An absent Airspy was reported as available");
         selftest::mockAirspyConnected = true;
-        c.refreshDevices();
+        c.refreshDevices();c.refreshDevices();
+        require(pumpUntil([&]{return !c.deviceRefreshBusy();},5000),"Device refresh did not complete");
         require(panel().value("isOpen").toBool() && panel().value("airspyGainPresets").toBool() && !c.running(),
                 "Refreshing a newly attached Airspy did not open its configuration");
         activateCombo(s, "airspyDecimationInput", 3);

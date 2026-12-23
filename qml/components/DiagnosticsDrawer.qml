@@ -1,12 +1,25 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import SDRX 1.0
 
 Rectangle {
     id: root
+    objectName: "diagnosticContent"
 
     signal closeRequested()
+    property int page: 0
+    property string feedback: ""
+    FileDialog {
+        id: checkFile
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: ["JSON (*.json)"]
+        onAccepted: root.feedback = app.saveReceiverCheck(selectedFile)
+            ? qsTranslate("SDRX", "已导出自检摘要")
+            : qsTranslate("SDRX", "保存失败，请选择新的文件名")
+    }
 
     color: Theme.bg
 
@@ -40,13 +53,44 @@ Rectangle {
 
             Item { Layout.fillWidth: true }
 
-            FlatButton { label: qsTranslate("SDRX", "复制"); ghost: true; compact: true; onClicked: app.copyDiagnostics() }
+            FlatButton {
+                label: root.page === 1 ? qsTranslate("SDRX", "复制自检") : qsTranslate("SDRX", "复制")
+                ghost: true; compact: true
+                onClicked: root.page === 1 ? app.copyReceiverCheck() : app.copyDiagnostics()
+            }
             FlatButton { label: qsTranslate("SDRX", "配置目录"); ghost: true; compact: true; onClicked: app.openConfigFolder() }
             FlatButton { label: qsTranslate("SDRX", "日志目录"); ghost: true; compact: true; onClicked: app.openLogFolder() }
             FlatButton { label: qsTranslate("SDRX", "关闭"); compact: true; onClicked: root.closeRequested() }
         }
 
         RowLayout {
+            Layout.fillWidth: true
+            SegmentedControl {
+                objectName: "diagnosticTab"
+                Layout.preferredWidth: Math.min(420 * Theme.uiScale, root.width * 0.52)
+                model: [qsTranslate("SDRX", "运行指标"), qsTranslate("SDRX", "设备自检"), qsTranslate("SDRX", "插件")]
+                currentIndex: root.page
+                onActivated: i => { root.page = i; root.feedback = "" }
+            }
+            Item { Layout.fillWidth: true }
+            FlatButton {
+                visible: root.page === 1
+                label: qsTranslate("SDRX", "导出 JSON")
+                compact: true; primary: true
+                onClicked: checkFile.open()
+            }
+        }
+        ReceiverCheck {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            visible: root.page === 1
+            feedback: root.feedback
+        }
+        PluginList {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            visible: root.page === 2
+        }
+        RowLayout {
+            visible: root.page === 0
             Layout.fillWidth: true
             Text {
                 text: qsTranslate("SDRX", "运行状态与指标")
@@ -67,6 +111,7 @@ Rectangle {
         }
 
         ScrollView {
+            visible: root.page === 0
             Layout.fillWidth: true
             Layout.preferredHeight: Math.max(220, root.height * 0.38)
             clip: true
@@ -94,6 +139,7 @@ Rectangle {
         }
 
         RowLayout {
+            visible: root.page === 0
             Layout.fillWidth: true
             Text {
                 text: qsTranslate("SDRX", "最近日志")
@@ -114,6 +160,7 @@ Rectangle {
         }
 
         ScrollView {
+            visible: root.page === 0
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

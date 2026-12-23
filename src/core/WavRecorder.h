@@ -1,7 +1,9 @@
 #pragma once
 
 #include "core/Types.h"
+#include "core/ReceiverTiming.h"
 #include "core/Preroll.h"
+#include "core/RecordingTimeline.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -12,6 +14,8 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -41,9 +45,22 @@ struct RecordingProgress {
     std::uint64_t bytes = 0;
     std::uint64_t droppedFrames = 0;
     double seconds = 0.0;
+    std::uint64_t queueBytes=0,peakQueueBytes=0;
+    double catchupMs=0;
+    std::int64_t lastLossNs=0;
 };
 
 namespace wav_detail {
+inline std::string timelineChunk(std::span<const RecordingEvent> events) {
+    if (events.empty()) return {};
+    auto payload=encodeTimeline(events);
+    const auto length=payload.size();
+    std::string chunk="sdre";
+    for (unsigned i=0;i<4;++i) chunk.push_back(char((length>>(8*i))&255));
+    chunk+=payload;
+    if (length&1) chunk.push_back(0);
+    return chunk;
+}
 // EBU Tech 3306: reserve the first chunk for ds64 so upgrading to RF64 never
 // moves sample data. Keeping header generation separate permits boundary tests
 // without allocating or writing gigabytes of samples.
@@ -52,7 +69,7 @@ inline std::uint64_t writeHeader(std::ostream& file, std::uint32_t rate, unsigne
                                      bool includeCenterMetadata,
                                      std::optional<IqProcessing> iqProcessing, WavEncoding encoding,
                                      const RfBlockState* rf = nullptr, std::uint64_t sampleStart = 0,
-                                     std::uint64_t blockOffset = 0) {
+                                     std::uint64_t blockOffset = 0, std::uint64_t trailerBytes = 0) {
     const auto put = [&](std::uint64_t value, unsigned bytes) {
         for (unsigned b = 0; b < bytes; ++b) file.put(static_cast<char>((value >> (b * 8)) & 255u));
     };
@@ -67,7 +84,11 @@ inline std::uint64_t writeHeader(std::ostream& file, std::uint32_t rate, unsigne
         || dataBytes > std::uint64_t(std::numeric_limits<std::streamoff>::max()) - dataOffset - (dataBytes & 1)) {
         file.setstate(std::ios::failbit); return 0;
     }
-    const auto riffSize = dataOffset + dataBytes + (dataBytes & 1) - 8;
+    const auto body=dataOffset+dataBytes+(dataBytes&1);
+    if (trailerBytes>std::uint64_t(std::numeric_limits<std::streamoff>::max())-body) {
+        file.setstate(std::ios::failbit); return 0;
+    }
+    const auto riffSize = body + trailerBytes - 8;
     const auto frames = dataBytes / frameBytes;
     const bool rf64 = riffSize >= sentinel;
     file.write(rf64 ? "RF64" : "RIFF", 4); put(rf64 ? sentinel : riffSize, 4); file.write("WAVE", 4);
@@ -139,6 +160,14 @@ public:
         if (!file_) return false;
         std::clearerr(file_);
         return std::fseek(file_, 0, SEEK_SET) == 0;
+    }
+    bool seek(std::uint64_t offset) {
+        if (!file_) return false;
+#ifdef _WIN32
+        return _fseeki64(file_,static_cast<__int64>(offset),SEEK_SET)==0;
+#else
+        return fseeko(file_,static_cast<off_t>(offset),SEEK_SET)==0;
+#endif
     }
     bool flush() { return file_ && std::fflush(file_) == 0; }
     bool truncate(std::uint64_t bytes) {
@@ -219,7 +248,9 @@ struct RecordingOptions {
 class WavRecorder {
 public:
     ~WavRecorder() { stop(); }
-    WavRecorder() = default;
+    using PayloadLimit=std::function<std::size_t(std::size_t)>;
+    WavRecorder()=default;
+    explicit WavRecorder(PayloadLimit limit):payloadLimit_(std::move(limit)) {}
     WavRecorder(const WavRecorder&) = delete;
     WavRecorder& operator=(const WavRecorder&) = delete;
 
@@ -231,10 +262,10 @@ public:
         stop();
         {
             std::lock_guard lock(mutex_);
-            error_.clear(); queue_.clear(); queuedBytes_ = 0;
+            error_.clear();head_=tail_=packets_=queuedBytes_=peakBytes_=0;catchupMs_=0;lastLossNs_=0;
             annotations_.clear(); annotationsOmitted_ = 0;
             lastControls_.clear(); controlUpdatesOmitted_ = 0;
-            acceptedFrames_ = 0; droppedFrames_ = 0;
+            acceptedFrames_ = 0; droppedFrames_ = 0;lossAccounted_=false;
             if (!std::isfinite(rate) || rate < 1000.0 || rate > 100.0e6
                 || (channels != 1 && channels != 2) || std::isinf(centerFrequency)
                 || (std::isfinite(centerFrequency)
@@ -250,6 +281,7 @@ public:
             centerFrequency_ = centerFrequency;
             segmentRf_ = {centerFrequency, options.frequencyCorrectionPpm, std::nullopt};
             segmentBlockOffset_ = 0;
+            timeline_.clear(); trailerBytes_=0;
             iqRecording_ = std::isfinite(centerFrequency);
             options_ = options;
             sigmf_ = iqRecording_ && path.extension() == ".sigmf-data";
@@ -265,6 +297,11 @@ public:
             dataBytes_ = 0; segmentStartFrame_ = 0;
             bytesWritten_.store(0, std::memory_order_relaxed);
         }
+        for (const auto& b:prefix) if (b.bytes.size()%8) {
+            std::lock_guard lock(mutex_);error_="预录数据不是完整的采样帧";return false;
+        }
+        pool_=std::make_unique_for_overwrite<char[]>(capacity);
+        queue_=std::make_unique<Packet[]>(packetLimit);
         if (!options.onSquelch && !openSegment()) return false;
         {
             std::lock_guard lock(mutex_);
@@ -316,20 +353,22 @@ public:
     void stop() {
         finish();
         if (worker_.joinable()) worker_.join();
+        queue_.reset();pool_.reset();
     }
     bool active() const { return active_.load(std::memory_order_acquire); }
     std::uint64_t bytesWritten() const { return bytesWritten_.load(std::memory_order_relaxed); }
     RecordingProgress progress() const {
         std::lock_guard lock(mutex_);
         const auto bytes = bytesWritten();
-        return {bytes, droppedFrames_, static_cast<double>(bytes / frameBytes_) / rate_};
+        return {bytes,droppedFrames_,static_cast<double>(bytes/frameBytes_)/inputRate_,queuedBytes_,peakBytes_,catchupMs_,lastLossNs_};
     }
     std::string lastError() const { std::lock_guard lock(mutex_); return error_; }
 
 private:
     struct Annotation { std::uint64_t frame; std::string event; std::string value; };
     using Clock = std::chrono::system_clock;
-    struct Packet { std::vector<char> bytes; Clock::time_point opened{}; std::optional<RfBlockState> rf; };
+    struct Packet { std::size_t offset=0,bytes=0;unsigned channels=0;Clock::time_point opened{};std::optional<RfBlockState> rf; };
+    static constexpr std::size_t capacity=16u<<20,packetLimit=4096;
     // Both the pre-trigger buffer and live acquisition supply interleaved CF32.
     // Keep the integer mapping inverse-compatible with the IQ file reader.
     void packIq(const char* src, std::size_t components, char* dst) const {
@@ -346,43 +385,55 @@ private:
             }
         }
     }
-    bool enqueue(const void* samples, std::size_t count, unsigned inputChannels, bool open = true, std::optional<RfBlockState> rf = {}) {
+    // Live input is copied once into the preallocated CF32/stereo byte ring.
+    // The producer never packs samples or allocates a variable-length packet.
+    bool enqueue(const void* samples,std::size_t count,unsigned inputChannels,bool open=true,std::optional<RfBlockState> rf={}) {
         if (!active()) return false;
         std::lock_guard lock(mutex_);
         if (!active()) return false;
+        auto reject=[&](const char* reason,std::uint64_t lost) {
+            droppedFrames_+=lost;lastLossNs_=monotonicNs();error_=reason;active_=false;finishing_=true;wake_.notify_all();return false;
+        };
+        constexpr auto full="磁盘写入过慢：录音缓冲已满，录音已停止";
         if (options_.onSquelch && !open) {
             if (gateOpen_.exchange(false)) {
-                queue_.push_back({}); // Empty packet finalizes this burst on the disk thread.
+                if (packets_==packetLimit) return reject(full,0);
+                queue_[(head_+packets_++)%packetLimit]={};
                 wake_.notify_one();
             }
             return true;
         }
-        if (count == 0) return false;
-        if (inputChannels == 0) inputChannels = channels_;
-        constexpr std::size_t maxQueuedBytes = 16u * 1024u * 1024u;
-        if (!samples || count % inputChannels != 0) {
-            error_ = "录音数据不是完整的采样帧，录音已停止";
-            active_.store(false, std::memory_order_release); finishing_ = true; wake_.notify_all(); return false;
-        }
-        const auto frames = count / inputChannels;
-        if (frames > (maxQueuedBytes - queuedBytes_) / frameBytes_) {
-            droppedFrames_ += frames;
-            error_ = "磁盘写入过慢：录音缓冲已满，录音已停止";
-            active_.store(false, std::memory_order_release); finishing_ = true; wake_.notify_all(); return false;
-        }
-        const auto bytes = static_cast<std::size_t>(frames * frameBytes_);
-        std::vector<char> block(bytes);
-        if (options_.encoding == WavEncoding::Float32 && channels_ == inputChannels) {
-            std::memcpy(block.data(), samples, bytes);
-        } else if (iqRecording_) {
-            packIq(static_cast<const char*>(samples), count, block.data());
+        if (!count) return false;
+        if (!inputChannels) inputChannels=channels_;
+        if (!samples || count%inputChannels || inputChannels<channels_)
+            return reject("录音数据不是完整的采样帧，录音已停止",0);
+        const auto frames=count/inputChannels;
+        if (packets_==packetLimit || count>(capacity-queuedBytes_)/sizeof(float)) return reject(full,frames);
+        const auto bytes=count*sizeof(float);
+        auto& packet=queue_[(head_+packets_++)%packetLimit];
+        packet={tail_,bytes,inputChannels,options_.onSquelch && !gateOpen_.exchange(true) ? Clock::now() : Clock::time_point{},rf};
+        const auto first=std::min(bytes,capacity-tail_);
+        std::memcpy(pool_.get()+tail_,samples,first);
+        if (bytes>first) std::memcpy(pool_.get(),static_cast<const char*>(samples)+first,bytes-first);
+        tail_=(tail_+bytes)%capacity;
+        queuedBytes_+=bytes;
+        peakBytes_=std::max(peakBytes_,queuedBytes_);
+        acceptedFrames_+=frames;
+        wake_.notify_one();return true;
+    }
+    // Output never exceeds the input stride, so in-place conversion is safe.
+    void convert(std::vector<char>& block,unsigned inputChannels) const {
+        if (block.empty() || (options_.encoding==WavEncoding::Float32 && inputChannels==channels_)) return;
+        const auto frames=block.size()/(sizeof(float)*inputChannels);
+        if (iqRecording_) {
+            packIq(block.data(),frames*inputChannels,block.data());
         } else {
-            const auto* source = static_cast<const float*>(samples);
+            auto sample=[&](std::size_t i) {float v;std::memcpy(&v,block.data()+sizeof(float)*i,sizeof(v));return v;};
             char* output = block.data();
             for (std::size_t frame = 0; frame < frames; ++frame) {
                 for (unsigned c = 0; c < channels_; ++c) {
-                    auto value = source[frame * inputChannels + c];
-                    if (channels_ == 1 && inputChannels == 2) value = 0.5f * (value + source[frame * 2 + 1]);
+                    auto value = sample(frame * inputChannels + c);
+                    if (channels_ == 1 && inputChannels == 2) value = 0.5f * (value + sample(frame * 2 + 1));
                     value = std::isfinite(value) ? std::clamp(value, -1.0f, 1.0f) : 0.0f;
                     switch (options_.encoding) {
                     case WavEncoding::Float32:
@@ -397,18 +448,19 @@ private:
                 }
             }
         }
-        queuedBytes_ += bytes;
-        acceptedFrames_ += frames;
-        const auto opened = options_.onSquelch && !gateOpen_.exchange(true) ? Clock::now() : Clock::time_point{};
-        queue_.push_back({std::move(block), opened, rf});
-        wake_.notify_one(); return true;
+        block.resize(frames*frameBytes_);
     }
-    void fail(const char* error, std::uint64_t unwrittenBytes = 0) {
+    void fail(const char* error) {
         std::lock_guard lock(mutex_);
         if (error_.empty()) error_ = error;
         active_.store(false, std::memory_order_release); finishing_ = true;
-        droppedFrames_ += (unwrittenBytes + queuedBytes_) / frameBytes_;
-        queue_.clear(); queuedBytes_ = 0;
+        // Includes unprocessed history and the current partially written block.
+        if (!lossAccounted_) {
+            droppedFrames_+=acceptedFrames_-std::min(acceptedFrames_,bytesWritten()/frameBytes_);
+            if (droppedFrames_) lastLossNs_=monotonicNs();
+            lossAccounted_=true;
+        }
+        packets_=queuedBytes_=0;
     }
     std::filesystem::path segmentPath() const {
         std::ostringstream suffix;
@@ -422,12 +474,13 @@ private:
         std::ostringstream header(std::ios::binary);
         dataOffset_ = wav_detail::writeHeader(header, rate_, channels_, centerFrequency_, dataBytes_,
                                               iqRecording_, options_.iqProcessing, options_.encoding,
-                                              options_.recordRfBlocks ? &segmentRf_ : nullptr, segmentStartFrame_, segmentBlockOffset_);
+                                              options_.recordRfBlocks ? &segmentRf_ : nullptr, segmentStartFrame_, segmentBlockOffset_,trailerBytes_);
         const auto bytes = header.str();
         return header.good() && file_.write(bytes.data(), bytes.size()) == bytes.size();
     }
     bool openSegment() {
         currentPath_ = segmentPath();
+        trailerBytes_=0; timeline_.clear();
         dataBytes_ = 0;
         auto metadataPath = currentPath_;
         if (sigmf_) metadataPath.replace_extension(".sigmf-meta");
@@ -464,10 +517,12 @@ private:
                 : options_.encoding == WavEncoding::Pcm16 ? "ci16_le" : "cf32_le";
             json << std::setprecision(17) << "{\n  \"global\":{\"core:version\":\"1.2.0\",\"core:datatype\":\"" << datatype << "\","
                  << "\"core:sample_rate\":" << inputRate_ << ",\"core:recorder\":\"SDRX\"";
-            if(segmentRf_.deviceTimeNs) json << ",\"core:extensions\":[{\"name\":\"sdrx\",\"version\":\"1.0.0\",\"optional\":true}]";
+            if(segmentRf_.deviceTimeNs || !timeline_.empty()) json << ",\"core:extensions\":[{\"name\":\"sdrx\",\"version\":\"1.0.0\",\"optional\":true}]";
             json << "},\n  \"captures\":[{\"core:sample_start\":0,\"core:frequency\":" << centerFrequency_;
+            if (auto first=advanceRf(segmentRf_,segmentBlockOffset_,inputRate_);first.captureUtcNs)
+                json << ",\"core:datetime\":\"" << captureIsoUtc(*first.captureUtcNs) << "\"";
             if(segmentRf_.deviceTimeNs) json << ",\"sdrx:device_time_ns\":\"" << *segmentRf_.deviceTimeNs << "\",\"sdrx:block_sample_offset\":" << segmentBlockOffset_;
-            json << "}],\n  \"annotations\":[]\n}\n";
+            json << "}],\n  \"annotations\":" << encodeTimeline(timeline_) << "\n}\n";
             const auto data = json.str();
             return metadataFile_.rewind() && metadataFile_.write(data.data(), data.size()) == data.size()
                 && metadataFile_.truncate(data.size());
@@ -537,6 +592,7 @@ private:
              << "  \"recording_frames_dropped\": " << dropped << ",\n"
              << "  \"drop_count_scope\": \"writer-rejected-or-unwritten-frames\",\n"
              << "  \"error\": " << wav_detail::jsonString(error) << ",\n"
+             << "  \"rf_events\": " << encodeTimeline(timeline_) << ",\n"
              << "  \"annotation_clock\": \"input-frame-at-control-request\",\n"
              << "  \"control_state_updates_omitted\": " << controlOmitted << ",\n"
              << "  \"last_controls_before_segment\": {";
@@ -560,8 +616,27 @@ private:
     bool finishSegment(bool finalSession) {
         if (!file_.isOpen()) return false;
         // Preserve only the successfully written complete frames after a disk error.
-        const auto finalLength = dataOffset_ + dataBytes_ + (dataBytes_ & 1);
-        const bool headerOk = file_.rewind() && writeHeader() && file_.truncate(finalLength);
+        if (iqRecording_ && finalSession) {
+            std::lock_guard lock(mutex_);
+            if (droppedFrames_) {
+                const auto end=dataBytes_/frameBytes_;
+                if (timeline_.empty() || timeline_.back().offset!=end) {
+                    auto rf=rfAt(timeline_,end,inputRate_).value_or(segmentRf_);
+                    rf.gap={};
+                    timeline_.push_back({end,segmentStartFrame_+end,rf});
+                }
+                // A rejected tail is a writer loss at EOF, never an input gap.
+                timeline_.back().writerDropped=droppedFrames_;
+            }
+        }
+        const auto end=dataOffset_+dataBytes_+(dataBytes_&1);
+        bool trailerOk=true;
+        if (!sigmf_ && !timeline_.empty()) {
+            const auto chunk=wav_detail::timelineChunk(timeline_);
+            trailerOk=file_.seek(end) && file_.write(chunk.data(),chunk.size())==chunk.size();
+            if (trailerOk) trailerBytes_=chunk.size();
+        }
+        const bool headerOk=file_.rewind() && writeHeader() && file_.truncate(end+trailerBytes_) && trailerOk;
         if (!headerOk) fail("录音文件结束信息写入失败");
         const bool closeOk = file_.close();
         if (!closeOk) fail("关闭录音文件失败");
@@ -586,24 +661,43 @@ private:
         std::optional<RfBlockState> previousRf;
         std::size_t previousFrames = 0;
         bool failed = false;
+        std::vector<char> live;
+        const auto started=std::chrono::steady_clock::now();
+        bool catchingUp=!history.empty();
         for (;;) {
-            Packet packet;
-            if (!history.empty()) {
-                auto& prefix = history.front();
-                packet.rf = prefix.rf;
-                if (options_.encoding == WavEncoding::Float32) packet.bytes = std::move(prefix.bytes);
-                else {
-                    packet.bytes.resize(prefix.bytes.size() / sizeof(cf32) * frameBytes_);
-                    packIq(prefix.bytes.data(), prefix.bytes.size() / sizeof(float), packet.bytes.data());
-                }
+            Packet packet{};
+            std::vector<char> prefix;
+            const bool historical=!history.empty();
+            if (historical) {
+                auto& saved=history.front();
+                packet.rf=saved.rf;
+                packet.channels=2;
+                prefix=std::move(saved.bytes);
                 history.pop_front();
             } else {
                 std::unique_lock lock(mutex_);
-                wake_.wait(lock, [this] { return finishing_ || !queue_.empty(); });
-                if (queue_.empty()) { if (finishing_) break; else continue; }
-                packet = std::move(queue_.front()); queue_.pop_front(); queuedBytes_ -= packet.bytes.size();
+                if (catchingUp && !packets_) {
+                    catchupMs_=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count();
+                    catchingUp=false;
+                }
+                wake_.wait(lock,[this]{return finishing_ || packets_;});
+                if (!packets_) break;
+                packet=queue_[head_];
+                head_=(head_+1)%packetLimit;--packets_;
+                // The bytes remain reserved while copying, but the queue
+                // mutex is free for incoming samples.
+                lock.unlock();
+                live.resize(packet.bytes);
+                if (packet.bytes) {
+                    const auto first=std::min(packet.bytes,capacity-packet.offset);
+                    std::memcpy(live.data(),pool_.get()+packet.offset,first);
+                    if (first<packet.bytes) std::memcpy(live.data()+first,pool_.get(),packet.bytes-first);
+                }
+                lock.lock();queuedBytes_-=packet.bytes;
             }
-            if (packet.bytes.empty()) {
+            auto& block=historical ? prefix : live;
+            convert(block,packet.channels);
+            if (block.empty()) {
                 if (file_.isOpen() && !finishSegment(true)) break;
                 segmentStartFrame_ += dataBytes_ / frameBytes_;
                 continue;
@@ -621,16 +715,27 @@ private:
                 burstStamp_ = stamp.str();
                 ++burstIndex_;
                 segmentIndex_ = 1;
-                if (!openSegment()) { fail("创建静噪录音段失败", packet.bytes.size()); break; }
+                if (!openSegment()) { fail("创建静噪录音段失败"); break; }
             }
             const bool clockChanged = packet.rf && previousRf && clockBreak(*previousRf, *packet.rf, previousFrames);
+            bool changed=false;
+            if (packet.rf && previousRf) {
+                auto& rf=*packet.rf;
+                const auto& before=*previousRf;
+                changed=rf.revision!=before.revision || rf.gainDb!=before.gainDb || rf.automaticGain!=before.automaticGain ||
+                    rf.processing.correction!=before.processing.correction || rf.processing.removeDc!=before.processing.removeDc ||
+                    rf.processing.invertSpectrum!=before.processing.invertSpectrum || rf.ppm!=before.ppm;
+                if (rf.centerHz!=before.centerHz && !rf.gap.has(Gap::Retune)) rf.gap.add(Gap::Retune,0);
+                if (changed && !rf.gap) rf.gap.add(Gap::Reconfigure,0);
+                if (clockChanged && !rf.gap) rf.gap.add(Gap::Clock);
+            }
             previousRf = packet.rf;
-            previousFrames = packet.bytes.size() / frameBytes_;
-            auto& block = packet.bytes;
+            previousFrames = block.size() / frameBytes_;
             std::size_t position = 0;
             while (position < block.size()) {
                 const bool rfChanged = packet.rf && (segmentRf_.centerHz != packet.rf->centerHz || segmentRf_.ppm != packet.rf->ppm);
-                if (dataBytes_ && (rfChanged || (clockChanged && position == 0) || (segmentBytes_ && dataBytes_ >= segmentBytes_))) {
+                if (dataBytes_ && (rfChanged || (clockChanged && position == 0) || timeline_.size()>=maxRecordingEvents ||
+                                   (segmentBytes_ && dataBytes_ >= segmentBytes_))) {
                     if (!finishSegment(false)) { failed = true; break; }
                     segmentStartFrame_ += dataBytes_ / frameBytes_;
                     ++segmentIndex_;
@@ -640,20 +745,27 @@ private:
                 if (!dataBytes_ && packet.rf) {
                     segmentRf_ = *packet.rf; centerFrequency_ = segmentRf_.centerHz; segmentBlockOffset_ = position / frameBytes_;
                 }
+                if (packet.rf && (!dataBytes_ || (position==0 && (changed || packet.rf->gap)))) {
+                    const auto offset=dataBytes_/frameBytes_;
+                    auto state=advanceRf(*packet.rf,position/frameBytes_,inputRate_);
+                    if (!state.sourceIndex) state.processing=options_.iqProcessing;
+                    timeline_.push_back({offset,segmentStartFrame_+offset,state});
+                }
                 const auto remaining = block.size() - position;
                 const auto amount = static_cast<std::size_t>(segmentBytes_
                     ? std::min<std::uint64_t>(remaining, segmentBytes_ - dataBytes_) : remaining);
                 if (amount > std::uint64_t(std::numeric_limits<std::streamoff>::max()) - dataOffset_ - dataBytes_) {
                     fail("录音超出文件系统可寻址长度，已停止并保存"); failed = true; break;
                 }
-                const auto written = file_.write(block.data() + position, amount);
+                const auto allowed=payloadLimit_ ? std::min(amount,payloadLimit_(amount)) : amount;
+                const auto written=file_.write(block.data()+position,allowed);
                 const auto alignedWritten = written / frameBytes_ * frameBytes_;
                 dataBytes_ += alignedWritten;
                 bytesWritten_.fetch_add(alignedWritten, std::memory_order_relaxed);
                 position += alignedWritten;
                 if (written != amount) { fail("录音写入失败：磁盘已满或设备不可用"); failed = true; break; }
             }
-            if (failed) { fail("录音已停止", block.size() - position); break; }
+            if (failed) { fail("录音已停止"); break; }
         }
         if (file_.isOpen()) (void)finishSegment(true);
         active_.store(false, std::memory_order_release);
@@ -664,7 +776,13 @@ private:
     std::thread worker_;
     wav_detail::ExclusiveFile file_;
     wav_detail::ExclusiveFile metadataFile_;
-    std::deque<Packet> queue_;
+    PayloadLimit payloadLimit_;
+    std::unique_ptr<char[]> pool_;
+    std::unique_ptr<Packet[]> queue_;
+    std::size_t head_=0,tail_=0,packets_=0,peakBytes_=0;
+    double catchupMs_=0;
+    std::int64_t lastLossNs_=0;
+    bool lossAccounted_=false;
     std::atomic<bool> gateOpen_{false};
     unsigned burstIndex_ = 0;
     std::string burstStamp_;
@@ -679,6 +797,8 @@ private:
     unsigned channels_ = 1;
     std::uint64_t frameBytes_ = sizeof(float);
     double centerFrequency_ = std::numeric_limits<double>::quiet_NaN();
+    RecordingTimeline timeline_;
+    std::uint64_t trailerBytes_=0;
     RfBlockState segmentRf_{};
     std::uint64_t segmentBlockOffset_ = 0;
     bool iqRecording_ = false, sigmf_ = false;

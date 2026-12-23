@@ -1,6 +1,8 @@
 #pragma once
 
 #include "dsp/SpectrumEngine.h"
+#include "ui/WaterfallTimeline.h"
+#include <QVariantMap>
 
 #include <QColor>
 #include <QQuickRhiItem>
@@ -30,6 +32,7 @@ class SpectrumItem : public QQuickRhiItem {
     Q_PROPERTY(double peakOffset READ peakOffset NOTIFY peakChanged)
     Q_PROPERTY(double peakPower READ peakPower NOTIFY peakChanged)
     Q_PROPERTY(double waterfallSeconds READ waterfallSeconds NOTIFY waterfallSecondsChanged)
+    Q_PROPERTY(qulonglong rowRevision READ rowRevision NOTIFY rowsChanged)
     Q_PROPERTY(int reviewDepth READ reviewDepth NOTIFY reviewChanged)
     Q_PROPERTY(int reviewIndex READ reviewIndex NOTIFY reviewChanged)
     Q_PROPERTY(double reviewAge READ reviewAge NOTIFY reviewChanged)
@@ -37,6 +40,9 @@ class SpectrumItem : public QQuickRhiItem {
 
 public:
     explicit SpectrumItem(QQuickItem* parent = nullptr);
+    ~SpectrumItem() override;
+    static std::size_t reviewStorageBytes();
+    static constexpr std::size_t reviewLimit=256u<<20;
 
     QQuickRhiItemRenderer* createRenderer() override;
     void pushFrame(std::shared_ptr<const SpectrumFrame> frame);
@@ -61,9 +67,12 @@ public:
     double reviewAge() const;
     Q_INVOKABLE void stepReview(int delta);
     int frameSize() const { return frameSize_; }
-    bool hasPeak() const { return hasPeak_; }
-    double peakOffset() const { return peakOffset_; }
-    double peakPower() const { return peakPower_; }
+    bool hasPeak() const;
+    double peakOffset() const;
+    double peakPower() const;
+    qulonglong rowRevision() const { return rowRevision_; }
+    Q_INVOKABLE QVariantMap waterfallRow(double fraction) const;
+    Q_INVOKABLE double rowDelta(double a,double b) const { return history_.delta(a,b); }
     void setDisplayOptions(int view, int theme, int fillStyle, int spectrumColormap,
                            const QColor& spectrumLow, const QColor& spectrumHigh,
                            const QColor& waterfallLow, const QColor& waterfallHigh,
@@ -94,11 +103,16 @@ signals:
     void splitFractionChanged();
     void peakChanged();
     void reviewChanged();
+    void rowsChanged();
+    void rowsCleared();
 
 private:
     friend class PanadapterRenderer;
 
     void observeWaterfallRow(double sampleTime);
+    const std::shared_ptr<const SpectrumFrame>& selectedTrace() const;
+    WaterfallHistory history_;
+    qulonglong rowRevision_=0, historyGeneration_=0;
 
     std::deque<std::shared_ptr<const SpectrumFrame>> review_;
     std::size_t reviewBytes_ = 0;
@@ -131,9 +145,6 @@ private:
     double waterfallAttack_ = 0.0;
     double waterfallDecay_ = 0.0;
     int frameSize_ = 0;
-    bool hasPeak_ = false;
-    double peakOffset_ = 0.0;
-    double peakPower_ = -200.0;
     double nextSpectrumTime_ = 0.0;
     double lastFrameTime_ = -1.0;
     bool clearRequested_ = false;

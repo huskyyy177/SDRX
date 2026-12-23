@@ -58,7 +58,7 @@ inline constexpr RxModule rxModules[] = {
     {RxKind::DvbS,"dvbs","DATV · DVB-S QPSK 1/2",350000,500000},
     {RxKind::Drm,"drm","DRM30 · 数字广播",22000,32000},
     {RxKind::Dab,"dab","DAB / DAB+ · Mode I",1580000,2000000},
-    {RxKind::Lora,"lora","LoRa · SF7 / 125 kHz / 4:5",145000,192000},
+    {RxKind::Lora,"lora","LoRa · SF7–12",145000,192000},
     {RxKind::Rs41,"rs41","RS41 · 探空定位",14000,24000}, {RxKind::Vor,"vor","VOR · 径向方位",28000,48000},
     {RxKind::Apt,"apt","APT · 气象图像",40000,64000}, {RxKind::File,"file","File Sink · 信道 I/Q",0,1000},
     {RxKind::Afc,"afc","AFC · 窄带载波跟踪",0,1000},
@@ -70,12 +70,23 @@ struct MapTarget : Message {
     std::int64_t receivedMs = 0;
     std::deque<GeoFix> trail;
 };
-struct HeardFt8 { std::string text; double hz; std::int64_t decodedUtcMs; };
+struct HeardFt8 {
+    std::string text;
+    double hz;
+    std::int64_t decodedUtcMs;
+    std::optional<std::int64_t> captureUtcMs,deviceTimeNs;
+    std::int64_t relativeMs=0;
+    bool estimated=false;
+};
 struct RxReading {
-    VoiceGrant grant; uint64_t grantSequence=0;
+    std::uint64_t grantSequence=0,expiredSpeechFrames=0;
+    double speechDelayMs=0;
+    std::optional<std::int64_t> captureUtcMs,deviceTimeNs;
+    bool estimatedUtc=false;
     std::deque<HeardFt8> heard;
     std::string text, status;
     std::uint64_t frames = 0, samples = 0;
+    std::optional<std::uint64_t> rejected;
     double frequency = 0, rate = 0, offset = 0, power = -180;
     std::vector<MapTarget> targets;
 };
@@ -83,8 +94,16 @@ struct VorSite { std::string name; double lat, lon, declination; };
 class NativeChannel {
 public:
     NativeChannel(RxKind kind, double baud = 45.45, double shift = 170, bool reverse = false, std::filesystem::path file = {}, std::optional<VorSite> site = {}, std::string service = {}, int symbols=250000, int tvWidthKhz=8000, double integrateSeconds=5);
-    void feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth);
+    void feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth, const RfBlockState& clock={});
+    void finish(std::stop_token stop={});
+    void cancel();
+    // Only the owning DSP worker transitions a decoder to the failed state.
+    void fail(std::string reason);
+    bool failed() const { return failed_; }
+    GrantBatch grantsAfter(std::uint64_t cursor) const { std::lock_guard lock(mutex_);return grants_.after(cursor); }
     bool renderSpeech(std::vector<float>& stereo); // DSP worker
+    void setChirp(ChirpSettings settings) { chirp_=settings; } // before mounting
+    void setSurfaceReference(double lat,double lon) { surfaceReference_={{lat,lon}}; }
     void configureTrunk(StreamMode mode,TrunkOptions options) { trunkMode_=mode; trunk_=std::move(options); } // before mounting
     void discontinuity(); // DSP worker, or after it has joined
     RxReading reading() const;
@@ -97,6 +116,11 @@ private:
     void resetFormat();
     mutable std::mutex mutex_;
     RxReading reading_;
+    GrantQueue grants_;
+    RfBlockState firstClock_;
+    std::uint64_t sampleCount_=0,expiredSpeechFrames_=0;
+    bool finished_=false, failed_=false;
+    void updateSpeechStats();
     std::deque<Bytes> rows_;
     std::deque<std::int64_t> aptRowTimes_;
     std::vector<float> pixels_;
@@ -121,6 +145,8 @@ private:
     std::unique_ptr<AcarsReceiver> acars_;
     std::unique_ptr<DroneBurstMeter> droneBursts_;
     std::uint64_t droneBurstCount_=0;
+    ChirpSettings chirp_;
+    std::optional<std::pair<double,double>> surfaceReference_;
     std::unique_ptr<AircraftReceiver> aircraft_;
     std::unique_ptr<SondeReceiver> sonde_;
     std::unique_ptr<VorReceiver> vor_;

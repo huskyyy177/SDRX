@@ -1,5 +1,6 @@
 #include "app/UiText.h"
 #include "app/AppController.h"
+#include <QBuffer>
 #include "dsp/ModulationTiming.h"
 #include "dsp/ProtocolSlice.h"
 #include "dsp/DspUtil.h"
@@ -9,6 +10,13 @@
 #include <cmath>
 
 namespace sdrx {
+QString AppController::notchEditToken() const {
+    const auto id = activeVfo();
+    const auto& bank = config_.ifSettings[id];
+    // An absolute notch's editable offset also changes when its VFO moves.
+    return QString::number(id) + "/" + QString::number(notchRevision_) + "/"
+         + (bank.track ? QString{} : QString::number(activeFrequency(), 'g', 17));
+}
 QVariantMap AppController::ifOptions() const {
     const auto& s = config_.ifSettings[activeVfo()];
     QVariantMap options;
@@ -21,6 +29,7 @@ QVariantMap AppController::ifOptions() const {
                                 {"width", n.widthHz}, {"depth", n.depthDb}});
     }
     options.insert("notches", rows);
+    options.insert("editToken", notchEditToken());
     QVariantList markers = rows;
     if (!s.asymmetric) {
         for (const auto& row : rows) {
@@ -56,6 +65,7 @@ bool AppController::setIfOption(const QString& key, const QVariant& value) {
                 }
             }
             for (std::size_t i = 0; i < s.notchCount; ++i) s.notches[i].frequencyHz += delta;
+            ++notchRevision_;
         }
         s.*field.member = enabled;
         finishIfEdit();
@@ -74,7 +84,8 @@ bool AppController::setIfOption(const QString& key, const QVariant& value) {
     }
     return false;
 }
-bool AppController::editIfNotch(int index, double offset, double width, double depth) {
+bool AppController::editIfNotch(int index, double offset, double width, double depth, const QString& token) {
+    if (!token.isEmpty() && token != notchEditToken()) return false;
     auto& s = config_.ifSettings[activeVfo()];
     if (index < -1 || index >= static_cast<int>(s.notchCount) || !std::isfinite(offset) || std::abs(offset) > 50e6
         || !std::isfinite(width) || width < 1 || width > 2e6 || !std::isfinite(depth) || depth < 0 || depth > 160) return false;
@@ -83,20 +94,24 @@ bool AppController::editIfNotch(int index, double offset, double width, double d
     if (!s.track && !validReceiveFrequency(frequency)) return false;
     if (index == -1) index = static_cast<int>(s.notchCount++);
     s.notches[index] = {frequency, width, depth};
+    ++notchRevision_;
     finishIfEdit();
     return true;
 }
-bool AppController::removeIfNotch(int index) {
+bool AppController::removeIfNotch(int index, const QString& token) {
+    if (!token.isEmpty() && token != notchEditToken()) return false;
     auto& s = config_.ifSettings[activeVfo()];
     if (index < 0 || index >= static_cast<int>(s.notchCount)) return false;
     std::move(s.notches.begin() + index + 1, s.notches.begin() + s.notchCount, s.notches.begin() + index);
     s.notches[--s.notchCount] = {};
+    ++notchRevision_;
     finishIfEdit();
     return true;
 }
 void AppController::clearIfNotches() {
     auto& s = config_.ifSettings[activeVfo()];
     s.notches = {}; s.notchCount = 0;
+    ++notchRevision_;
     finishIfEdit();
 }
 
@@ -168,6 +183,8 @@ void AppController::captureReference() {
 }
 bool AppController::tuneToProbePeak() {
     if (!running_ || displayTap_ != ProbeTap::Fine || !probeFrame_.contains("peakHz") || probeFrame_.value("peakDb").toDouble() < -150) return false;
+    if (analysisInput() != probeVfo_ || probeFrame_.value("vfo", -1).toInt() != probeVfo_
+        || std::abs(probeFrame_.value("frequency").toDouble() - probeFrequency_) > .5) return false;
     return tuneActive(probeFrequency_ + probeFrame_.value("peakHz").toDouble());
 }
 void AppController::updateProbeDisplay(const ProbeReading& reading, const ProbeSpectrum& spectrum) {
@@ -210,6 +227,7 @@ void AppController::updateProbeDisplay(const ProbeReading& reading, const ProbeS
         probeFrame_.insert("peakHz", spectrum.peakHz);
         probeFrame_.insert("peakDb", spectrum.peakDb);
         probeFrame_.insert("rate", reading.rate);
+        probeFrame_.insert("vfo", probeVfo_);
         probeFrame_.insert("frequency", reading.format.tunedHz);
         probeFrame_.insert("generation", static_cast<double>(reading.generation));
     }
@@ -314,3 +332,43 @@ void AppController::recordSnr(const ProbeReading& reading, const ProbeSpectrum& 
     emit snrChanged();
 }
 } // namespace sdrx
+
+QVariantMap sdrx::AppController::densityMeasurement(bool enabled,double threshold,double mask,double seconds,bool reset) {
+    const auto mode=demodModes().value(activeMode());
+    const auto mid=activeFrequency()+ifCenterShift(mode.toStdString(),activeBandwidth());
+    if (!enabled || !engine_ || !running_ || !(seconds>=1 && seconds<=120 && threshold>=-180 &&
+        threshold<=20 && mask>=-180 && mask<=20 && activeBandwidth()>=sampleRate()/config_.display.fft_size)) {
+        density_.store({});
+        return {};
+    }
+    const DensitySettings options{mid,activeBandwidth(),threshold,mask,seconds};
+    auto measurement=density_.load();
+    if (reset || !measurement || measurement->settings!=options) {
+        density_.store(std::make_shared<SpectrumDensity>(options));
+        return {};
+    }
+    const auto s=measurement->snapshot();
+    if (!s.observed || s.rate!=sampleRate() || s.center!=centerFrequency()) return {};
+    QImage heat(s.columns,s.rows,QImage::Format_RGB32);
+    const double maxValue=std::max(1e-9,double(*std::max_element(s.density.begin(),s.density.end())));
+    for (int y=0;y<s.rows;++y) {
+        auto* pixels=reinterpret_cast<QRgb*>(heat.scanLine(y));
+        for (int x=0;x<s.columns;++x) {
+            const double v=std::sqrt(s.density[y*s.columns+x]/maxValue);
+            const auto scale=[](double n){return std::clamp(int(n),0,255);};
+            pixels[x]=qRgb(scale(10+410*std::max(0.,v-.4)),scale(20+280*v),scale(33+350*v-290*v*v));
+        }
+    }
+    QByteArray bytes;
+    QBuffer buffer(&bytes); buffer.open(QIODevice::WriteOnly);
+    heat.save(&buffer,"PNG");
+    QVariantMap result{{"image","data:image/png;base64,"+QString::fromLatin1(bytes.toBase64())},
+        {"center",s.center},{"rate",s.rate},{"bandCenter",mid},{"width",activeBandwidth()},
+        {"power",s.powerDb},{"peak",s.peakPsd},{"enbw",s.enbw},{"coverage",100*s.coverage()},
+        {"occupancy",100.*s.busy/s.observed},{"exceeded",100.*s.aboveMask/s.observed},
+        {"p50",s.quantile(.50)},{"p95",s.quantile(.95)},{"windows",qulonglong(s.windows)},
+        {"time",s.observed/s.rate}};
+    if (s.lowerValid) result["lower"]=s.lowerDb;
+    if (s.upperValid) result["upper"]=s.upperDb;
+    return result;
+}

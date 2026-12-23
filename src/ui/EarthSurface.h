@@ -6,6 +6,8 @@
 #include <QVector3D>
 #include <QUrl>
 #include <memory>
+#include <functional>
+#include <atomic>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 
@@ -43,6 +45,13 @@ public:
     Q_INVOKABLE QString loadAptScan(const QImage& scan, const QString& tle, const QString& utc, int channel);
     Q_INVOKABLE QString loadBeacons(const QUrl& geojson);
     Q_INVOKABLE void clearCloud();
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    bool loading() const { return bool(cancel_); }
+    Q_INVOKABLE void cancelLoad();
+    Q_INVOKABLE void requestCloud(const QUrl& image,double west,double south,double east,double north);
+    Q_INVOKABLE void requestAptFile(const QUrl& file,const QString& tle,const QString& utc,int channel);
+    Q_INVOKABLE void requestAptScan(const QImage& scan,const QString& tle,const QString& utc,int channel);
+    Q_INVOKABLE void requestBeacons(const QUrl& file);
     Q_PROPERTY(bool placeLabels MEMBER placeLabels_ NOTIFY viewChanged)
     Q_PROPERTY(bool relief MEMBER relief_ NOTIFY viewChanged)
     Q_PROPERTY(bool regionalLines MEMBER regionalLines_ NOTIFY viewChanged)
@@ -59,12 +68,18 @@ public:
 signals:
     void viewChanged();
     void cloudChanged();
+    void loadingChanged();
+    void layerReady(QString error);
     void tilePackChanged();
     void streetsChanged();
     void streetErrorChanged();
     void streetTilesChanged();
     void beaconsChanged();
 private:
+    struct Layer;
+    void publish(Layer layer);
+    void request(std::function<QString(Layer&)> read);
+    std::shared_ptr<std::atomic_bool> cancel_;
     bool globe_ = false;
     double longitude_ = 0, latitude_ = 0, zoom_ = 1;
     RasterTiles tiles_;

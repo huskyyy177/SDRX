@@ -11,6 +11,29 @@ service Receiver {
 message SampleBlock {
   uint64 sequence = 1; uint64 session = 2; double sample_rate = 3;
   double center_hz = 4; uint64 skipped_blocks = 5; bytes pairs = 6;
+  // Source IQ that produced this block. Audio timestamps reference input,
+  // with no estimate of filter delay or output device latency.
+  SampleOrigin origin = 7;
+}
+message SampleOrigin {
+  uint64 source_sequence = 1;
+  optional uint64 source_index = 2;
+  bool index_exact = 3;
+  uint64 input_count = 4;
+  double input_rate = 5;
+  double center_hz = 6;
+  uint64 rf_revision = 7;
+  double ppm = 8;
+  optional int64 device_time_ns = 9;
+  string gap_reason = 10;
+  uint64 known_lost_samples = 11;
+  bool unknown_length = 12;
+  uint64 lost_frames = 13;
+  optional double gain_db = 14;
+  bool automatic_gain = 15;
+  bool iq_correction = 16;
+  bool invert_spectrum = 17;
+  bool remove_dc = 18;
 }
 message Switch { bool enabled = 1; }
 message Gain { double db = 1; string stage = 2; }
@@ -43,6 +66,35 @@ message Command {
     Empty start_tx = 17; // Consume one locally armed, bounded hardware transmission.
   }
 }
+// Latest 512 observations. Durations begin when the final source block is read.
+message Latency {
+  uint64 total = 1;
+  uint32 samples = 2;
+  double span_ms = 3;
+  double p50_ms = 4;
+  double p95_ms = 5;
+  double p99_ms = 6;
+  double max_ms = 7;
+}
+message Monitor {
+  bool running = 1;
+  double queued_ms = 2;
+  double headroom_ms = 3;
+  double correction_ppm = 4;
+  uint64 refills = 5;
+  Latency callback = 6; // Host output callback, excludes DAC and speaker.
+}
+message Worker {
+  string name = 1;
+  bool alive = 2;
+  uint64 calls = 3;
+  uint64 timeouts = 4;
+  uint64 bypasses = 5;
+  uint64 dropped_blocks = 6;
+  uint64 faults = 7;
+  double last_ms = 8;
+  double peak_ms = 9;
+}
 message State {
   string id = 1;
   uint32 vfo = 2;
@@ -68,4 +120,56 @@ message State {
   uint64 spectrum_frames = 25; uint64 spectrum_queue_dropped_samples = 26;
   uint64 mix_dropped_frames = 27; uint32 fft_size = 28;
   bool gpu_fft = 29; uint32 channelized_vfos = 30;
+  // Driver overflow events have unknown length and are not included in dropped_samples.
+  uint64 source_overflows = 31;
+  double fft_fps = 32; double fft_load_percent = 33;
+  // Due windows shed to catch up. Their IQ remains in the sliding history.
+  uint64 skipped_fft_windows = 34;
+  uint64 rf_revision = 35;
+  uint64 iq_boundaries = 36;
+  uint64 dsp_resets = 37;
+  uint64 stale_iq_samples = 38;
+  uint64 repaired_shards = 39;
+  uint64 lost_remote_frames = 40;
+  uint64 lost_remote_samples = 41;
+  uint64 unknown_remote_frames = 42;
+  uint64 sender_restarts = 43;
+  uint64 source_queue_dropped = 44;
+  // Stable within a process across source changes. Counters reset at Start.
+  uint64 receiver_id = 45;
+  double elapsed_seconds = 46;
+  uint64 samples_read = 47;
+  double dsp_load_percent = 48;
+  double dsp_headroom_ms = 49;
+  double spectrum_headroom_ms = 50;
+  Latency fft_publication = 51;
+  Latency presentation = 52; // Window frameSwapped, excludes physical display.
+  Monitor monitor = 53;
+  uint64 audio_dropped_frames = 54;
+  string last_loss_reason = 55;
+  optional double last_loss_seconds = 56;
+  double control_wait_peak_ms = 57;
+  double read_wait_peak_ms = 58;
+  uint64 iq_queue_bytes = 59;
+  uint64 iq_peak_queue_bytes = 60;
+  double iq_catchup_ms = 61;
+  string tune_state = 62;
+  optional double tune_round_trip_ms = 63;
+  optional double tune_settle_ms = 64;
+  uint64 tune_discarded_samples = 65;
+  uint64 unknown_length_packets = 66;
+  uint64 endpoint_restarts = 67;
+  uint32 fft_workers = 68;
+  uint32 process_fft_budget = 69;
+  uint32 process_fft_active = 70;
+  uint32 process_fft_peak = 71;
+  uint64 process_idle_spectrum_bytes = 72;
+  repeated Worker plugins = 73;
+  map<uint32, Monitor> vfo_monitors = 74;
+  uint64 iq_writer_dropped_frames = 75;
+  uint64 audio_writer_dropped_frames = 76;
+  uint64 process_review_bytes = 77;
+  optional int64 last_block_utc_ms = 78; // Host receipt, not the RF clock.
+  optional double last_block_age_ms = 79;
+  string device_check_json = 80; // The same redacted summary as the diagnostics view.
 }

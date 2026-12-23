@@ -19,10 +19,14 @@ ColumnLayout {
     property real latitude: 0
     property real zoom: 1
     property var markers: []
-    function loadCloud(file, west, south, east, north) { return earth.loadCloud(file, west, south, east, north) }
-    function loadAptFile(file,tle,utc,channel) { return earth.loadAptFile(file,tle,utc,channel) }
-    function loadAptScan(image,tle,utc,channel) { return earth.loadAptScan(image,tle,utc,channel) }
-    function loadBeacons(file) { return earth.loadBeacons(file) }
+    readonly property bool layerLoading: earth.loading
+    signal layerReady(string error)
+    Connections { target: earth; function onLayerReady(error) { chart.layerReady(error) } }
+    function cancelLoad() { earth.cancelLoad() }
+    function loadCloud(file, west, south, east, north) { earth.requestCloud(file, west, south, east, north); return "" }
+    function loadAptFile(file,tle,utc,channel) { earth.requestAptFile(file,tle,utc,channel); return "" }
+    function loadAptScan(image,tle,utc,channel) { earth.requestAptScan(image,tle,utc,channel); return "" }
+    function loadBeacons(file) { earth.requestBeacons(file); return "" }
     readonly property bool hasTiles: earth.tileCredit.length>0
     readonly property real maxZoom: hasTiles || earth.streets ? 4194304 : 256
     readonly property real minZoom: globe ? .10 : 1
@@ -103,7 +107,8 @@ ColumnLayout {
         {key:"adsb", label:qsTranslate("SDRX", "飞机"), color:"#ffce75"}, {key:"ais", label:qsTranslate("SDRX", "船舶"), color:"#6ed4fc"},
         {key:"ax25", label:"APRS", color:"#8fe1a1"}, {key:"rs41", label:qsTranslate("SDRX", "探空"), color:"#efabdc"}, {key:"droneburst", label:qsTranslate("SDRX", "无人机"), color:"#f5ad89"},
         {key:"vor", label:"VOR", color:"#d4b8ff"}, {key:"sat", label:qsTranslate("SDRX", "卫星"), color:"#ff9573"},
-        {key:"beacon", label:qsTranslate("SDRX", "信标"), color:"#eff080"}, {key:"site", label:qsTranslate("SDRX", "观测站"), color:"#e3edf5"}]
+        {key:"beacon", label:qsTranslate("SDRX", "信标"), color:"#eff080"},
+        {key:"tdoa", label:qsTranslate("SDRX", "时差交点"), color:"#54d6e9"}, {key:"site", label:qsTranslate("SDRX", "观测站"), color:"#e3edf5"}]
     readonly property var shown: markers.concat(earth.beacons,searchPin ? [searchPin] : []).filter(m => m && isFinite(m.lat) && isFinite(m.lon) && Math.abs(m.lat)<=90 && Math.abs(m.lon)<=180 && !hiddenKinds.includes(m.kind))
     readonly property var selected: shown.find(m => m.uid === selectedUid) || null
     onShownChanged: { if (!shown.some(m => m.uid === selectedUid)) selectedUid=""; repaint() }
@@ -148,7 +153,7 @@ ColumnLayout {
     }
     // Initial great-circle bearing and surface range from the configured site.
     function rangeFromSite(m) {
-        const site = markers.find(row => row.kind === "site")
+        const site = markers.find(row => row.uid === "observer")
         if (!site || !m || m.uid === site.uid) return ""
         const rad = Math.PI / 180, a = site.lat * rad, b = m.lat * rad, d = wrap(m.lon-site.lon) * rad
         const y = Math.sin(d)*Math.cos(b), x = Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d)
@@ -280,7 +285,8 @@ ColumnLayout {
                     if (chart.globe) line(chart.track,"#69ccdc",false,true)
                     line(chart.track,chart.globe ? "#ffd178" : "#823e72",chart.globe,false)
                 }
-                for (const [i,curve] of chart.delayCurves.entries()) line(curve,i ? "#fd9e67" : "#51a5ee",false,false)
+                if (!chart.hiddenKinds.includes("tdoa"))
+                    for (const [i,curve] of chart.delayCurves.entries()) line(curve,i ? "#fd9e67" : "#51a5ee",false,false)
                 for (const m of chart.shown) {
                     if (chart.trails) line(m.trail,chart.useRelief && !chart.globe ? "#365d8b" : colors[m.kind],chart.globe,false)
                     if (m.kind==="vor" && isFinite(m.bearing)) line(chart.radialFrom(m),"#865b9e",false,false)
@@ -296,6 +302,7 @@ ColumnLayout {
                              droneburst:[[-7,-5],[-5,-7],[0,-2],[5,-7],[7,-5],[2,0],[7,5],[5,7],[0,3],[-5,7],[-7,5],[-2,0]],
                              rs41:[[-5,-4],[-3,-7],[3,-7],[5,-4],[4,0],[1,4],[1,7],[-1,7],[-1,4],[-4,0]],
                              vor:[[-6,-3],[0,-6],[6,-3],[6,3],[0,6],[-6,3]], sat:[[-7,-3],[-3,-3],[-3,-1],[3,-1],[3,-3],[7,-3],[7,3],[3,3],[3,1],[-3,1],[-3,3],[-7,3]],
+                             tdoa:[[0,-7],[7,0],[0,7],[-7,0]],
                              site:[[-2,-6],[2,-6],[2,-2],[6,-2],[6,2],[2,2],[2,6],[-2,6],[-2,2],[-6,2],[-6,-2],[-2,-2]]}
                 const boxes=[]
                 ctx.font="12px sans-serif"

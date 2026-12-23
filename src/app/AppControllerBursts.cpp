@@ -9,39 +9,40 @@
 #include <QDir>
 namespace sdrx {
 QVariantMap AppController::burstCapture() const {
+    const auto snapshot=burstWorker_ ? burstWorker_->status() : lastBurst_;
     QStringList active;
-    for (const auto& [id,c]:burstChannels_) active << QString("%1: %2").arg(QChar('A'+id)).arg(formatFrequency(c.hz));
-    return {{"armed",burstArmed_},{"count",burstCount_},{"active",active}};
+    for (auto hz:snapshot.active) active << formatFrequency(hz);
+    return {{"armed",burstArmed_},{"count",snapshot.count},{"active",active},{"dropped",snapshot.dropped},
+            {"firstSample",snapshot.lastFirst},{"triggerSample",snapshot.lastTrigger},
+            {"file",QString::fromStdString(wav_detail::pathUtf8(snapshot.file))}};
 }
 void AppController::clearBursts() {
-    burstArmed_=false; if (engine_) for (auto& [id,c]:burstChannels_) engine_->endCaptureChannel(id);
-    burstChannels_.clear(); burstDetector_.reset();
+    if (burstWorker_) {
+        if (engine_) engine_->setBurstCapture({});
+        lastBurst_=burstWorker_->status(); lastBurst_.active.clear(); burstWorker_.reset();
+    }
+    burstArmed_=false;
 }
 bool AppController::armBursts(bool enable,const QString& mode,int margin,int limit) {
-    if (enable && (!receiveReady() || scanning_ || daily_ || (mode!="NFM" && mode!="AM") || margin<8 || margin>50 || limit<1 || limit>4 || !QDir().mkpath(recordingDirectory()))) return false;
+    if (enable && (!engine_ || !receiveReady() || scanning_ || daily_ || (mode!="NFM" && mode!="AM") ||
+        margin<8 || margin>50 || limit<1 || limit>4 || !QDir().mkpath(recordingDirectory()))) return false;
     clearBursts();
-    if (enable) { burstTime_.start(); burstCenter_=centerFrequency(); burstArmed_=true; burstMode_=mode; burstMargin_=margin; burstMax_=limit; burstCount_=0; }
+    if (enable) {
+        auto p=demodParamsFromConfig();
+        p.mode=mode=="AM" ? DemodMode::Am : DemodMode::Nfm;
+        p.bandwidthHz=mode=="AM" ? 10000. : 12500.;
+        p.volume=1; p.squelchEnabled=p.snrSquelch=false; p.subtone={}; p.ifSettings={};
+        if (sampleRate()<p.bandwidthHz*1.25) {emit errorOccurred(uiText("采样率不足以检测所选自动捕获带宽"));return false;}
+        try {
+            burstCenter_=centerFrequency();
+            burstWorker_=std::make_shared<BurstCapture>(controller_detail::fsPath(recordingDirectory()),p,
+                sampleRate(),burstCenter_,margin,limit);
+            engine_->setBurstCapture(burstWorker_); burstArmed_=true;
+        } catch (const std::exception& e) {
+            clearBursts(); emit errorOccurred(uiText(e.what())); return false;
+        }
+    }
     emit statsChanged(); return true;
-}
-void AppController::processBursts(const SpectrumFrame& f) {
-    if (!engine_ || !running_ || scanning_ || !receiveReady() || f.centerFrequency!=burstCenter_ || centerFrequency()!=burstCenter_) { clearBursts(); return; }
-    const auto now=burstTime_.elapsed()*.001, width=burstMode_=="AM" ? 10000. : 12500.;
-    burstDetector_.observe(f,width,float(burstMargin_),now);
-    for (auto it=burstChannels_.begin();it!=burstChannels_.end();) {
-        auto& c=it->second;
-        for (auto p:burstDetector_.present) if (std::abs(p.hz-c.hz)<width*.7) { c.seen=now; break; }
-        if (now-c.seen>1.3 || now-c.began>=60) { engine_->endCaptureChannel(it->first); it=burstChannels_.erase(it); } else ++it;
-    }
-    for (auto peak:burstDetector_.rising) {
-        if (int(burstChannels_.size())>=burstMax_ || burstCount_>=1000) break;
-        int id=kMaxVfos-1; while (id>=2 && (config_.hasVfo(id)||burstChannels_.contains(id)||id==trunkVoice_)) --id;
-        if (id<2) break;
-        auto p=demodParamsFromConfig(); p.mode=burstMode_=="AM"?DemodMode::Am:DemodMode::Nfm;
-        p.bandwidthHz=width; p.tunedHz=std::round(peak.hz); p.offsetHz=p.tunedHz-centerFrequency(); p.volume=1; p.squelchEnabled=false; p.snrSquelch=false; p.subtone={}; p.ifSettings={};
-        const auto path=recordingFilePath("burst_"+QString(QChar('A'+id)),p.tunedHz);
-        if (!engine_->startCaptureChannel(id,p,controller_detail::fsPath(path))) { clearBursts(); emit errorOccurred(uiText("自动捕获无法打开通道或录音文件")); return; }
-        burstChannels_[id]={p.tunedHz,now,now}; ++burstCount_;
-    }
 }
 
 int AppController::trunkPort() const { return trunkRig_ ? trunkRig_->port() : 0; }
@@ -58,7 +59,7 @@ void AppController::clearTrunk() {
     if (voiceEngine_) { voiceEngine_->stop(); voiceEngine_.reset(); }
     voiceExternal_=false;
     if(engine_ && trunkVoice_>=2) engine_->removeChannel(trunkVoice_);
-    trunkVoice_=trunkControl_=-1; lastGrant_=voiceFrames_=0; voiceHz_=0; trunkStatus_.clear();
+    trunkVoice_=trunkControl_=-1; lastGrant_=voiceFrames_=missedGrants_=0; voiceHz_=0; trunkStatus_.clear();
 }
 // The external receiver owns the control channel. Consume only its documented,
 // receive-only SSE events. A local analog voice VFO can follow an MPT grant.
@@ -114,7 +115,7 @@ bool AppController::followExternalTrunk(const QString& protocol, const QString& 
             trunkStatus_=QString("%1 · TG %2 · %3").arg(protocol.toUpper()).arg(tg).arg(formatFrequency(hz));
             if (protocol=="mpt1327" && std::abs(hz-centerFrequency())+6250<sampleRate()*.5) {
                 int id=trunkVoice_>=2 ? trunkVoice_ : kMaxVfos-1;
-                while (id>=2 && (config_.hasVfo(id) || burstChannels_.contains(id))) --id;
+                while (id>=2 && (config_.hasVfo(id))) --id;
                 if (id>=2) {
                     auto p=demodParamsFromConfig(); p.mode=DemodMode::Nfm; p.offsetHz=hz-centerFrequency();
                     p.tunedHz=hz; p.bandwidthHz=12500; p.ifSettings={}; p.subtone={}; p.squelchEnabled=false;
@@ -201,14 +202,17 @@ void AppController::pollTrunk() {
         if (p.volume!=level) { p.volume=level; voiceEngine_->setDemodParams(p); }
         if (!voiceEngine_->running()) {clearTrunk();return;}
         if (auto module=voiceEngine_->nativeChannel(0)) { auto frames=module->reading().frames; if (frames!=voiceFrames_) {voiceFrames_=frames; grantAge_.restart();} }
-        if (grantAge_.elapsed()>5000) {auto p=voiceEngine_->demodParams(); p.volume=0; voiceEngine_->setDemodParams(p);voiceEngine_->setNativeChannel(0,nullptr);voiceExternal_=false;voiceHz_=0;voiceFrames_=0;}
+        if (grantAge_.elapsed()>5000) {auto quiet=voiceEngine_->demodParams(); quiet.volume=0; voiceEngine_->setDemodParams(quiet);voiceEngine_->setNativeChannel(0,nullptr);voiceExternal_=false;voiceHz_=0;voiceFrames_=0;}
     }
     if(trunkVoice_>=2) {
         if(auto voice=engine_->nativeChannel(trunkVoice_)) {auto f=voice->reading().frames;if(f!=voiceFrames_){voiceFrames_=f; grantAge_.restart();}}
         if(grantAge_.elapsed()>5000) {engine_->removeChannel(trunkVoice_);trunkVoice_=-1;voiceHz_=0;voiceFrames_=0;trunkStatus_=uiText("等待组呼授权");}
     }
-    const auto r=m->reading(); if(r.grantSequence==lastGrant_) return; lastGrant_=r.grantSequence;
-    auto g=r.grant;if(!g.group || (trunkGroup_ && g.group!=unsigned(trunkGroup_))) return;
+    const auto batch=m->grantsAfter(lastGrant_);
+    if (batch.latest==lastGrant_) return;
+    lastGrant_=batch.latest; missedGrants_+=batch.missed;
+    auto follow=[&](radio::VoiceGrant g) {
+    if(!g.group || (trunkGroup_ && g.group!=unsigned(trunkGroup_))) return;
     if (voiceEngine_) {
         if (!voiceExternal_ || voiceHz_!=g.hz) {
             if (!voiceEngine_->setCenterFrequency(g.hz)) {trunkStatus_=uiText("第二接收机重调失败");return;}
@@ -221,11 +225,14 @@ void AppController::pollTrunk() {
     }
     if(std::abs(g.hz-centerFrequency())+6250>=sampleRate()/2) {trunkStatus_=uiText("授权超出当前采样窗口");return;}
     if(trunkVoice_>=2 && voiceHz_==g.hz) {grantAge_.restart();return;}
-    int id=trunkVoice_; if(id<0) {id=kMaxVfos-1;while(id>=2 && (config_.hasVfo(id)||burstChannels_.contains(id))) --id;}
+    int id=trunkVoice_; if(id<0) {id=kMaxVfos-1;while(id>=2 && (config_.hasVfo(id))) --id;}
     if(id<2) {trunkStatus_=uiText("没有空闲语音 VFO");return;}
     auto p=demodParamsFromConfig();p.mode=DemodMode::Raw;p.offsetHz=g.hz-centerFrequency();p.tunedHz=g.hz;p.bandwidthHz=12500;p.ifSettings={};p.volume=1;p.squelchEnabled=false;
     if(!engine_->setChannelParams(id,p)) return;
     engine_->enableChannel(id,true);engine_->setNativeChannel(id,std::make_shared<radio::NativeChannel>(radio::RxKind::P25p1));
     voiceHz_=g.hz;trunkVoice_=id;voiceFrames_=0;grantAge_.start();trunkStatus_=QString("TG %1 · VFO %2 · %3").arg(g.group).arg(QChar('A'+id)).arg(formatFrequency(g.hz));
+    };
+    for (const auto& g:batch.events) follow(g);
+    if (batch.missed) trunkStatus_+=uiText(" · 授权队列累计漏读 %1 条").arg(missedGrants_);
 }
 }

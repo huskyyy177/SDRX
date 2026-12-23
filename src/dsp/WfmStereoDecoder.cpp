@@ -23,7 +23,7 @@ void WfmStereoDecoder::reset() {
     pilot1_ = pilot2_ = meanPilot_ = {};
     pilotPower_ = 0.0;
     lockSeconds_ = lossSeconds_ = blend_ = 0.0;
-    locked_ = false;
+    locked_ = differenceActive_ = false;
     leftFilter_ = rightFilter_ = {};
 }
 
@@ -32,15 +32,21 @@ void WfmStereoDecoder::process(const float* multiplex, std::size_t count,
                                bool deemphasis, double deemphasisUs) {
     interleaved.clear();
     if (!count) return;
-    sum_.assign(multiplex, multiplex + count);
-    difference_.resize(count);
+    // The PLL is also the user's pilot indicator. Keep it locked in mono, but
+    // let the L-R branch sleep after the existing release envelope fades out.
+    const bool difference=stereoCapable_ && (stereoEnabled || blend_>1.e-6);
+    if (difference) {
+        if (!differenceActive_) differenceResampler_.alignSilenceTo(sumResampler_);
+        difference_.resize(count);
+    } else blend_=0;
+    differenceActive_=difference;
     const double nominalStep = kTwoPi * 19000.0 / sampleRate_;
     const double maximumCorrection = kTwoPi * 40.0 / sampleRate_;
     const double dt = 1.0 / sampleRate_;
     const double blendAttack = 1.0 - std::exp(-dt / 0.08);
     const double blendRelease = 1.0 - std::exp(-dt / 0.02);
-    for (std::size_t i = 0; i < count; ++i) {
-        if (stereoCapable_) {
+    if (stereoCapable_) {
+        for (std::size_t i = 0; i < count; ++i) {
             const double sinPhase = std::sin(phase_), cosPhase = std::cos(phase_);
             pilot1_ = detail::smoothPair(detail::ChannelPair(sinPhase, cosPhase) * multiplex[i], pilot1_, pilotAlpha_);
             pilot2_ = detail::smoothPair(pilot1_, pilot2_, pilotAlpha_);
@@ -65,7 +71,7 @@ void WfmStereoDecoder::process(const float* multiplex, std::size_t count,
             blend_ += (target > blend_ ? blendAttack : blendRelease) * (target - blend_);
             // The 38 kHz sine crosses zero with positive slope at every pilot
             // zero crossing (ITU-R BS.450/FCC 73.322 convention).
-            difference_[i] = static_cast<float>(multiplex[i] * 4.0 * sinPhase * cosPhase * blend_);
+            if (difference) difference_[i] = static_cast<float>(multiplex[i] * 4.0 * sinPhase * cosPhase * blend_);
             if (pilotPresent) {
                 frequencyCorrection_ = std::clamp(frequencyCorrection_ + pllKi_ * error,
                                                   -maximumCorrection, maximumCorrection);
@@ -74,17 +80,21 @@ void WfmStereoDecoder::process(const float* multiplex, std::size_t count,
                 phase_ += nominalStep + frequencyCorrection_;
             }
             if (phase_ >= kTwoPi) phase_ -= kTwoPi;
-        } else {
-            difference_[i] = 0.0f;
         }
     }
-    sumResampler_.process(sum_.data(), sum_.size(), sumAudio_);
-    differenceResampler_.process(difference_.data(), difference_.size(), differenceAudio_);
+    sumResampler_.process(multiplex,count,sumAudio_);
+    if (difference) differenceResampler_.process(difference_.data(),count,differenceAudio_);
     interleaved.resize(sumAudio_.size() * 2);
     const double timeConstant = std::clamp(std::isfinite(deemphasisUs) ? deemphasisUs : 75.0, 1.0, 1000.0) * 1.0e-6;
     const double emphasisAlpha = 1.0 - std::exp(-1.0 / (kAudioSampleRate * timeConstant));
     const double dcPole = std::exp(-kTwoPi * 15.0 / kAudioSampleRate);
     const auto& kernels = detail::streamKernels();
+    if (!difference) {
+        kernels.filter(sumAudio_.data(), sumAudio_.size(), leftFilter_, emphasisAlpha, true, deemphasis, dcPole);
+        rightFilter_=leftFilter_;
+        kernels.pack(sumAudio_.data(),sumAudio_.data(),interleaved.data(),sumAudio_.size());
+        return;
+    }
     kernels.matrix(sumAudio_.data(), differenceAudio_.data(), sumAudio_.size());
     kernels.filter(sumAudio_.data(), sumAudio_.size(), leftFilter_, emphasisAlpha, true, deemphasis, dcPole);
     kernels.filter(differenceAudio_.data(), differenceAudio_.size(), rightFilter_, emphasisAlpha, true, deemphasis, dcPole);

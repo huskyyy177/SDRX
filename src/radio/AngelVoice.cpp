@@ -215,7 +215,9 @@ bool AngelVoice::decode(std::span<const cf32> base,double slope,std::vector<floa
     for(size_t i=0;i<packet.size()*8;++i) packet[i/8]|=block[i]<<(7-i%8);
     std::array<float,3840> audio;
     const int count=api().decode(opus_,packet.data(),int(packet.size()),audio.data(),3840,0);
-    if(count!=3840)return false;
+    if (count<0) return false; // A corrupt Opus packet does not invalidate the decoder.
+    if (checkedOutput(count,audio.size())!=audio.size() ||
+        !std::all_of(audio.begin(),audio.end(),[](float x){return std::isfinite(x);})) return false;
     speech.insert(speech.end(),audio.begin(),audio.end());return true;
 }
 unsigned AngelVoice::receive(std::span<const cf32> iq,std::vector<float>& speech) {

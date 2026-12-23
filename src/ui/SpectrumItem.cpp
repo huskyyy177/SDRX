@@ -2,9 +2,13 @@
 
 #include "ui/Palette.h"
 #include "core/TuningLimits.h"
+#include "dsp/StreamKernels.h"
 
 #include <QByteArray>
 #include <QColor>
+#include <QCoreApplication>
+#include <QPointer>
+#include <QQuickWindow>
 #include <QFile>
 #include <QPoint>
 #include <QSize>
@@ -27,7 +31,6 @@
 namespace sdrx {
 namespace {
 
-constexpr int kWaterfallRows = 1024;
 constexpr int kMaxPendingFrames = 12;
 constexpr int kVerticesPerFrame = 12;
 constexpr float kFloorDb = -200.0f;
@@ -128,22 +131,21 @@ void trimFrames(std::deque<std::shared_ptr<const SpectrumFrame>>& frames) {
         const auto older = std::move(frames.front());
         frames.pop_front();
         const auto& newer = frames.front();
-        if (!older || !newer || older->db.size() != newer->db.size()
+        if (!older || !newer || newer->resetPeaks || older->db.size() != newer->db.size()
+            || older->centerFrequency != newer->centerFrequency
+            || older->rfRevision!=newer->rfRevision || older->timeEpoch!=newer->timeEpoch
             || older->fftSize != newer->fftSize || older->sampleRate != newer->sampleRate
             || older->sequence >= newer->sequence) {
             continue;
         }
         auto combined = std::make_shared<SpectrumFrame>(*newer);
+        combined->resetPeaks = older->resetPeaks;
+        combined->retainOlderTiming(*older);
         if (combined->maxDb.size() != combined->db.size()) {
             combined->maxDb = combined->instantaneousDb();
         }
         const auto& olderPeaks = older->peakInput();
-        for (std::size_t bin = 0; bin < olderPeaks.size(); ++bin) {
-            if (std::isfinite(olderPeaks[bin])
-                && (!std::isfinite(combined->maxDb[bin]) || olderPeaks[bin] > combined->maxDb[bin])) {
-                combined->maxDb[bin] = olderPeaks[bin];
-            }
-        }
+        detail::streamKernels().mergePeaks(combined->maxDb.data(), olderPeaks.data(), olderPeaks.size());
         frames.front() = std::move(combined);
     }
 }
@@ -178,6 +180,25 @@ QShader loadShader(const QString& path) {
 } // namespace
 
 class PanadapterRenderer final : public QQuickRhiItemRenderer {
+    // Both the render pass and frameSwapped run on the scene graph thread.
+    // Only count new live texture uploads, never repaints or history review.
+    struct Swap {
+        std::shared_ptr<SpectrumTiming> session;
+        std::int64_t inputNs=0;
+        void stage(const SpectrumFrame& frame) {
+            session=frame.timing;inputNs=frame.inputNs;
+        }
+        void complete() {
+            if (session && inputNs) session->swapped(inputNs);
+            session.reset();inputNs=0;
+        }
+    };
+    QPointer<QQuickWindow> swapWindow_;
+    QMetaObject::Connection swapConnection_;
+    std::shared_ptr<Swap> pending_=std::make_shared<Swap>();
+    Swap upload_;
+public:
+    ~PanadapterRenderer() override { QObject::disconnect(swapConnection_); }
 protected:
     void initialize(QRhiCommandBuffer* cb) override;
     void synchronize(QQuickRhiItem* item) override;
@@ -240,7 +261,11 @@ private:
     double waterfallDecay_ = 0.0;
     double nextSpectrumTime_ = 0.0;
     double waterfallRate_ = 0.0;
-    double nextWaterfallTime_ = std::numeric_limits<double>::quiet_NaN();
+    WaterfallCadence cadence_;
+    QPointer<SpectrumItem> item_;
+    qulonglong generation_=0;
+    bool clearRows_=true;
+    std::uint64_t lastSampleEnd_=0;
     std::uint64_t lastSequence_ = 0;
     double frameSampleRate_ = 0.0;
     std::size_t frameFftSize_ = 0;
@@ -316,6 +341,7 @@ void PanadapterRenderer::ensureTextures(int bins) {
 
     bins_ = bins;
     rows_ = kWaterfallRows;
+    clearRows_=true;
     writeRow_ = 0;
     hasFrame_ = false;
 
@@ -345,7 +371,7 @@ void PanadapterRenderer::ensureTextures(int bins) {
 
     texturesDirty_ = true;
     spectrumDirty_ = true;
-    nextWaterfallTime_ = std::numeric_limits<double>::quiet_NaN();
+    cadence_.reset();
     waterfallBucket_.clear();
     waterfallSmoothed_.clear();
     nextSpectrumTime_ = 0.0;
@@ -423,6 +449,15 @@ bool PanadapterRenderer::ensurePipeline() {
 
 void PanadapterRenderer::synchronize(QQuickRhiItem* item) {
     auto* spectrum = static_cast<SpectrumItem*>(item);
+    item_=spectrum;
+    if (swapWindow_!=item->window()) {
+        QObject::disconnect(swapConnection_);
+        swapWindow_=item->window();
+        pending_=std::make_shared<Swap>();
+        if (swapWindow_) swapConnection_=QObject::connect(swapWindow_.data(),&QQuickWindow::frameSwapped,
+            swapWindow_.data(),[swap=pending_]{swap->complete();},Qt::DirectConnection);
+    }
+    generation_=spectrum->historyGeneration_;
     dbMin_ = spectrum->dbMin_;
     dbMax_ = spectrum->dbMax_;
     waterfallDbMin_ = spectrum->waterfallDbMin_;
@@ -441,7 +476,7 @@ void PanadapterRenderer::synchronize(QQuickRhiItem* item) {
         view_ = spectrum->view_;
         nextSpectrumTime_ = 0.0;
         spectrumDirty_ = true;
-        nextWaterfallTime_ = std::numeric_limits<double>::quiet_NaN();
+        cadence_.reset();
         waterfallBucket_.clear();
     }
     if (spectrumRate_ != spectrum->spectrumRate_) {
@@ -465,12 +500,13 @@ void PanadapterRenderer::synchronize(QQuickRhiItem* item) {
     }
     if (waterfallPaused_ != spectrum->waterfallPaused_) {
         waterfallPaused_ = spectrum->waterfallPaused_;
-        nextWaterfallTime_ = std::numeric_limits<double>::quiet_NaN();
+        cadence_.reset();
         waterfallBucket_.clear();
     }
     if (waterfallRate_ != spectrum->waterfallRate_) {
         waterfallRate_ = spectrum->waterfallRate_;
-        viewChanged_ = true;
+        cadence_.reset();
+        waterfallBucket_.clear();
     }
     if (spectrum->peakResetRequested_) {
         spectrum->peakResetRequested_ = false;
@@ -484,7 +520,7 @@ void PanadapterRenderer::synchronize(QQuickRhiItem* item) {
         incoming_.clear();
         latestFrame_.reset();
         heldPeaks_.clear();
-        lastSequence_ = 0;
+        lastSequence_ = lastSampleEnd_ = 0;
     }
 
     if (spectrum->colormap_ != colormap_ || spectrum->waterfallLow_ != waterfallLow_
@@ -514,6 +550,7 @@ void PanadapterRenderer::synchronize(QQuickRhiItem* item) {
 }
 
 void PanadapterRenderer::resetWaterfall() {
+    clearRows_=true;
     spdlog::debug("Waterfall reset: columns={} last_sequence={} sample_rate={}", bins_, lastSequence_, frameSampleRate_);
     writeRow_ = 0;
     texturesDirty_ = true;
@@ -521,7 +558,7 @@ void PanadapterRenderer::resetWaterfall() {
     waterfallBucket_.clear();
     waterfallSmoothed_.clear();
     nextSpectrumTime_ = 0.0;
-    nextWaterfallTime_ = std::numeric_limits<double>::quiet_NaN();
+    cadence_.reset();
 }
 
 void PanadapterRenderer::uploadRows(QRhiResourceUpdateBatch* updates) {
@@ -529,6 +566,7 @@ void PanadapterRenderer::uploadRows(QRhiResourceUpdateBatch* updates) {
         return;
     }
 
+    std::vector<WaterfallWrite> writes;
     const std::uint32_t rowBytes = static_cast<std::uint32_t>(bins_ * 2);
     auto uploadRow = [&](QRhiTexture* texture, const std::vector<float>& row, int destination) {
         const QByteArray bytes = halfBytes(row.data(), row.size());
@@ -549,21 +587,21 @@ void PanadapterRenderer::uploadRows(QRhiResourceUpdateBatch* updates) {
             continue;
         }
         latestFrame_ = frame;
+        if (frame->resetPeaks) {
+            heldPeaks_.clear();
+            waterfallBucket_.clear();
+            waterfallSmoothed_.clear();
+            cadence_.reset();
+            nextSpectrumTime_ = 0.0;
+        }
         const auto& framePeaks = frame->peakInput();
         if (!peakHold_) heldPeaks_.clear();
         else if (heldPeaks_.size() != framePeaks.size()) heldPeaks_ = framePeaks;
-        else {
-            for (std::size_t b = 0; b < heldPeaks_.size(); ++b) {
-                if (std::isfinite(framePeaks[b])) heldPeaks_[b] = std::max(heldPeaks_[b], framePeaks[b]);
-            }
-        }
+        else detail::streamKernels().mergePeaks(heldPeaks_.data(), framePeaks.data(), heldPeaks_.size());
         const double time = frameTime(*frame);
         if (spectrumUpdateDue(time, spectrumRate_, nextSpectrumTime_)) spectrumDirty_ = true;
         hasFrame_ = true;
         if (waterfallPaused_ || view_ == 1) continue;
-        if (!std::isfinite(nextWaterfallTime_)) {
-            nextWaterfallTime_ = time;
-        }
         const auto projected = projectPeaks(framePeaks, bins_, frame->sampleRate, zoom_, viewOffset_);
         if (waterfallBucket_.size() != projected.size()) {
             waterfallBucket_ = projected;
@@ -573,22 +611,10 @@ void PanadapterRenderer::uploadRows(QRhiResourceUpdateBatch* updates) {
             }
         }
 
-        // A manual row rate keeps a fixed time scale. Unlimited mode writes
-        // only real incoming frames, without padding the history with copies.
-        const double period = waterfallRate_ > 0.0 ? 1.0 / waterfallRate_ : 0.0;
-        if (period == 0.0 || time + 1.0e-9 >= nextWaterfallTime_) {
-            const auto elapsedRows = period == 0.0 ? std::uint64_t{1}
-                : static_cast<std::uint64_t>(std::floor((time - nextWaterfallTime_ + 1.0e-9) / period)) + 1;
-            const auto rowsToWrite = std::min<std::uint64_t>(elapsedRows, static_cast<std::uint64_t>(rows_));
-            if (writeRow_ < 3) {
-                spdlog::debug("Waterfall upload: sequence={} seconds={} rows={} write_row={} peak_db={}",
-                              frame->sequence, time, rowsToWrite, writeRow_,
-                              *std::max_element(waterfallBucket_.begin(), waterfallBucket_.end()));
-            }
-            if (elapsedRows > rowsToWrite) {
-                writeRow_ = static_cast<std::uint32_t>((writeRow_ + elapsedRows - rowsToWrite)
-                                                      % static_cast<std::uint64_t>(rows_));
-            }
+        const auto write=cadence_.add(*frame,time,waterfallRate_);
+        if (write.count) {
+            writes.push_back(write);
+            if (view_==2) upload_.stage(*frame);
             if (waterfallSmoothed_.size() != waterfallBucket_.size()) {
                 waterfallSmoothed_ = waterfallBucket_;
             } else {
@@ -598,20 +624,33 @@ void PanadapterRenderer::uploadRows(QRhiResourceUpdateBatch* updates) {
                     waterfallSmoothed_[x] = std::lerp(sample, waterfallSmoothed_[x], retention);
                 }
             }
-            for (std::uint64_t r = 0; r < rowsToWrite; ++r) {
+            for (int r = 0; r < write.count; ++r) {
                 uploadRow(waterfallTexture_.get(), waterfallSmoothed_, static_cast<int>(writeRow_));
                 writeRow_ = (writeRow_ + 1u) % static_cast<std::uint32_t>(rows_);
             }
-            if (period > 0.0) nextWaterfallTime_ += static_cast<double>(elapsedRows) * period;
             std::fill(waterfallBucket_.begin(), waterfallBucket_.end(), kFloorDb);
         }
     }
     incoming_.clear();
 
+    // Only the render thread knows which rows reached the texture. Transfer
+    // compact write batches to the GUI, never the full 1024-row history.
+    if (clearRows_ || !writes.empty()) {
+        QMetaObject::invokeMethod(QCoreApplication::instance(),
+            [item=item_,generation=generation_,clear=std::exchange(clearRows_,false),batch=std::move(writes)] {
+                if (!item || generation!=item->historyGeneration_) return;
+                if (clear) { item->history_.clear(); emit item->rowsCleared(); }
+                for (const auto& write:batch) item->history_.append(write);
+                ++item->rowRevision_;
+                emit item->rowsChanged();
+            },Qt::QueuedConnection);
+    }
+
     const auto& trace = reviewFrame_ ? reviewFrame_ : latestFrame_;
     if (view_ != 2 && spectrumDirty_ && trace) {
         const auto live = projectPeaks(trace->db, bins_, trace->sampleRate, zoom_, viewOffset_);
         uploadRow(spectrumTexture_.get(), live, 0);
+        if (!reviewFrame_) upload_.stage(*trace);
         if (peakHold_) {
             const auto peaks = projectPeaks(heldPeaks_.empty() ? latestFrame_->peakInput() : heldPeaks_, bins_,
                                             latestFrame_->sampleRate, zoom_, viewOffset_);
@@ -651,13 +690,14 @@ void PanadapterRenderer::render(QRhiCommandBuffer* cb) {
     if (!incoming_.empty()) {
         const auto& first = incoming_.front();
         if (first && (first->sampleRate != frameSampleRate_ || first->fftSize != frameFftSize_
-                      || first->sequence <= lastSequence_)) {
+                      || (first->sampleEnd ? first->sampleEnd<=lastSampleEnd_ : first->sequence<=lastSequence_))) {
             resetWaterfall();
             heldPeaks_.clear();
         }
         const auto& last = incoming_.back();
         if (last) {
             lastSequence_ = last->sequence;
+            lastSampleEnd_=last->sampleEnd;
             frameSampleRate_ = last->sampleRate;
             frameFftSize_ = last->fftSize;
         }
@@ -701,6 +741,7 @@ void PanadapterRenderer::render(QRhiCommandBuffer* cb) {
         lutDirty_ = false;
     }
 
+    upload_={};
     uploadRows(updates);
 
     Uniforms uniforms{};
@@ -739,6 +780,7 @@ void PanadapterRenderer::render(QRhiCommandBuffer* cb) {
     cb->setVertexInput(0, 1, &vertexInput);
     cb->draw(static_cast<quint32>(vertices_.size()));
     cb->endPass();
+    if (upload_.session) *pending_=std::move(upload_);
 }
 
 SpectrumItem::SpectrumItem(QQuickItem* parent) : QQuickRhiItem(parent) {
@@ -758,6 +800,7 @@ void SpectrumItem::pushFrame(std::shared_ptr<const SpectrumFrame> frame) {
     if (frame->fftSize && frame->sampleRate > 0.0) {
         const auto size = static_cast<int>(frame->fftSize);
         const double time = frameTime(*frame);
+        if (frame->resetPeaks) nextSpectrumTime_ = 0.0;
         if (size != frameSize_ || time <= lastFrameTime_) {
             nextSpectrumTime_ = 0.0;
             frameSize_ = size;
@@ -774,9 +817,6 @@ void SpectrumItem::pushFrame(std::shared_ptr<const SpectrumFrame> frame) {
         if (waterfallRate_ == 0.0 && view_ != 1 && !waterfallPaused_) observeWaterfallRow(time);
         if (spectrumUpdateDue(time, spectrumRate_, nextSpectrumTime_)) {
             measuredFrame_ = frame;
-            hasPeak_ = std::isfinite(frame->peakDb) && frame->peakDb > kFloorDb;
-            peakOffset_ = (static_cast<double>(frame->peakBin) / frame->fftSize - 0.5) * frame->sampleRate;
-            peakPower_ = frame->peakDb;
             emit peakChanged();
         }
     }
@@ -809,8 +849,28 @@ void SpectrumItem::observeWaterfallRow(double sampleTime) {
     }
 }
 
+QVariantMap SpectrumItem::waterfallRow(double fraction) const {
+    const auto row=history_.at(fraction);
+    return {{"valid",row.valid()},{"start",row.window.start},{"end",row.window.end},
+            {"age",history_.delta(0,fraction)},{"merged",row.merged},
+            {"repeat",row.repeated},{"gap",row.gap},{"unknown",row.unknown}};
+}
+const std::shared_ptr<const SpectrumFrame>& SpectrumItem::selectedTrace() const {
+    return reviewIndex_>0 && reviewIndex_<reviewDepth() ? review_[reviewIndex_] : measuredFrame_;
+}
+bool SpectrumItem::hasPeak() const {
+    return selectedTrace() && std::isfinite(peakPower()) && peakPower()>kFloorDb;
+}
+double SpectrumItem::peakPower() const {
+    const auto& frame=selectedTrace();
+    return frame ? frame->peakDb : kFloorDb;
+}
+double SpectrumItem::peakOffset() const {
+    const auto& frame=selectedTrace();
+    return frame && frame->fftSize ? (double(frame->peakBin)/frame->fftSize-.5)*frame->sampleRate : 0.;
+}
 double SpectrumItem::binPower(double hz) const {
-    const auto& f = reviewIndex_ > 0 && reviewIndex_ < reviewDepth() ? review_[reviewIndex_] : measuredFrame_;
+    const auto& f=selectedTrace();
     if (f && f->sampleRate>0 && !f->db.empty()) {
         const double bin=((hz-f->centerFrequency)/f->sampleRate+.5)*f->db.size();
         if (bin>=0 && bin<f->db.size()) return f->db[std::min(f->db.size()-1,std::size_t(bin+.5))];
@@ -818,23 +878,44 @@ double SpectrumItem::binPower(double hz) const {
     return std::numeric_limits<double>::quiet_NaN();
 }
 namespace {
-std::size_t frameStorage(const SpectrumFrame& f) {
-    return sizeof(f) + (f.db.capacity() + f.rawDb.capacity() + f.maxDb.capacity()) * sizeof(float);
+// Review ownership changes only on the GUI thread. Live render and pending
+// frames have their own lifetime and do not depend on the optional cache.
+std::size_t reviewTotal=0,reviewClients=0;
 }
+std::size_t SpectrumItem::reviewStorageBytes() {return reviewTotal;}
+SpectrumItem::~SpectrumItem() {
+    if (!review_.empty()) --reviewClients;
+    reviewTotal-=reviewBytes_;
 }
 void SpectrumItem::rememberFrame(const std::shared_ptr<const SpectrumFrame>& frame) {
-    const auto bytes = frameStorage(*frame);
-    constexpr std::size_t budget = 96u << 20;
-    while (!review_.empty() && (review_.size() >= 256 || reviewBytes_ + bytes > budget)) {
-        reviewBytes_ -= frameStorage(*review_.back()); review_.pop_back();
+    const auto bytes=frame->storageBytes();
+    const auto clients=reviewClients+std::size_t(review_.empty());
+    const auto budget=std::min<std::size_t>(96u<<20,reviewLimit/clients);
+    const bool wasEmpty=review_.empty();
+    while (!review_.empty() && (review_.size()>=256 || reviewBytes_+bytes>budget || reviewTotal+bytes>reviewLimit)) {
+        const auto released=review_.back()->storageBytes();
+        reviewBytes_-=released;reviewTotal-=released;
+        review_.pop_back();
     }
-    if (bytes <= budget) { review_.push_front(frame); reviewBytes_ += bytes; }
+    if (bytes<=budget && reviewTotal+bytes<=reviewLimit) {
+        review_.push_front(frame);reviewBytes_+=bytes;reviewTotal+=bytes;
+    }
+    if (wasEmpty && !review_.empty()) ++reviewClients;
+    if (!wasEmpty && review_.empty()) --reviewClients;
 }
 void SpectrumItem::resetReview() {
+    if (!review_.empty()) --reviewClients;
+    reviewTotal-=reviewBytes_;
     review_.clear(); reviewBytes_ = 0; reviewIndex_ = 0; reviewDirty_ = true; emit reviewChanged();
 }
 double SpectrumItem::reviewAge() const {
-    return review_.empty() ? 0 : frameTime(*review_.front()) - frameTime(*review_[reviewIndex_]);
+    if (review_.empty() || !reviewIndex_) return 0;
+    auto window=[](const SpectrumFrame& frame) {
+        auto row=WaterfallRow::from(frame);
+        row.window={frame.sampleStart,frame.sampleEnd,frame.peakDb};
+        return row;
+    };
+    return window(*review_.front()).secondsFrom(window(*review_[reviewIndex_]));
 }
 void SpectrumItem::stepReview(int delta) {
     if (!waterfallPaused_ || review_.empty()) return;
@@ -852,7 +933,11 @@ void SpectrumItem::clearHistory() {
         emit waterfallSecondsChanged();
     }
     frameSize_ = 0;
-    hasPeak_ = false;
+    ++historyGeneration_;
+    history_.clear();
+    ++rowRevision_;
+    emit rowsCleared();
+    emit rowsChanged();
     lastFrameTime_ = -1.0;
     nextSpectrumTime_ = 0.0;
     emit peakChanged();
@@ -961,7 +1046,7 @@ void SpectrumItem::setWaterfallPaused(bool value) {
         return;
     }
     waterfallPaused_ = value;
-    reviewIndex_ = 0; reviewDirty_ = true; emit reviewChanged();
+    reviewIndex_ = 0; reviewDirty_ = true; emit reviewChanged(); emit peakChanged();
     waterfallTimingStart_ = -1.0;
     emit waterfallPausedChanged();
     update();
@@ -987,7 +1072,7 @@ void SpectrumItem::setSplitFraction(double value) {
     if (!std::isfinite(value)) {
         return;
     }
-    value = std::clamp(value, 0.2, 0.8);
+    value = std::clamp(value,kMinSplitFraction,kMaxSplitFraction);
     if (value == splitFraction_) {
         return;
     }

@@ -165,6 +165,43 @@ std::vector<cf32> complexTone(double rate, double seconds, double frequency, flo
 }
 }
 
+TEST_CASE("Empty decimator output never replays IF to channel decoders", "[dsp][demod][if]") {
+    Demodulator demod(2048000);
+    std::vector<cf32> input(4096, cf32{.5f, 0});
+    std::vector<float> audio;
+    demod.processStereo(input.data(), input.size(), audio);
+    REQUIRE_FALSE(demod.processedIf().empty());
+    SECTION("empty subband") {
+        demod.processStereo(nullptr, 0, audio);
+    }
+    SECTION("one sample between decimation instants") {
+        demod.processStereo(input.data(), 1, audio);
+    }
+    REQUIRE(audio.empty());
+    REQUIRE(demod.processedIf().empty());
+}
+
+TEST_CASE("Channel IF stays centered while the audio BFO restores the tone", "[dsp][demod][if]") {
+    constexpr double rate = 192000;
+    for (auto mode : {DemodMode::Usb, DemodMode::Lsb, DemodMode::Cw}) {
+        CAPTURE(demodModeName(mode));
+        DemodParams p;
+        p.mode = mode;
+        p.offsetHz = 12000;
+        p.bandwidthHz = 3000;
+        p.squelchEnabled = false;
+        const double shift = mode == DemodMode::Cw ? 0 : mode == DemodMode::Usb ? 1500 : -1500;
+        Demodulator demod(rate, p);
+        const auto audio = demodulateChunks(demod, complexTone(rate, .25, p.offsetHz + shift));
+        const auto& iq = demod.processedIf();
+        REQUIRE(iq.size() > 100);
+        std::complex<double> sum{};
+        for (auto value : iq) sum += std::complex<double>(value);
+        CHECK(std::abs(sum) / iq.size() > .39);
+        CHECK(goertzelAmplitude(audio, demod.audioRate(), shift ? std::abs(shift) : p.cwShiftHz, 3000) > .7);
+    }
+}
+
 TEST_CASE("All demodulation names round trip including lowercase", "[dsp][demod]") {
     for (const auto mode : {DemodMode::Nfm, DemodMode::Am, DemodMode::Wfm, DemodMode::Usb,
                             DemodMode::Lsb, DemodMode::Cw, DemodMode::Dsb, DemodMode::Raw}) {

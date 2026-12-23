@@ -1,4 +1,6 @@
 #include "radio/DvbTransport.h"
+#include "radio/ExternalStream.h"
+#include "radio/ReceiverBuffers.h"
 #include <QFile>
 #include <QFileInfo>
 #include <QDir>
@@ -43,9 +45,13 @@ void stop(QProcess& child) {
 }
 bool DvbTransport::available(bool tx,bool s2) {return QFileInfo(helper(tx,s2)).isExecutable();}
 struct DvbTransport::Worker {
-    Worker(double rate,int symbols,const std::filesystem::path& file,bool s2)
-        : thread([this,rate,symbols,file,s2](std::stop_token stop){run(stop,rate,symbols,file,s2);}) {}
-    ~Worker() {thread.request_stop();ready.notify_one();thread.join();}
+    Worker(double rate,int symbols,const std::filesystem::path& file,bool s2,const std::filesystem::path& program)
+        : program_(QString::fromStdU16String(program.u16string())),thread([this,rate,symbols,file,s2](std::stop_token stop){run(stop,rate,symbols,file,s2);}) {}
+    void cancel(){thread.request_stop();ready.notify_one();}
+    ~Worker() {if (thread.joinable()) {cancel();thread.join();}}
+    QString program_;
+    StreamEnd ending;
+    bool failed=false;
     std::mutex mutex;
     std::condition_variable ready;
     std::deque<QByteArray> queue;
@@ -54,20 +60,22 @@ struct DvbTransport::Worker {
     std::jthread thread; // last: the state above must exist before the worker starts
     void setError(const QString& error) {
         std::lock_guard lock(mutex);
-        state.status=error.toStdString();
+        if (!failed) state.status=error.toStdString();
+        state.dropped+=bytes/sizeof(cf32);
+        failed=true;queue.clear();bytes=0;
     }
     void run(std::stop_token stopping,double rate,int symbols,const std::filesystem::path& path,bool s2) {
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly|QIODevice::NewOnly)) {setError(file.errorString());return;}
         QProcess child;
         configure(child,false,s2);
+        if (!program_.isEmpty()) child.setProgram(program_);
         // An adaptive notch can remove part of a clean, repeated QPSK waveform during acquisition.
         QStringList args{"--f32", "--float-scale", "64", "--anf", "0", "-f", QString::number(rate, 'f', 2),
                          "--sr", QString::number(symbols), "--sampler", "linear", "--fastlock"};
         args += s2 ? QStringList{"--standard", "DVB-S2", "--ldpc-bf", "30"} : QStringList{"--cr", "1/2", "--viterbi"};
         child.setArguments(args);
-        child.start();
-        if (!child.waitForStarted(1500)) {setError(child.errorString());return;}
+        if (!StreamEnd::start(child,stopping)) {setError(child.errorString());file.remove();return;}
         QByteArray output;
         const auto drain=[&] {
             output+=child.readAllStandardOutput();
@@ -77,44 +85,66 @@ struct DvbTransport::Worker {
                 if (output.at(i*188)!=0x47) {setError("传输流失去包同步");return false;}
             }
             const auto amount=count*188;
-            if (file.write(output.constData(),amount)!=amount) {setError(file.errorString());return false;}
+            auto offset=file.pos();
+            if (file.write(output.constData(),amount)!=amount || !file.flush()) {setError(file.errorString());file.resize(offset);return false;}
             output.remove(0,amount);
             std::lock_guard lock(mutex);
             state.packets+=count;
             state.status=(s2 ? "DVB-S2 已同步 · " : "DVB-S 已同步 · ")+file.fileName().toStdString();
             return true;
         };
+        bool closed=false;
         while (!stopping.stop_requested()) {
-            if (child.state()==QProcess::NotRunning) {setError("卫星电视解码器已退出");break;}
+            if (ending.expired()) {setError("卫星电视解码器排空超时");break;}
             QByteArray chunk;
-            if (child.bytesToWrite()<131072) {
+            if (!closed && child.bytesToWrite()<131072) {
                 std::unique_lock lock(mutex);
-                if (queue.empty()) ready.wait_for(lock,std::chrono::milliseconds(4));
+                if (queue.empty() && !ending.sealed()) ready.wait_for(lock,std::chrono::milliseconds(4));
                 while (!queue.empty() && chunk.size()<131072) {
                     if (chunk.isEmpty()) chunk=std::move(queue.front()); else chunk+=queue.front();
                     queue.pop_front();
                 }
                 bytes-=chunk.size();
+                if (ending.sealed() && chunk.isEmpty() && !child.bytesToWrite()) {
+                    closed=true;child.closeWriteChannel();
+                }
             }
             if (!chunk.isEmpty() && child.write(chunk)!=chunk.size()) {setError(child.errorString());break;}
             if (child.bytesToWrite()) child.waitForBytesWritten(8);
-            child.waitForReadyRead(chunk.isEmpty() && child.bytesToWrite()==0 ? 2 : 0);
+            if (closed) child.waitForFinished(8);
+            else child.waitForReadyRead(chunk.isEmpty() && child.bytesToWrite()==0 ? 2 : 0);
             if (!drain()) break;
+            if (child.state()==QProcess::NotRunning) {
+                if (!closed || child.exitStatus()!=QProcess::NormalExit || child.exitCode()!=0)
+                    setError("卫星电视解码器异常退出");
+                else if (!output.isEmpty()) setError("未写入残缺的 TS 尾包");
+                break;
+            }
         }
-        child.closeWriteChannel();
-        child.waitForFinished(180);
-        drain();stop(child);
-        file.flush();
+        StreamEnd::cancel(child);
+        if (!file.flush()) setError(file.errorString());
         if (file.size()==0) file.remove();
     }
 };
-DvbTransport::DvbTransport(double rate,int symbols,const std::filesystem::path& file,bool s2)
-    : worker_(std::make_unique<Worker>(rate,symbols,file,s2)) {}
-DvbTransport::~DvbTransport()=default;
+DvbTransport::DvbTransport(double rate,int symbols,const std::filesystem::path& file,bool s2,std::filesystem::path program)
+    : worker_(std::make_unique<Worker>(rate,symbols,file,s2,program)) {}
+DvbTransport::~DvbTransport() {
+    if (worker_->thread.joinable()) {worker_->cancel();ReceiverCleanup::shared().retire(worker_);}
+}
+DvbTransport::State DvbTransport::finish(std::stop_token stop) {
+    auto& w=*worker_;
+    if (w.thread.joinable()) {
+        w.ending.seal();w.ready.notify_one();
+        std::stop_callback cancel(stop,[&w,source=w.thread.get_stop_source()]() mutable {source.request_stop();w.ready.notify_one();});
+        w.thread.join();
+    }
+    std::lock_guard lock(w.mutex);
+    return w.state;
+}
 DvbTransport::State DvbTransport::feed(std::span<const cf32> iq) {
     auto& w=*worker_; const qsizetype bytes=qsizetype(iq.size_bytes());
     std::lock_guard lock(w.mutex);
-    if (w.bytes+bytes<=8*1024*1024) {
+    if (bytes && !w.failed && !w.ending.sealed() && w.bytes+bytes<=8*1024*1024 && w.queue.size()<4096) {
         w.queue.emplace_back(reinterpret_cast<const char*>(iq.data()),bytes);w.bytes+=bytes;w.ready.notify_one();
     } else w.state.dropped+=iq.size();
     return w.state;

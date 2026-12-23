@@ -1,0 +1,66 @@
+--- a/SoapyRTLSDR.hpp
++++ b/SoapyRTLSDR.hpp
+@@ -250,4 +250,5 @@
+     bool iqSwap, gainMode, offsetMode, digitalAGC, testMode, biasTee, dithering;
+     double IFGain[6], tunerGain;
++    std::vector<int> tunerGainSteps; // librtlsdr uses tenths of a dB
+     std::atomic<long long> ticks;
+
+--- a/Settings.cpp
++++ b/Settings.cpp
+@@ -28,4 +28,5 @@
+ #include <algorithm>
+ #include <cstring>
++#include <cmath>
+
+ SoapyRTLSDR::SoapyRTLSDR(const SoapySDR::Kwargs &args):
+@@ -82,4 +83,7 @@
+         std::vector<int> gains(num_gains);
+         rtlsdr_get_tuner_gains(dev, gains.data());
++        std::sort(gains.begin(), gains.end());
++        gains.erase(std::unique(gains.begin(), gains.end()), gains.end());
++        if (gains.size() > 1) tunerGainSteps = gains;
+         gainMin = *std::min_element(gains.begin(), gains.end()) / 10.0;
+         gainMax = *std::max_element(gains.begin(), gains.end()) / 10.0;
+@@ -133,4 +137,11 @@
+     args["origin"] = "https://github.com/pothosware/SoapyRTLSDR";
+     args["index"] = std::to_string(deviceId);
++    // Expose only the signed, stage-relative table reported by this device.
++    for (const int step : tunerGainSteps)
++    {
++        auto &table = args["tuner_gains_tenth_db"];
++        if (!table.empty()) table += ",";
++        table += std::to_string(step);
++    }
+
+     return args;
+@@ -239,7 +250,8 @@
+ void SoapyRTLSDR::setGainMode(const int direction, const size_t channel, const bool automatic)
+ {
++    if (rtlsdr_set_tuner_gain_mode(dev, automatic ? 0 : 1) != 0)
++        throw std::runtime_error("RTL-SDR tuner gain mode was rejected");
+     gainMode = automatic;
+     SoapySDR_logf(SOAPY_SDR_DEBUG, "Setting RTL-SDR gain mode: %s", automatic ? "Automatic" : "Manual");
+-    rtlsdr_set_tuner_gain_mode(dev, gainMode ? 0 : 1);
+ }
+
+@@ -280,7 +292,17 @@
+     if (name == "TUNER")
+     {
+-        tunerGain = value;
++        if (!std::isfinite(value) || std::abs(value) > 1000.0)
++            throw std::runtime_error("RTL-SDR tuner gain is invalid");
++        // Select a real LNA step before writing. The unmodified driver's
++        // cast to a whole dB discards the fraction before scaling by ten.
++        const double request = value * 10.0;
++        int selected = int(std::lround(request));
++        if (!tunerGainSteps.empty())
++            selected = *std::min_element(tunerGainSteps.begin(), tunerGainSteps.end(),
++                [request](int a, int b) {return std::abs(a-request) < std::abs(b-request);});
++        if (rtlsdr_set_tuner_gain(dev, selected) != 0 || rtlsdr_get_tuner_gain(dev) != selected)
++            throw std::runtime_error("RTL-SDR tuner gain was rejected");
++        tunerGain = selected / 10.0;
+         SoapySDR_logf(SOAPY_SDR_DEBUG, "Setting RTL-SDR Tuner Gain: %f", tunerGain);
+-        rtlsdr_set_tuner_gain(dev, (int) tunerGain * 10.0);
+     }
+ }

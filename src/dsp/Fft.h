@@ -11,13 +11,23 @@ using PlanPtr = std::unique_ptr<FftPlan, PlanDeleter>;
 bool cpuHasAvx2();
 }
 
-// Reusable single-worker plans. Callers need not align their spans.
+// Each FFTW plan and its scratch buffers belong to one caller at a time.
+// Large transforms may use internal worker threads. No caller alignment required.
+struct FftResources {
+    unsigned budget=1, clients=0, active=0, peak=0;
+};
 class Fft {
 public:
     explicit Fft(std::size_t size);
     std::size_t size() const { return size_; }
     static bool avx2Available() { return detail::cpuHasAvx2(); }
     void forward(cf32* data); // Unnormalized, natural order.
+    // The spectrum engine can window straight into this plan's aligned storage.
+    // The returned result is valid until the next use of this plan.
+    cf32* input() noexcept;
+    const cf32* executePrepared();
+    unsigned lastWorkers() const noexcept;
+    static FftResources resources();
 private:
     std::size_t size_;
     detail::PlanPtr plan_;

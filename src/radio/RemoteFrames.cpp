@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <utility>
 
 namespace sdrx::radio {
 namespace {
@@ -15,6 +16,12 @@ struct Field {
 const Field gf;
 std::uint8_t coefficient(unsigned row,unsigned col){return gf.divide(128^col,row^col);}
 unsigned checksum(std::span<const std::uint8_t> p){unsigned crc=~0u;for(auto v:p){crc^=v;for(int i=0;i<8;++i)crc=(crc>>1)^((crc&1)?0xedb88320u:0u);}return ~crc;}
+std::uint64_t senderStamp(const std::uint8_t* meta) {
+    if (checksum({meta,26})!=qFromLittleEndian<quint32>(meta+26) || meta[14]!=128 || meta[15]>32) return 0;
+    const auto micros=qFromLittleEndian<quint32>(meta+22);
+    if (micros>=1000000) return 0;
+    return 1000000ULL*qFromLittleEndian<quint32>(meta+18)+micros;
+}
 void addScaled(std::uint8_t* dst,const std::uint8_t* src,std::uint8_t coeff){
     if(!coeff)return;
     if(coeff==1){for(int i=0;i<504;++i)dst[i]^=src[i];return;}
@@ -56,18 +63,72 @@ bool RemoteDecoder::decode(Group& group,const Receive& receive){
     if(checksum({meta,26})!=qFromLittleEndian<quint32>(meta+26) || meta[14]!=128 || !((bytes==2 && bits==16)||(bytes==4 && (bits==24 || bits==32))))return false;
     double rate=qFromLittleEndian<quint32>(meta+8),center=double(qFromLittleEndian<quint64>(meta));
     if(rate<1000 || rate>100000000 || !validReceiveFrequency(center)) return false;
+    if (meta[15]>32 || std::any_of(parity.begin(),parity.end(),[&](auto key){return key>=128u+meta[15];})) return false;
+    const auto stamp=senderStamp(meta);
+    if (stamp && stamp<epochStamp_) return false;
+    if (stamp) lastStamp_=std::max(lastStamp_,stamp);
     repaired+=n; int frames=504/(2*bytes);std::vector<cf32> out(127*frames);
+    if (missing_) {
+        const bool known=!ambiguous_ && frameSize_==out.size() && rate_==rate && center_==center;
+        if (known) {
+            lostSamples+=missing_*out.size();
+            pending_.add(Gap::RemoteFrame,missing_*out.size(),missing_);
+        } else {
+            unknownFrames+=missing_;
+            pending_.add(Gap::RemoteFrame,std::nullopt,missing_);
+        }
+        missing_=0; ambiguous_=false;
+    }
+    if (center_ && center!=center_) pending_.add(Gap::Retune,0);
+    if (rate_ && rate!=rate_) pending_.add(Gap::Rate,0);
+    center_=center; rate_=rate; frameSize_=out.size();
+    lastGap_=std::exchange(pending_,{});
     for(int i=1;i<128;++i){auto* data=shards.at(i).data()+8;auto sample=[&](const std::uint8_t* p){return bytes==2 ? qFromLittleEndian<qint16>(p)/32768.f : float(std::ldexp(double(qFromLittleEndian<qint32>(p)),1-bits));};for(int j=0;j<frames;++j){out[(i-1)*frames+j]={sample(data),sample(data+bytes)};data+=2*bytes;}}
     receive(out,rate,center); return true;
 }
-void RemoteDecoder::push(std::span<const std::uint8_t> p,const Receive& receive){
-    if(p.size()!=512 || (p[3]!=2 && p[3]!=4))return;
-    int seq=qFromLittleEndian<quint16>(p.data()); if(next_<0)next_=seq;
-    int ahead=(seq-next_+65536)%65536; if(ahead>=32768)return;
-    if(ahead>2){int skip=ahead-2;lost+=skip;next_=(next_+skip)&65535;std::erase_if(groups_,[&](auto& it){return ((it.first-next_+65536)%65536)>2;});}
-    auto& dst=groups_[seq].shards; if(!dst.contains(p[2]))std::copy(p.begin(),p.end(),dst[p[2]].begin());
-    for(;;){auto it=groups_.find(next_);if(it==groups_.end() || it->second.shards.size()<128)break;
-        if(!decode(it->second,receive))++lost;groups_.erase(it);next_=(next_+1)&65535;
+void RemoteDecoder::push(std::span<const std::uint8_t> p,const Receive& receive) {
+    if (p.size()!=512 || (p[3]!=2 && p[3]!=4) || p[2]>=160) return;
+    const int seq=qFromLittleEndian<quint16>(p.data());
+    const auto timestamp=p[2]==0 ? senderStamp(p.data()+8) : 0;
+    if (next_<0) next_=seq;
+    int ahead=(seq-next_+65536)%65536;
+    // Sequence numbers alone cannot distinguish a replay from a new sender.
+    // Require newer, checksum-validated metadata to move backwards. A small
+    // forward jump through zero is ordinary wrap with missing frames. The
+    // two-frame reorder buffer only controls when we commit that loss.
+    constexpr int maxForwardWithoutStamp=128;
+    if (timestamp && lastStamp_ && timestamp>lastStamp_ &&
+        ((seq==0 && ahead>maxForwardWithoutStamp) || (ahead>=32768 && timestamp-lastStamp_>1000000))) {
+        groups_.clear(); next_=seq; ahead=0; ++restarts;
+        pending_.add(Gap::SenderRestart); frameSize_=0; epochStamp_=timestamp;
     }
+    if (ahead>=32768 || (timestamp && timestamp<epochStamp_)) return;
+    if (ahead>maxForwardWithoutStamp && (!timestamp || timestamp<=lastStamp_)) return;
+    auto advance=[&](bool force) {
+        auto it=groups_.find(next_);
+        const bool ready=it!=groups_.end() && it->second.shards.size()>=128;
+        if (!ready && !force) return false;
+        if (!ready || !decode(it->second,receive)) {
+            ++lost; ++missing_;
+            if (it!=groups_.end() && !it->second.shards.empty() && frameSize_) {
+                const auto& header=it->second.shards.begin()->second;
+                if (frameSize_!=127*504/(2*header[3])) ambiguous_=true;
+            }
+        }
+        if (it!=groups_.end()) groups_.erase(it);
+        next_=(next_+1)&65535;
+        return true;
+    };
+    while (ahead>2) {
+        if (groups_.empty()) {
+            const auto skip=ahead-2;
+            lost+=skip; missing_+=skip; next_=(next_+skip)&65535; break;
+        }
+        advance(true); --ahead;
+    }
+    auto& shards=groups_[seq].shards;
+    if (auto [it,inserted]=shards.try_emplace(p[2]);inserted)
+        std::copy(p.begin(),p.end(),it->second.begin());
+    while (advance(false)) {}
 }
 }

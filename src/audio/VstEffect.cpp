@@ -78,6 +78,7 @@ QString binaryPath(const std::filesystem::path& path) {
 }
 }
 struct VstEffect::State {
+    std::unique_ptr<PluginWorker> helper;
     QLibrary library;
     bool (VCALL *exitModule)() = nullptr;
     Steinberg_IPluginFactory* factory=nullptr;
@@ -188,6 +189,30 @@ struct VstEffect::State {
 VstEffect::VstEffect() : state_(std::make_unique<State>()) {}
 VstEffect::~VstEffect()=default;
 std::shared_ptr<VstEffect> VstEffect::load(const std::filesystem::path& path,QString& error) {
+#ifdef _WIN32
+    auto effect=std::shared_ptr<VstEffect>(new VstEffect);
+    auto& state=*effect->state_;
+    state.helper=std::make_unique<PluginWorker>();
+    auto& helper=*state.helper;
+    if (!helper.start(QFileInfo(path).absoluteFilePath(),true)) {
+        error=helper.summary.empty() ? QStringLiteral("VST3 辅助进程加载失败") : QString::fromStdString(helper.summary);
+        return {};
+    }
+    state.name=QString::fromStdString(helper.summary);
+    for (const auto& p:helper.parameters) {
+        const auto row=p.toMap();
+        auto& param=state.params[state.numParams++];
+        param.title=row["label"].toString();param.value=row["value"].toDouble();
+    }
+    return effect;
+#else
+    return loadLocal(path,error);
+#endif
+}
+PluginHealth VstEffect::health() const {
+    return state_->helper ? state_->helper->health() : PluginHealth{state_->name.toStdString()};
+}
+std::shared_ptr<VstEffect> VstEffect::loadLocal(const std::filesystem::path& path,QString& error) {
     try {
         auto effect=std::shared_ptr<VstEffect>(new VstEffect);
         effect->state_->open(binaryPath(path));
@@ -206,15 +231,38 @@ QVariantList VstEffect::parameters() const {
 bool VstEffect::setParameter(int index,double value) {
     if(index<0 || index>=state_->numParams || !(value>=0 && value<=1)) return false;
     auto& p=state_->params[index]; auto* controller=state_->control;
+    if (state_->helper) {
+        if (!state_->helper->alive()) return false;
+        p.value=value;p.pending.store(value,std::memory_order_release);return true;
+    }
     if(controller->lpVtbl->setParamNormalized(controller,p.id,value)!=ok) return false;
     p.value=controller->lpVtbl->getParamNormalized(controller,p.id);
     if (!(p.value>=0 && p.value<=1)) return false;
     p.pending.store(p.value,std::memory_order_relaxed);
     return true;
 }
+void VstEffect::discontinuity() {
+    if (state_->helper) {state_->helper->reset(-1);return;}
+    if (!state_ || !state_->processing) return;
+    auto* p=state_->processor;
+    if (p->lpVtbl->setProcessing(p,false)!=ok || p->lpVtbl->setProcessing(p,true)!=ok) {
+        state_->processing=false; setBypassed(true);
+    }
+}
 bool VstEffect::process(std::span<float> stereo) {
     if(stereo.size()%2) return false;
     if(bypassed()) return true;
+    if (state_->helper) {
+        std::array<double,maxParameters> changes;
+        for (int i=0;i<state_->numParams;++i) changes[i]=state_->params[i].pending.exchange(-1);
+        if (state_->helper->vstAudio(stereo,std::span(changes).first(state_->numParams))) return true;
+        // A timed-out change is retried only if the UI hasn't superseded it.
+        for (int i=0;i<state_->numParams;++i) if (changes[i]>=0) {
+            double empty=-1;state_->params[i].pending.compare_exchange_strong(empty,changes[i]);
+        }
+        if (state_->helper->alive()) return true; // dry audio during cooldown
+        setBypassed(true);return false;
+    }
     while(!stereo.empty()) {
         const auto chunk=stereo.first(std::min<std::size_t>(stereo.size(),2*blockSize));
         if(!state_->block(chunk)) return false;

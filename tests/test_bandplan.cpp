@@ -163,6 +163,13 @@ TEST_CASE("Band plan entry count byte limits append and removal are bounded", "[
     QString error;
     REQUIRE_FALSE(plan.importData(database({band(10, 20)}), &error, true));
     REQUIRE(plan.entries().size() == BandPlan::maximumEntries);
+    const auto visible=plan.visible(9988000,9991000,100);
+    REQUIRE(visible.size()==3);
+    CHECK(visible.first().toMap()["index"].toInt()==9988);
+    CHECK(visible.last().toMap()["index"].toInt()==9990);
+    const auto dense=plan.visible(0,1e7,100);
+    REQUIRE(dense.size()==100);
+    CHECK(dense.last().toMap()["index"].toInt()>=9900);
     maximum.append(band(10, 20));
     REQUIRE_FALSE(plan.importData(database(maximum), &error));
     REQUIRE_FALSE(plan.importData(QByteArray(BandPlan::maximumFileBytes + 1, ' '), &error));

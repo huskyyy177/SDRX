@@ -2,6 +2,7 @@
 #include "dsp/StreamKernels.h"
 #include "dsp/Fft.h"
 #include "config/AppConfig.h"
+#include "dsp/PowerWindow.h"
 #include <array>
 #include <cmath>
 #include <random>
@@ -122,11 +123,74 @@ TEST_CASE("Power calibration interpolates only inside measured frequency and gai
     REQUIRE(curve.record({"dev-A",0,90000000,-38})); REQUIRE(curve.references().size()==4);
     REQUIRE_FALSE(curve.record({"dev-A",0,1,std::numeric_limits<double>::quiet_NaN()}));
     const auto file=std::filesystem::temp_directory_path()/("sdrx-power-"+std::to_string(std::random_device{}())+".toml");
+    PowerReference point{"dev-A",0,90000000,-38};
+    point.referenceSource="source-3";point.environment="22 C";point.referenceChannel=1;
+    point.measuredUtc=1000;point.expiresUtc=2000;point.samples=96000;point.meanPower=.125;point.variance=.012;
+    point.lossDb=2;point.sampleRate=48000;point.uncertaintyDb=.6;
+    REQUIRE(curve.record(point));
+    CHECK(curve.offset("dev-A",0,90000000,1500));
+    CHECK_FALSE(curve.offset("dev-A",0,90000000,2000));
+    CHECK_FALSE(curve.offset("dev-A",500,95000000,2100));
     config.display.device_curve=true;
     REQUIRE(config.save(file,nullptr));
     auto restored=AppConfig::load(file,nullptr);
     std::filesystem::remove(file);
     REQUIRE(restored.display.device_curve);
     REQUIRE(restored.display.calibration.offset("dev-A",0,90000000).value()==-38);
+    const auto& saved=restored.display.calibration.references().front();
+    CHECK(saved.referenceChannel==1);CHECK(saved.referenceSource=="source-3");
+    CHECK(saved.environment=="22 C");CHECK(saved.samples==96000);CHECK(saved.variance==.012);
+    CHECK(saved.lossDb==2);CHECK(saved.uncertaintyDb==.6);
+    CHECK_FALSE(restored.display.calibration.offset("dev-A",0,90000000,2100));
     restored.display.calibration.forget("dev-A"); REQUIRE(restored.display.calibration.references().empty());
+}
+
+TEST_CASE("Power reference uses a contiguous DSP window and rejects gaps, clipping and invalid samples","[dsp][calibration]") {
+    PowerWindow probe;
+    probe.begin();
+    std::vector<cf32> warm(500,{.75f,0.f});
+    probe.consume(warm,1000);
+    CHECK(probe.result().samples==0);
+    std::vector<cf32> iq(2027);
+    for (std::size_t i=0;i<iq.size();++i) iq[i]=i%2 ? cf32(.25f,0) : cf32(0,.5f);
+    probe.consume(std::span(iq).first(753),1000);
+    CHECK(probe.result().samples==753);
+    probe.consume(std::span(iq).subspan(753),1000);
+    auto sample=probe.result();
+    CHECK(sample.complete);CHECK(sample.samples==2000);
+    CHECK(std::abs(sample.mean-.15625)<1.e-12);
+    CHECK(std::abs(sample.variance-.09375*.09375*2000/1999)<1.e-12);
+    probe.begin();probe.consume(warm,1000);probe.interrupt();probe.consume(iq,1000);
+    CHECK(probe.result().interrupted);CHECK_FALSE(probe.result().complete);
+    probe.begin();probe.consume(warm,1000);probe.consume(iq,1024);
+    CHECK(probe.result().interrupted);
+    for (auto v:{1.f,-1.f,std::numeric_limits<float>::quiet_NaN()}) {
+        probe.begin();warm[3]={v,0};probe.consume(warm,1000);
+        CHECK(probe.result().overloaded);CHECK_FALSE(probe.result().complete);
+    }
+}
+
+TEST_CASE("Synthetic held-out carriers agree with calibration across gain and frequency","[calibration]") {
+    PowerCalibration table;
+    const auto measure=[](double gain,long long hz,double inputDbm) {
+        const double dbfs=inputDbm+30.+gain-.3*(hz/1.e6-100.);
+        auto amplitude=float(std::pow(10.,dbfs/20.));
+        PowerWindow probe;probe.begin();
+        std::array<cf32,307> iq{};
+        for (std::size_t n=0;n<30000;n+=iq.size()) {
+            for (std::size_t i=0;i<iq.size();++i) iq[i]=std::polar(amplitude,float(2*kPi*1297*((n+i)%12000)/12000.));
+            probe.consume(iq,12000);
+        }
+        auto result=probe.result();REQUIRE(result.complete);
+        return 10.*std::log10(result.mean);
+    };
+    for(int gain:{0,10,20}) for(int hz:{90,100,110}) {
+        const auto f=hz*1000000LL;
+        REQUIRE(table.record({"fixture",gain*100,f,-65-measure(gain,f,-65)}));
+    }
+    for (int gain:{3,8,12,17}) for(int mhz:{92,97,103,107}) {
+        const auto hz=mhz*1000000LL;
+        auto offset=table.offset("fixture",gain*100,hz);REQUIRE(offset);
+        CHECK(std::abs(measure(gain,hz,-71.5)+*offset+71.5)<.0001);
+    }
 }

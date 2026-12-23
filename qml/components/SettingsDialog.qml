@@ -329,9 +329,10 @@ Dialog {
                             Flow {
                                 Layout.fillWidth: true
                                 spacing: 10
-                                FlatButton { objectName: "importBandPlanButton"; label: qsTranslate("SDRX", "导入…"); hint: qsTranslate("SDRX", "JSON 或 SDR# BandPlan XML"); onClicked: importBandPlanDialog.open() }
-                                FlatButton { objectName: "exportBandPlanButton"; label: qsTranslate("SDRX", "导出…"); enabled: app.bandPlan.length > 0; hint: qsTranslate("SDRX", "导出为 JSON 频段表"); onClicked: exportBandPlanDialog.open() }
-                                FlatButton { objectName: "clearBandPlanButton"; label: qsTranslate("SDRX", "清空自定义表"); enabled: app.bandPlan.length > 0; onClicked: { root.validationMessage = ""; app.clearBandPlan() } }
+                                FlatButton { objectName: "importBandPlanButton"; enabled: !app.bandTransferActive; label: qsTranslate("SDRX", "导入…"); hint: qsTranslate("SDRX", "JSON 或 SDR# BandPlan XML"); onClicked: importBandPlanDialog.open() }
+                                FlatButton { objectName: "exportBandPlanButton"; label: qsTranslate("SDRX", "导出…"); enabled: app.bandCount > 0 && !app.bandTransferActive; hint: qsTranslate("SDRX", "导出为 JSON 频段表"); onClicked: exportBandPlanDialog.open() }
+                                FlatButton { visible: app.bandTransferActive; label:qsTranslate("SDRX","取消操作"); onClicked:app.cancelBandTransfer() }
+                                FlatButton { objectName: "clearBandPlanButton"; label: qsTranslate("SDRX", "清空自定义表"); enabled: app.bandCount > 0 && !app.bandTransferActive; onClicked: { root.validationMessage = ""; app.clearBandPlan() } }
                             }
                         }
 
@@ -503,7 +504,7 @@ Dialog {
                                         rate: app.waterfallRate
                                         onRateSelected: function(rate) { app.waterfallRate = rate }
                                     }
-                                    LabeledSlider { Layout.fillWidth: true; label: qsTranslate("SDRX", "频谱高度"); enabled: Number(root.setting("display.view", 0)) === 0; from: 0.2; to: 0.8; stepSize: 0.01; value: Number(root.setting("display.split_fraction", 0.45)); valueText: Math.round(value * 100) + "%"; onMoved: root.apply("display.split_fraction", value) }
+                                    LabeledSlider { Layout.fillWidth: true; label: qsTranslate("SDRX", "频谱高度"); enabled: Number(root.setting("display.view", 0)) === 0; from: app.minSplitFraction; to: app.maxSplitFraction; stepSize: app.splitStep; value: Number(root.setting("display.split_fraction", app.splitFraction)); valueText: Math.round(value * 100) + "%"; onMoved: root.apply("display.split_fraction", value) }
                                 }
                             }
                             RowLayout {
@@ -536,13 +537,33 @@ Dialog {
                             SettingToggle { text: qsTranslate("SDRX", "信道功率使用设备校准曲线"); settingKey: "display.device_curve" }
                             RowLayout {
                                 visible: root.setting("display.device_curve", false)
+                                Layout.fillWidth: true
+                                InputField { id: refSource; Layout.fillWidth: true; maximumLength: 120; placeholderText: qsTranslate("SDRX","参考源或仪器编号") }
+                                InputField { id: refEnvironment; Layout.fillWidth: true; maximumLength: 200; placeholderText: qsTranslate("SDRX","测量环境或温度") }
+                            }
+                            RowLayout {
+                                visible: root.setting("display.device_curve", false)
+                                Caption { text: qsTranslate("SDRX","输入损耗 (dB)") }
+                                InputField { id: refLoss; Layout.preferredWidth: 64; text: "0"; validator: DoubleValidator { bottom: 0; top: 150; locale: "C" } }
+                                Caption { text: qsTranslate("SDRX","不确定度 (dB)") }
+                                InputField { id: refUncertainty; Layout.preferredWidth: 64; placeholderText: "—"; validator: DoubleValidator { bottom: 0; top: 100; locale: "C" } }
+                                Caption { text: qsTranslate("SDRX","有效天数") }
+                                InputField { id: refDays; Layout.preferredWidth: 64; text: "365"; validator: IntValidator { bottom: 1; top: 3650 } }
+                            }
+                            RowLayout {
+                                visible: root.setting("display.device_curve", false)
                                 Caption { text: qsTranslate("SDRX", "已知输入 (dBm)") }
                                 InputField { id: refLevel; objectName: "knownInputDbm"; Layout.preferredWidth: 75; text: "-60"; validator: DoubleValidator { bottom: -160; top: 20; locale: "C" } }
                                 FlatButton {
                                     objectName: "measurePowerPoint"
                                     label: app.powerCalibration.measuring ? qsTranslate("SDRX", "测量中…") : qsTranslate("SDRX", "测量参考点")
-                                    enabled: refLevel.acceptableInput && app.receiveReady && app.powerCalibration.available && !app.powerCalibration.measuring
-                                    onClicked: app.measurePowerReference(Number(refLevel.text))
+                                    enabled: refLevel.acceptableInput && refDays.acceptableInput && refLoss.acceptableInput
+                                             && (!refUncertainty.text || refUncertainty.acceptableInput) && app.receiveReady
+                                             && app.powerCalibration.available && !app.powerCalibration.measuring && !app.powerCalibration.overloaded
+                                    onClicked: app.measurePowerReferenceWithDetails(Number(refLevel.text), {
+                                        source: refSource.text, environment: refEnvironment.text, loss: Number(refLoss.text),
+                                        uncertainty: refUncertainty.text ? Number(refUncertainty.text) : -1, days: Number(refDays.text)
+                                    })
                                 }
                                 FlatButton { label: qsTranslate("SDRX", "清除此配置的参考点"); enabled: app.powerCalibration.points > 0 && !app.powerCalibration.measuring; onClicked: clearCurve.open() }
                                 Dialog {
@@ -554,6 +575,13 @@ Dialog {
                             Caption {
                                 visible: root.setting("display.device_curve", false) && app.powerCalibration.available
                                 text: qsTranslate("SDRX", "当前增益轴 %1  %2 dB").arg(app.powerCalibration.gainAxis).arg(Number(app.powerCalibration.gain).toFixed(2))
+                            }
+                            HelpText {
+                                visible: root.setting("display.device_curve", false) && !!text
+                                text: app.powerCalibration.overloaded ? qsTranslate("SDRX","输入过载，已退回 dBFS")
+                                    : app.powerCalibration.expired ? qsTranslate("SDRX","参考点已过期，已退回 dBFS")
+                                    : app.powerCalibration.hold ? qsTranslate("SDRX","等待连续有效样本，暂用 dBFS")
+                                    : app.powerCalibration.measuring ? qsTranslate("SDRX","已积分 %1 / %2 个样本").arg(app.powerCalibration.samples).arg(app.powerCalibration.target) : ""
                             }
                             ListView {
                                 objectName: "powerReferenceList"
@@ -570,6 +598,15 @@ Dialog {
                                     verticalAlignment: Text.AlignVCenter
                                     text: qsTranslate("SDRX", "%1 MHz   ·   增益 %2 dB   ·   校正 %3 dB")
                                         .arg((modelData.hz / 1e6).toFixed(6)).arg(modelData.gain.toFixed(2)).arg(modelData.offset.toFixed(2))
+                                        + (modelData.measured ? "  ·  " + modelData.measured.slice(0,10) : "")
+                                        + (modelData.expired ? "  ·  " + qsTranslate("SDRX","已过期") : "")
+                                    HoverHandler { id: referenceHover }
+                                    ToolTip.visible: referenceHover.hovered
+                                    ToolTip.text: [modelData.source, modelData.environment, modelData.expires,
+                                        qsTranslate("SDRX","输入损耗 (dB)") + " " + modelData.loss,
+                                        modelData.uncertainty >= 0 ? "±" + modelData.uncertainty + " dB" : "",
+                                        "N = " + modelData.samples + "  ·  σ² = " + Number(modelData.variance).toExponential(3)
+                                    ].filter(Boolean).join("\n")
                                 }
                             }
                             HelpText {
@@ -817,18 +854,43 @@ Dialog {
                                 FlatButton { label: qsTranslate("SDRX", "取消每日计划"); enabled: app.settings["recording.daily_minute"] >= 0; onClicked: app.setDailyIqSchedule(-1,dailySeconds.value) }
                             }
                             RowLayout {
-                                InputField { id: dailyHz; Layout.fillWidth: true; placeholderText: qsTranslate("SDRX", "目标频率（空白保留当前频率）"); text: app.settings["recording.daily_hz"] ? app.settings["recording.daily_hz"] + " Hz" : "" }
+                                InputField { id: dailyHz; objectName:"dailyTarget"; Layout.fillWidth: true; placeholderText: qsTranslate("SDRX", "目标频率（空白保留当前频率）"); text: app.settings["recording.daily_hz"] ? app.settings["recording.daily_hz"] + " Hz" : "" }
                                 SelectField { id: dailyDays; model: [{t:qsTranslate("SDRX", "每天"),v:127},{t:qsTranslate("SDRX", "工作日"),v:31},{t:qsTranslate("SDRX", "周末"),v:96}]; textRole:"t"; valueRole:"v"; currentIndex: Math.max(0,indexOfValue(app.settings["recording.daily_days"])) }
                             }
                             CheckBox { id: utcWindow; text: qsTranslate("SDRX", "一次性 UTC 时段"); checked: !!app.settings["recording.once_start"] || app.recordingProgress.onceActive }
                             ColumnLayout {
                                 visible: utcWindow.checked; Layout.fillWidth: true
+                                InputField { id: utcHz; objectName:"utcTarget"; Layout.fillWidth:true
+                                    placeholderText: qsTranslate("SDRX", "UTC 目标频率（空白使用当前频率）")
+                                    enabled: !app.settings["recording.once_start"]
+                                    text: app.settings["recording.once_hz"] ? app.settings["recording.once_hz"]+" Hz" : "" }
                                 InputField { id: utcStart; Layout.fillWidth:true; placeholderText:qsTranslate("SDRX", "开始 · YYYY-MM-DDTHH:MM:SSZ"); text:app.settings["recording.once_start"] || "" }
                                 InputField { id: utcEnd; Layout.fillWidth:true; placeholderText:qsTranslate("SDRX", "结束 · YYYY-MM-DDTHH:MM:SSZ"); text:app.settings["recording.once_end"] || "" }
                                 RowLayout {
                                     FlatButton { label:qsTranslate("SDRX", "安排录制"); enabled:!app.settings["recording.once_start"] && !app.recordingProgress.onceActive
-                                        onClicked:app.scheduleUtcWindow(utcStart.text,utcEnd.text,dailyHz.text.trim() || (app.tunedFrequency+" Hz")) }
+                                        onClicked:app.scheduleUtcWindow(utcStart.text,utcEnd.text,utcHz.text.trim() || (app.tunedFrequency+" Hz")) }
                                     FlatButton { label:qsTranslate("SDRX", "取消定时"); enabled:!!app.settings["recording.once_start"] || app.recordingProgress.onceActive; onClicked:app.cancelUtcWindow() }
+                                }
+                            }
+                            HelpText {
+                                visible: text.length>0
+                                text: (utcWindow.checked && (app.settings["recording.daily_minute"]>=0 || app.settings["recording.once_start"])
+                                       ? app.previewScheduleOverlap(utcStart.text,utcEnd.text,dailyHour.value*60+dailyMinute.value,
+                                                                    dailySeconds.value,Number(dailyDays.currentValue)||127) : "")
+                                      || app.settings["recording.overlap"] || ""
+                            }
+                            ListView {
+                                Layout.fillWidth: true; Layout.preferredHeight: Math.min(156,contentHeight)
+                                visible: count>0; clip:true; spacing:6; model: app.settings["recording.jobs"] || []
+                                ScrollBar.vertical: ScrollBar { }
+                                delegate: Text {
+                                    required property var modelData
+                                    width: ListView.view.width-16; wrapMode: Text.WrapAnywhere; textFormat:Text.PlainText
+                                    color: Theme.text; font.pixelSize:Theme.smallSize
+                                    text: (modelData.once ? "UTC" : qsTranslate("SDRX","每日"))+" · "+modelData.id.slice(0,8)+" · "+
+                                          modelData.source+"/"+modelData.input+" · "+(modelData.hz ? modelData.hz+" Hz" : qsTranslate("SDRX","当前频率"))+
+                                          " · "+modelData.label+"\n"+modelData.start+" – "+modelData.end+
+                                          (modelData.detail ? " · "+modelData.detail : "")+(modelData.file ? "\n"+modelData.file : "")
                                 }
                             }
                             HelpText { text: root.recordingLine(app.recordingProgress.iq) }
@@ -1054,7 +1116,7 @@ Dialog {
         objectName: "importBandPlanDialog"
         title: qsTranslate("SDRX", "导入频段表")
         nameFilters: [qsTranslate("SDRX", "频段表 (*.json *.xml)"), qsTranslate("SDRX", "JSON 频段表 (*.json)"), "SDR# BandPlan (*.xml)"]
-        onAccepted: { root.validationMessage = ""; app.importBandPlan(selectedFile) }
+        onAccepted: { root.validationMessage = ""; app.requestBandTransfer(selectedFile,true) }
     }
     FileDialog {
         id: exportBandPlanDialog
@@ -1063,7 +1125,7 @@ Dialog {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "json"
         nameFilters: [qsTranslate("SDRX", "JSON 频段表 (*.json)")]
-        onAccepted: { root.validationMessage = ""; app.exportBandPlan(selectedFile) }
+        onAccepted: { root.validationMessage = ""; app.requestBandTransfer(selectedFile,false) }
     }
     Connections {
         target: app

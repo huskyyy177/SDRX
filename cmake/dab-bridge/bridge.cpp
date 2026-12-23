@@ -82,6 +82,7 @@ struct Radio {
 };
 }
 #define API extern "C" __declspec(dllexport)
+API unsigned sdrx_codec_abi() { return 1; }
 API void* sdrx_dab_open(const char* program){try {std::lock_guard lock(lifecycle);return new Radio(program?program:"");}catch(...){return nullptr;}}
 API void sdrx_dab_close(void* ptr){std::lock_guard lock(lifecycle);delete static_cast<Radio*>(ptr);}
 API int sdrx_dab_push(void* ptr,const float* iq,int count){auto& r=*static_cast<Radio*>(ptr); if(count<1 || !r.input.push(iq,count)) return 0;r.select(count);return count;}

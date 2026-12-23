@@ -4,6 +4,7 @@
 #include <ixwebsocket/IXWebSocketServer.h>
 #include <ixwebsocket/IXNetSystem.h>
 #include "app/RemoteControl.h"
+#include "ui/SpectrumItem.h"
 #include "app/RtlMirror.h"
 #include "app/AppController.h"
 #include "app/RigControl.h"
@@ -15,6 +16,8 @@
 #include <chrono>
 #include <future>
 #include <cmath>
+#include <mutex>
+#include <shared_mutex>
 
 namespace sdrx {
 using namespace std::chrono_literals;
@@ -22,6 +25,57 @@ namespace {
 using v1::Command;
 using v1::State;
 struct Result { grpc::Status status; State state; };
+void latency(v1::Latency* out,const LatencyStats& stats) {
+    out->set_total(stats.total);out->set_samples(stats.samples);out->set_span_ms(stats.spanMs);
+    out->set_p50_ms(stats.p50Ms);out->set_p95_ms(stats.p95Ms);
+    out->set_p99_ms(stats.p99Ms);out->set_max_ms(stats.maxMs);
+}
+void monitorState(v1::Monitor* out,const MonitorStats& m) {
+    out->set_running(m.running);out->set_queued_ms(m.bufferMs);out->set_headroom_ms(m.headroomMs);
+    out->set_correction_ppm(m.correctionPpm);out->set_refills(m.refills);
+    if (m.callback.samples) latency(out->mutable_callback(),m.callback);
+}
+void performance(State& state,const AppController& app,const EngineStats& stats) {
+    state.set_receiver_id(stats.receiverId);state.set_elapsed_seconds(stats.elapsedSeconds);
+    state.set_samples_read(stats.samplesRead);state.set_dsp_load_percent(stats.dspLoadPercent);
+    state.set_dsp_headroom_ms(stats.dspHeadroomMs);state.set_spectrum_headroom_ms(stats.spectrumHeadroomMs);
+    if (stats.fftPublication.samples) latency(state.mutable_fft_publication(),stats.fftPublication);
+    if (stats.presentation.samples) latency(state.mutable_presentation(),stats.presentation);
+    monitorState(state.mutable_monitor(),stats.monitor);
+    for (unsigned i=0;i<stats.vfoMonitors.size();++i) {
+        const auto& m=stats.vfoMonitors[i];
+        if (m.running || m.callback.total || m.refills) monitorState(&(*state.mutable_vfo_monitors())[i],m);
+    }
+    state.set_audio_dropped_frames(stats.audioDropped);
+    state.set_last_loss_reason(stats.lastLossReason);
+    if (stats.lastLossSeconds>=0) state.set_last_loss_seconds(stats.lastLossSeconds);
+    state.set_control_wait_peak_ms(stats.sourceControlPeakMs);state.set_read_wait_peak_ms(stats.sourceReadWaitPeakMs);
+    state.set_iq_queue_bytes(stats.iqProgress.queueBytes);state.set_iq_peak_queue_bytes(stats.iqProgress.peakQueueBytes);
+    state.set_iq_catchup_ms(stats.iqProgress.catchupMs);
+    state.set_iq_writer_dropped_frames(stats.iqProgress.droppedFrames);
+    state.set_audio_writer_dropped_frames(stats.audioProgress.droppedFrames);
+    const auto& t=stats.tuning;
+    state.set_tune_state(t.state());
+    if (t.roundTripMs>=0) state.set_tune_round_trip_ms(t.roundTripMs);
+    if (t.settleMs>=0) state.set_tune_settle_ms(t.settleMs);
+    state.set_tune_discarded_samples(t.discarded);state.set_unknown_length_packets(t.unknownPackets);
+    state.set_endpoint_restarts(t.restarts);
+    state.set_fft_workers(stats.fftWorkers);state.set_process_fft_budget(stats.fftResources.budget);
+    state.set_process_fft_active(stats.fftResources.active);state.set_process_fft_peak(stats.fftResources.peak);
+    state.set_process_idle_spectrum_bytes(stats.idleSpectrumBytes);
+    state.set_process_review_bytes(SpectrumItem::reviewStorageBytes());
+    if (stats.lastBlockUtcMs) {
+        state.set_last_block_utc_ms(stats.lastBlockUtcMs);
+        state.set_last_block_age_ms(stats.lastBlockAgeMs);
+    }
+    state.set_device_check_json(QJsonDocument(QJsonObject::fromVariantMap(app.receiverCheck())).toJson(QJsonDocument::Compact).toStdString());
+    for (const auto& worker:app.workerStats()) {
+        auto* out=state.add_plugins();
+        out->set_name(worker.name);out->set_alive(worker.alive);out->set_calls(worker.calls);
+        out->set_timeouts(worker.timeouts);out->set_bypasses(worker.bypassed);out->set_dropped_blocks(worker.dropped);
+        out->set_faults(worker.faults);out->set_last_ms(worker.lastMs);out->set_peak_ms(worker.peakMs);
+    }
+}
 struct Pending { std::atomic_bool claimed{false}; std::promise<Result> result; };
 std::string jsonError(const std::string& id, const std::string& error) {
     return QJsonDocument(QJsonObject{{"id", QString::fromStdString(id)}, {"error", QString::fromStdString(error)}})
@@ -35,6 +89,7 @@ struct RemoteControl::Impl final : v1::Receiver::Service {
     QObject dispatch;
     std::unique_ptr<RtlMirror> mirror;
     std::atomic_bool closing{false};
+    std::shared_mutex wsReplies;
     bool networkStarted = false;
     std::unique_ptr<ix::WebSocketServer> ws;
     std::unique_ptr<grpc::Server> rpc;
@@ -104,7 +159,7 @@ struct RemoteControl::Impl final : v1::Receiver::Service {
         case Command::kSetMode: {
             const auto name = QString::fromStdString(cmd.set_mode().name()).toUpper();
             const auto width = cmd.set_mode().bandwidth_hz();
-            if (!app.demodModes().contains(name) || (width && (width < minimumBandwidth(name.toStdString()) || width > app.maxBandwidthHz())))
+            if (!app.demodModes().contains(name) || (width && (width < minimumBandwidth(name.toStdString(),app.sampleRate()) || width > app.maxBandwidthHz())))
                 return invalid("unknown mode or unsupported bandwidthHz");
             accepted = rig.setMode(name.toLatin1(), static_cast<int>(width));
             break;
@@ -135,11 +190,27 @@ struct RemoteControl::Impl final : v1::Receiver::Service {
         r.state.set_dsp_backend(detail::firKernels().avx2 ? "avx2" : "scalar");
         r.state.set_source(app.sourceId().toStdString());
         r.state.set_dropped_samples(static_cast<std::uint64_t>(app.droppedSamples()));
+        r.state.set_source_overflows(app.sourceOverflows());
+        const auto& stats=app.receiverStats();
+        performance(r.state,app,stats);
+        r.state.set_rf_revision(stats.rfRevision);
+        r.state.set_iq_boundaries(stats.iqGapCount);
+        r.state.set_dsp_resets(stats.dspResets);
+        r.state.set_stale_iq_samples(stats.staleIq);
+        r.state.set_repaired_shards(stats.inputLoss.repairedShards);
+        r.state.set_lost_remote_frames(stats.inputLoss.lostFrames);
+        r.state.set_lost_remote_samples(stats.inputLoss.lostFrameSamples);
+        r.state.set_unknown_remote_frames(stats.inputLoss.unknownFrames);
+        r.state.set_sender_restarts(stats.inputLoss.restarts);
+        r.state.set_source_queue_dropped(stats.inputLoss.queueDropped);
         r.state.set_spectrum_frames(app.spectrumFrames());
+        r.state.set_skipped_fft_windows(app.skippedFftWindows());
         r.state.set_spectrum_queue_dropped_samples(app.spectrumQueueDropped());
         r.state.set_mix_dropped_frames(app.mixDroppedFrames());
         r.state.set_fft_size(app.fftSize());
         r.state.set_gpu_fft(app.gpuFftActive());
+        r.state.set_fft_fps(app.fftFps());
+        r.state.set_fft_load_percent(app.fftLoad());
         r.state.set_channelized_vfos(app.bankChannels());
         r.state.set_primary_stereo_locked(app.stereoLocked());
         const auto panel = app.devicePanel();
@@ -199,6 +270,28 @@ struct RemoteControl::Impl final : v1::Receiver::Service {
             response.set_sequence(block->sequence); response.set_session(block->session);
             response.set_sample_rate(block->rate); response.set_center_hz(block->center);
             response.set_skipped_blocks(lost); response.set_pairs(block->pairs.data(),block->pairs.size()*sizeof(float));
+            auto& origin=*response.mutable_origin();
+            const auto& rf=block->rf;
+            origin.set_source_sequence(rf.sequence);
+            if (rf.sourceIndex) origin.set_source_index(*rf.sourceIndex);
+            origin.set_index_exact(rf.indexExact);
+            origin.set_input_count(block->inputCount);
+            origin.set_input_rate(block->inputRate);
+            origin.set_center_hz(rf.centerHz);
+            origin.set_rf_revision(rf.revision);
+            origin.set_ppm(rf.ppm);
+            if (rf.deviceTimeNs) origin.set_device_time_ns(*rf.deviceTimeNs);
+            if (rf.gainDb) origin.set_gain_db(*rf.gainDb);
+            origin.set_automatic_gain(rf.automaticGain);
+            origin.set_iq_correction(rf.processing.correction);
+            origin.set_invert_spectrum(rf.processing.invertSpectrum);
+            origin.set_remove_dc(rf.processing.removeDc);
+            if (rf.gap) {
+                origin.set_gap_reason(rf.gap.names());
+                origin.set_known_lost_samples(rf.gap.samples);
+                origin.set_unknown_length(rf.gap.unknown);
+                origin.set_lost_frames(rf.gap.frames);
+            }
             if (!writer->Write(response)) break;
         }
         return grpc::Status::OK;
@@ -221,6 +314,8 @@ struct RemoteControl::Impl final : v1::Receiver::Service {
             return;
         }
         if (message->type != ix::WebSocketMessageType::Message) return;
+        std::shared_lock reply(wsReplies);
+        if (closing.load()) return;
         if (message->binary || message->str.size() > 16384) { client.close(message->binary ? 1003 : 1009,"expected short text command"); return; }
         Command cmd;
         if (!google::protobuf::util::JsonStringToMessage(message->str, &cmd).ok()) {
@@ -236,7 +331,13 @@ struct RemoteControl::Impl final : v1::Receiver::Service {
     }
     ~Impl() override {
         closing.store(true);
-        if (ws) ws->stop();
+        if (ws) {
+            // Headless stop exits the Qt event loop inside apply(). Let the
+            // requesting thread send its reply before IX closes the socket.
+            // Release the barrier before stop() joins the callback threads.
+            { std::unique_lock drain(wsReplies); }
+            ws->stop();
+        }
         if (rpc) { rpc->Shutdown(std::chrono::system_clock::now()+500ms); rpc->Wait(); }
         if (networkStarted) ix::uninitNetSystem();
     }
@@ -256,8 +357,8 @@ bool RemoteControl::start(int websocketPort, int grpcPort, QString& error, int r
         if (!impl_->networkStarted) { error = "WebSocket network initialization failed"; return false; }
         impl_->ws = std::make_unique<ix::WebSocketServer>(websocketPort, "127.0.0.1");
         impl_->ws->disablePerMessageDeflate();
-        impl_->ws->setOnClientMessageCallback([this,websocketPort](std::shared_ptr<ix::ConnectionState>, ix::WebSocket& client, const ix::WebSocketMessagePtr& msg) {
-            impl_->websocket(client,msg,websocketPort);
+        impl_->ws->setOnClientMessageCallback([server=impl_.get(),websocketPort](std::shared_ptr<ix::ConnectionState>, ix::WebSocket& client, const ix::WebSocketMessagePtr& msg) {
+            server->websocket(client,msg,websocketPort);
         });
         auto result = impl_->ws->listen();
         if (!result.first) { error = QString::fromStdString(result.second); return false; }

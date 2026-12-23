@@ -4,6 +4,7 @@
 #include "ui/SpectrumItem.h"
 
 #include <algorithm>
+#include <QtConcurrentRun>
 #include <cmath>
 
 namespace sdrx {
@@ -24,24 +25,52 @@ QVariantList AppController::deviceSampleRates() const {
     for (double rate : rates) if (rate >= 24000.0 && rate <= kMaxSourceSampleRate) result << rate;
     return result;
 }
-void AppController::refreshDevices() {
-    enumerateDevices();
-    // Probe a receiver plugged in while this source had no engine, so users
-    // can configure it before starting the stream.
-    if (sourceIndex() == 2 && !running_ && !engine_ && deviceIndex_ >= 0) rebuildSource();
-    emit devicesChanged();
-}
-
-void AppController::enumerateDevices() {
-    std::string error;
-    const auto driver = soapyDriverFilter();
-    const auto filter = (driver.isEmpty() ? remoteFilter() : QStringLiteral("driver=") + driver).toStdString();
-    devices_ = SoapySource::enumerate(&error, filter);
-    if (!driver.isEmpty()) {
-        std::erase_if(devices_, [&](const SoapyDeviceInfo& device) {
-            return qstr(device.driver).compare(driver, Qt::CaseInsensitive) != 0;
-        });
+AppController::DeviceScan AppController::discover(const QString& driver,const QString& remote,
+                                                 const std::string& args,unsigned channel,bool probe) {
+    DeviceScan scan;
+    const auto filter=(driver.isEmpty() ? remote : QStringLiteral("driver=")+driver).toStdString();
+    scan.found=SoapySource::enumerate(&scan.error,filter);
+    if (!driver.isEmpty()) std::erase_if(scan.found,[&](const auto& d) {
+        return qstr(d.driver).compare(driver,Qt::CaseInsensitive)!=0;
+    });
+    if (probe) {
+        const auto target=args.empty() && !scan.found.empty() ? scan.found.front().args : args;
+        scan.probed=true;
+        if (!target.empty()) scan.caps=SoapySource::queryCapabilities(target,&scan.capError,channel);
     }
+    return scan;
+}
+void AppController::refreshDevices() {
+    const auto request=++deviceRequest_;
+    if (deviceRefreshing_) return; // coalesce multiple UI clicks into the last request
+    const auto driver=soapyDriverFilter(),remote=remoteFilter();
+    const auto args=config_.source.device_args;
+    const auto channel=config_.source.frontend.channel;
+    const auto generation=engineGeneration_;
+    const bool probe=!(sourceIndex()==2 && engine_);
+    auto watcher=new QFutureWatcher<DeviceScan>(this);
+    connect(watcher,&QFutureWatcher<DeviceScan>::finished,this,[=,this]{
+        watcher->deleteLater();
+        deviceRefreshing_=false;
+        if (request!=deviceRequest_) {refreshDevices();return;}
+        if (generation==engineGeneration_ && driver==soapyDriverFilter() && remote==remoteFilter()
+            && args==config_.source.device_args && channel==config_.source.frontend.channel) {
+            applyDeviceScan(watcher->result());
+            if (sourceIndex()==2 && !running_ && !engine_ && deviceIndex_>=0) rebuildSource();
+        }
+        emit devicesChanged();
+    });
+    deviceRefreshing_=true;emit devicesChanged();
+    watcher->setFuture(QtConcurrent::run([=]{return discover(driver,remote,args,channel,probe);}));
+}
+void AppController::enumerateDevices() {
+    applyDeviceScan(discover(soapyDriverFilter(),remoteFilter(),config_.source.device_args,
+        config_.source.frontend.channel,!(sourceIndex()==2 && engine_)));
+}
+void AppController::applyDeviceScan(DeviceScan scan) {
+    const auto driver=soapyDriverFilter();
+    devices_=std::move(scan.found);
+    const auto& error=scan.error;
     deviceIndex_ = -1;
     for (int i = 0; i < static_cast<int>(devices_.size()); ++i)
         if (devices_[static_cast<std::size_t>(i)].args == config_.source.device_args) deviceIndex_ = i;
@@ -55,8 +84,11 @@ void AppController::enumerateDevices() {
     else if (!devices_.empty()) deviceStatus_ = {"发现 %1 个设备", {QString::number(devices_.size())}};
     else if (!driver.isEmpty()) deviceStatus_ = {"未发现此设备 · 请安装 %1 的 SoapySDR 模块并检查 USB", {driver}};
     else deviceStatus_ = remoteAddress_.isEmpty() ? "未发现设备 · 请检查设备与 SoapySDR 驱动" : "未发现远程设备 · 请检查地址、服务及 SoapyRemote 模块";
-    if (firstSelection) prepareSelectedDevice(false);
-    else if (!(sourceIndex() == 2 && engine_)) refreshDeviceCapabilities();
+    if (scan.probed) {
+        deviceCapabilities_=std::move(scan.caps);
+        if (!scan.capError.empty()) deviceStatus_={"设备能力查询失败：%1",{uiText(scan.capError.c_str())}};
+        if (firstSelection) fitSelectedDevice();
+    }
 }
 QString AppController::remoteFilter() const {
     return remoteAddress_.isEmpty() ? QString{} : QStringLiteral("driver=remote,remote=") + remoteAddress_;
@@ -90,6 +122,9 @@ void AppController::resetDeviceControls() {
 void AppController::prepareSelectedDevice(bool resetControls) {
     if (resetControls) resetDeviceControls();
     refreshDeviceCapabilities();
+    fitSelectedDevice();
+}
+void AppController::fitSelectedDevice() {
     if (deviceGainSupported())
         config_.source.device_gain = std::clamp(deviceGain(), deviceGainMin(), deviceGainMax());
     const auto& modes = deviceCapabilities_.directSamplingModes;
@@ -161,9 +196,21 @@ void AppController::setDeviceIndex(int index) {
     if (sourceIndex() == 2) rebuildSource(); else scheduleSave();
     emit devicesChanged();
 }
-std::string AppController::gainBandKey() const {
+void AppController::reportSourceFailure() {
+    if (!engine_) return;
+    const QString detail=uiSourceError(engine_->lastError().c_str());
+    lastReportedEngineError_=detail;
+    if (const auto* hw=dynamic_cast<const SoapySource*>(&engine_->source()); hw && !hw->isOpen()) {
+        // Keep the last verified profile for a later reopen. Never present it as a live readback.
+        sourceOpenError_=detail;
+        engine_->stop();
+        running_=false; reconnectWanted_=false; retryTimer_.stop();
+        emit runningChanged(); emit devicesChanged(); emit statsChanged();
+    }
+    emit errorOccurred(detail);
+}
+std::string AppController::gainBandKey(double hz) const {
     if (!config_.source.remember_band_gain || sourceIndex() != 2 || hardwareAgc() || config_.source.device_args.empty()) return {};
-    const double hz = centerFrequency();
     double start = 0, width = std::numeric_limits<double>::infinity();
     for (const auto& entry : spectrumBandLabels()) {
         const auto band = entry.toMap();
@@ -182,14 +229,16 @@ void AppController::restoreBandGain() {
     auto it = config_.source.bandGains.find(gainBandKey());
     if (!engine_ || it == config_.source.bandGains.end() || !deviceGainSupported()) return;
     const double gain = std::clamp(it->second, deviceGainMin(), deviceGainMax());
-    if (!engine_->setGain(gain)) { emit errorOccurred(uiText("无法恢复当前频段的设备增益")); return; }
+    if (!engine_->setGain(gain)) { reportSourceFailure(); return; }
+    requestedGainDb_=gain;
     config_.source.device_gain = gain; config_.source.frontend.gainStages.clear();
     readBackDeviceSettings(); emit devicesChanged();
 }
 void AppController::setDeviceGain(double value) {
     if (!std::isfinite(value)) return;
     if (deviceCapabilities_.known && deviceCapabilities_.gainSupported) value = std::clamp(value, deviceGainMin(), deviceGainMax());
-    if (sourceIndex() == 2 && engine_ && !engine_->setGain(value)) { emit errorOccurred(uiText("设备不支持该增益设置")); return; }
+    if (sourceIndex() == 2 && engine_ && !engine_->setGain(value)) { reportSourceFailure(); return; }
+    requestedGainDb_=value;
     config_.source.device_gain = value;
     config_.source.frontend.gainStages.clear();
     readBackDeviceSettings(); rememberBandGain(); emit devicesChanged(); scheduleSave();
@@ -202,11 +251,12 @@ void AppController::setDevicePpm(double value) {
         }
         config_.source.rtlTcp.ppm = int(value); emit devicesChanged(); scheduleSave(); return;
     }
-    if (sourceIndex() == 2 && engine_ && !engine_->setFrequencyCorrection(value)) { emit errorOccurred(uiText("设备不支持频率校正")); return; }
+    if (sourceIndex() == 2 && engine_ && !engine_->setFrequencyCorrection(value)) { reportSourceFailure(); return; }
+    requestedPpm_=value;
     config_.source.device_ppm = value; readBackDeviceSettings(); emit devicesChanged(); scheduleSave();
 }
 void AppController::setHardwareAgc(bool value) {
-    if (sourceIndex() == 2 && engine_ && !engine_->setAutomaticGain(value)) { emit errorOccurred(uiText("设备不支持硬件自动增益")); return; }
+    if (sourceIndex() == 2 && engine_ && !engine_->setAutomaticGain(value)) { reportSourceFailure(); return; }
     config_.source.hardware_agc = value; readBackDeviceSettings(); emit devicesChanged(); scheduleSave();
 }
 QVariantMap AppController::devicePanel() const {
@@ -221,7 +271,9 @@ QVariantMap AppController::devicePanel() const {
     for (const auto& stage : caps.gainStages) {
         const auto value = deviceFrontend_.gainStages.find(stage.name);
         if (value == deviceFrontend_.gainStages.end()) continue;
-        gains.append(QVariantMap{{"name", qstr(stage.name)}, {"min", stage.range.minimum},
+        QVariantList steps;
+        for (const auto db : stage.steps) steps.append(db);
+        gains.append(QVariantMap{{"name", qstr(stage.name)}, {"min", stage.range.minimum}, {"steps", steps},
             {"max", stage.range.maximum}, {"step", stage.range.step}, {"value", value->second}});
     }
     QVariantList samplingModes;
@@ -320,8 +372,10 @@ bool AppController::applyDeviceBandwidth(const QString& value) {
 
 bool AppController::applyDeviceGainStage(const QString& name, double db) {
     if (sourceIndex() != 2 || !engine_) return finishDeviceChange(false);
-    if (!finishDeviceChange(engine_->setDeviceGainStage(name.toStdString(), db))) return false;
+    if (!engine_->setDeviceGainStage(name.toStdString(), db)) { reportSourceFailure(); return false; }
+    finishDeviceChange(true);
     config_.source.frontend.gainStages = deviceFrontend_.gainStages;
+    requestedGainDb_ = deviceGain();
     return true;
 }
 

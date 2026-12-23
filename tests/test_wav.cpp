@@ -255,15 +255,23 @@ TEST_CASE("WAV seeking updates position and returns the selected IQ samples", "[
 
 TEST_CASE("WAV pacing is cancelled without waiting for a long block", "[wav]") {
     TemporaryWav file;
-    makeWav(file.path(), 1000, std::vector<std::uint8_t>(4096 * 4));
+    std::vector<std::uint8_t> bytes(4096 * 4);
+    bytes[5] = 64;
+    makeWav(file.path(), 1000, bytes);
     WavIqSource source(file.path(), false, true);
     REQUIRE(source.isOpen());
+    REQUIRE(source.seek(.001));
     auto read = std::async(std::launch::async, [&] { std::vector<cf32> samples(4096); return source.read(samples.data(), samples.size()); });
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     source.requestStop();
     REQUIRE(read.wait_for(std::chrono::milliseconds(250)) == std::future_status::ready);
     REQUIRE(read.get() == 0);
+    REQUIRE(source.positionSeconds() == Catch::Approx(.001));
+    REQUIRE_FALSE(source.endOfStream());
     REQUIRE(source.start());
+    cf32 sample;
+    REQUIRE(source.read(&sample, 1) == 1);
+    REQUIRE(sample == cf32(.5f, 0.f));
 }
 
 TEST_CASE("Floating IQ WAV rejects nonfinite samples", "[wav]") {

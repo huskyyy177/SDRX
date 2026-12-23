@@ -1,11 +1,11 @@
 """Exercise SDRX's Windows IQ publisher, recorder, scanner and FFT with an RTL USB receiver."""
 import argparse
-import hashlib
 import json
 import mmap
 import os
 from pathlib import Path
 import socket
+import statistics
 import sys
 import struct
 import subprocess
@@ -35,10 +35,13 @@ def shared_block(ring):
     return dict(sequence=seq, session=session, rate=rate, center=center, frames=n, rms=float(np.sqrt(np.mean(iq ** 2))))
 
 
-def measure_recording(path, bits, fmt):
+def measure_recording(path, bits, fmt, require_timeline=False):
     payload = path.read_bytes()
+    events = []
     if fmt == 'wav':
         assert payload[:4] == b'RIFF' and payload[8:12] == b'WAVE'
+        assert struct.unpack_from('<I', payload, 4)[0] + 8 == len(payload)
+        data = None
         pos = 12
         while pos + 8 <= len(payload):
             tag, size = struct.unpack_from('<4sI', payload, pos)
@@ -48,35 +51,85 @@ def measure_recording(path, bits, fmt):
                 code, channels, rate, _, align, depth = struct.unpack_from('<HHIIHH', chunk)
                 assert (code, channels, align, depth) == (3 if bits == 32 else 1, 2, bits // 4, bits)
             if tag == b'data':
-                payload = chunk
-                break
+                data = chunk
+            if tag == b'sdre':
+                events = json.loads(chunk)
             pos += 8 + size + (size & 1)
-        else:
-            raise AssertionError('missing WAV data')
+        assert data is not None, 'missing WAV data'
+        payload = data
+        if events and Path(str(path) + '.json').exists():
+            assert json.loads(Path(str(path) + '.json').read_text(encoding='utf-8'))['rf_events'] == events
     else:
         meta = json.loads(path.with_suffix('.sigmf-meta').read_text(encoding='utf-8'))
         assert meta['global']['core:datatype'] == {32:'cf32_le', 16:'ci16_le', 8:'cu8'}[bits]
         assert meta['captures'][0]['core:frequency'] == 94770000
         rate = meta['global']['core:sample_rate']
+        events = [a for a in meta.get('annotations', []) if 'sdrx:rf' in a]
     stride = bits // 4
     assert rate == 2048000 and len(payload) % stride == 0
     pairs = np.frombuffer(payload, dtype={32:'<f4', 16:'<i2', 8:'u1'}[bits]).astype('float64')
     if bits == 8:
-        pairs = (pairs - 128) / 128
+        pairs = (pairs - 127.5) / 128  # same unsigned IQ midpoint as IqSampleFormat
     if bits == 16:
         pairs /= 32768
     rms = float(np.sqrt(np.mean(pairs ** 2)))
     assert np.isfinite(pairs).all() and rms > 0 and len(payload) > rate * stride // 8
-    return dict(format=fmt, bits=bits, frames=len(payload)//stride, data_bytes=len(payload), rate=rate, rms=rms)
+    report = dict(format=fmt, bits=bits, frames=len(payload)//stride, data_bytes=len(payload), rate=rate, rms=rms)
+    if events:
+        offsets = [e['core:sample_start'] for e in events]
+        assert offsets[0] == 0 and offsets == sorted(set(offsets)) and offsets[-1] <= report['frames']
+        origin = events[0]['sdrx:rf']
+        assert origin['center_hz'] == 94770000 and origin['revision'] > 0
+        assert all(not e['sdrx:rf']['writer_dropped'] for e in events)
+        if require_timeline:
+            assert abs(origin['gain_db'] - 29.0) < .01, 'expected 19.1 dB tuner gain (29 dB Soapy total)'
+        report.update(source_index=origin['source_index'], rf_events=len(events), rf_revision=origin['revision'],
+                      index_exact=origin['source_index_exact'], hardware_gain_db=origin.get('gain_db'))
+    return report
+
+
+def fft_sweep(cmd, option):
+    """Observe steady-state CPU spectra and exercise hot display edits at 4M."""
+    rows = []
+    for exponent in range(10, 23):
+        n = 1 << exponent
+        option('display.fft_size', number=n)
+        # Allow for the 80 ms settings timer, the stats timer and two full windows.
+        time.sleep(1 + 2 * n / 2048000)
+        first = cmd()
+        start = time.monotonic()
+        fps, load = [], []
+        duration = 10 if n == 4194304 else 5
+        while time.monotonic() - start < duration:
+            if n == 4194304:
+                option('display.smoothing', number=.5 if len(fps) % 2 else .6)
+            time.sleep(.25)
+            state = cmd()
+            assert state['running'] and state['receiving'] and not state['gpuFft'], state
+            assert state['fftSize'] == n and state['sampleRate'] == 2048000, state
+            fps.append(state['fftFps'])
+            load.append(state['fftLoadPercent'])
+        elapsed = time.monotonic() - start
+        frames = int(state['spectrumFrames']) - int(first['spectrumFrames'])
+        skipped = int(state['skippedFftWindows']) - int(first['skippedFftWindows'])
+        assert frames >= 2 and statistics.median(fps) > 0, state
+        rows.append(dict(points=n, seconds=round(elapsed, 3), frames=frames, skipped_windows=skipped,
+                         measured_fps=round(frames / elapsed, 4), reported_fps=round(statistics.median(fps), 4),
+                         worker_load_percent=round(statistics.median(load), 3),
+                         dropped_samples=int(state['droppedSamples']), overflows=int(state['sourceOverflows']),
+                         spectrum_drops=int(state['spectrumQueueDroppedSamples']), mix_drops=int(state['mixDroppedFrames'])))
+    return rows
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('exe', type=Path)
     ap.add_argument('report', type=Path)
+    ap.add_argument('--fft-sweep', action='store_true', help='Also measure all 13 CPU display sizes on live USB IQ')
+    ap.add_argument('--require-timeline', action='store_true', help='Require source positions and the embedded SDRX event list')
     args = ap.parse_args()
     exe = args.exe.resolve(strict=True)
-    result = {'sha256': hashlib.sha256(exe.read_bytes()).hexdigest(), 'recordings': []}
+    result = {'recordings': []}
     with tempfile.TemporaryDirectory(prefix='sdrx-fc0013-') as tmp:
         root = Path(tmp)
         (root/'config.toml').write_text(f"""schema_version=3
@@ -87,7 +140,9 @@ soapy_profile='rtl_usb'
 device_args='driver=rtlsdr'
 center_frequency=94770000.0
 soapy_sample_rate=2048000.0
-device_gain=19.1
+device_gain=29.0
+hardware_agc=false
+rtl_agc=false
 bias_tee=false
 [demod]
 mode='WFM'
@@ -116,7 +171,8 @@ pre_seconds=0
         ws, rig = free_ports()
         key = 'verify-' + uuid.uuid4().hex
         with (root/'run.log').open('wb') as log:
-            child = subprocess.Popen([str(exe), '--headless', '--duration', '75', '--config-dir', str(root), '--ws-port', str(ws), '--rigctl-port', str(rig), '--iq-shm', key], cwd=exe.parent, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
+            duration = 180 if args.fft_sweep else 25
+            child = subprocess.Popen([str(exe), '--headless', '--duration', str(duration), '--config-dir', str(root), '--ws-port', str(ws), '--rigctl-port', str(rig), '--iq-shm', key], cwd=exe.parent, stdout=log, stderr=log, creationflags=subprocess.CREATE_NO_WINDOW)
             try:
                 deadline = time.monotonic() + 15
                 while True:
@@ -158,6 +214,9 @@ pre_seconds=0
                     start = int(st['spectrumFrames'])
                     st = wait_for(lambda s:not s['gpuFft'] and int(s['spectrumFrames']) >= start+2)
                     result['cpu_fallback_frames'] = int(st['spectrumFrames'])
+                    if args.fft_sweep:
+                        result['fft_sweep'] = fft_sweep(cmd, option)
+                        option('display.fft_size', number=262144)
                     for fmt in ('sigmf','wav'):
                         option('recording.sigmf', flag=fmt=='sigmf')
                         suffix = '*.sigmf-data' if fmt=='sigmf' else '*.wav'
@@ -168,10 +227,12 @@ pre_seconds=0
                             time.sleep(.45)
                             assert not cmd('setRecording', kind='IQ', enabled=False)['recordingIq']
                             new, = set(root.glob(suffix))-previous
-                            result['recordings'].append(measure_recording(new,bits,fmt))
+                            result['recordings'].append(measure_recording(new,bits,fmt,args.require_timeline))
+                            if args.require_timeline:
+                                assert result['recordings'][-1].get('rf_events'), (fmt,bits,'missing event list')
                     assert cmd('setScanning', enabled=True)['scanning']
                     seen = []
-                    until = time.monotonic()+3.5
+                    until = time.monotonic()+1.2
                     while time.monotonic() < until:
                         f = int(cmd()['frequencyHz'])
                         if not seen or f != seen[-1]: seen.append(f)
@@ -187,7 +248,11 @@ pre_seconds=0
                     st = wait_for(lambda s:s['channelizedVfos'] >= 4)
                     result['channelized_vfos'] = st['channelizedVfos']
                     result['dropped_samples'] = int(st['droppedSamples'])
-                    cmd('setReceiving', enabled=False)
+                    result['source_overflows'] = int(st['sourceOverflows'])
+                    result['spectrum_queue_dropped_samples'] = int(st['spectrumQueueDroppedSamples'])
+                    result['mix_dropped_frames'] = int(st['mixDroppedFrames'])
+                    result['skipped_windows'] = int(st.get('skippedFftWindows',0))
+                    assert not cmd('setReceiving', enabled=False)['running']
                 assert child.wait(timeout=8) == 0
             finally:
                 if child.poll() is None: child.terminate(); child.wait(timeout=8)

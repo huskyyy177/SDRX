@@ -1,5 +1,6 @@
 #include "app/BroadcastSchedule.h"
 #include "app/RdsAfFollower.h"
+#include "app/ScanPolicy.h"
 #include "app/SigMfImport.h"
 #include "core/WavRecorder.h"
 #include "dsp/AnalysisBank.h"
@@ -13,6 +14,7 @@
 #include <QTemporaryDir>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <limits>
 #include <random>
 using namespace sdrx;
 
@@ -49,6 +51,43 @@ TEST_CASE("Burst clustering detects two new peaks but ignores baseline carriers 
 TEST_CASE("FFT guard backs off quickly and recovers with hysteresis","[workflows]") {
     LoadGuard g;for(int j=0;j<4;++j)g.observe(true);REQUIRE(g.fps(30)==4);for(int j=0;j<9;++j)g.observe(false);REQUIRE(g.level==2);
     for(int j=0;j<11;++j)g.observe(false);REQUIRE(g.level==0);REQUIRE(g.fps(0)==0);
+}
+TEST_CASE("FFT scan skipping checks the selected sideband and keeps transient peaks", "[fft][workflows]") {
+    SpectrumFrame frame;
+    frame.db.assign(1024, -100);
+    frame.maxDb = frame.db;
+    const auto quiet = [&](std::string_view mode, double offset = 0) {
+        return ScanPolicy::quietPassband(frame.peakInput(), 102400, offset, 3000, mode, -100);
+    };
+    REQUIRE(quiet("USB"));
+    REQUIRE_FALSE(quiet("USB", 50000));
+    frame.maxDb[512 + 24] = -75; // +2400 Hz in an earlier trace of the UI batch
+    REQUIRE_FALSE(quiet("USB"));
+    REQUIRE(quiet("LSB"));
+    REQUIRE(quiet("AM"));
+    frame.maxDb[512 - 25] = -91;
+    REQUIRE_FALSE(quiet("LSB"));
+    frame.maxDb[512] = std::numeric_limits<float>::quiet_NaN();
+    REQUIRE_FALSE(quiet("AM"));
+}
+TEST_CASE("Slow spectra do not repeatedly trigger burst capture for a continuous carrier","[fft][workflows]") {
+    SpectrumFrame frame;
+    frame.sampleRate = 1024000;
+    frame.centerFrequency = 94770000;
+    frame.db.assign(4096, -100);
+    frame.db[2700] = -40;
+    BurstDetector detector;
+    for (double seconds : {0., 4.096, 8.192}) {
+        detector.observe(frame, 12500, 14, seconds);
+        REQUIRE(detector.present.size() == 1);
+        REQUIRE(detector.rising.empty());
+    }
+    frame.db[2700] = -100;
+    detector.observe(frame, 12500, 14, 12.288);
+    REQUIRE(detector.present.empty());
+    frame.db[2700] = -40;
+    detector.observe(frame, 12500, 14, 16.384);
+    REQUIRE(detector.rising.size() == 1);
 }
 TEST_CASE("Polyphase bank separates positive and negative bin tones across chunks","[workflows]") {
     AnalysisBank b; std::vector<cf32> iq(8192);for(size_t n=0;n<iq.size();++n)iq[n]=std::polar(.7f,float(kTwoPi*5*n/32)) + std::polar(.25f,float(-kTwoPi*9*n/32));

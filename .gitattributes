@@ -10,3 +10,6 @@
 *.sdriq binary
 *.wav binary
 demo/television.ts binary
+
+# Preserve LF in the patch applied to an upstream source archive.
+cmake/soapy-rtl/gain.patch text eol=lf

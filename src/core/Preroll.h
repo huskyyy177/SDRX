@@ -1,4 +1,5 @@
 #pragma once
+#include "core/SampleEvents.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -8,10 +9,6 @@
 #include <vector>
 
 namespace sdrx {
-struct RfBlockState {
-    double centerHz, ppm;
-    std::optional<std::int64_t> deviceTimeNs;
-};
 struct HistoryBlock { std::vector<char> bytes; std::optional<RfBlockState> rf; };
 
 // Whole stereo-float (or complex-float) blocks. Take transfers ownership to
@@ -38,6 +35,7 @@ private:
         if (bool(prev.rf)!=bool(next)) return true;
         if (!next) return false;
         const auto& p=*prev.rf;
+        if (next->gap || p.revision!=next->revision) return true;
         if (p.centerHz!=next->centerHz || p.ppm!=next->ppm || bool(p.deviceTimeNs)!=bool(next->deviceTimeNs)) return true;
         if (!p.deviceTimeNs) return false;
         const auto a=*p.deviceTimeNs, b=*next->deviceTimeNs;

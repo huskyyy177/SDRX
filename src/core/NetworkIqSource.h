@@ -2,7 +2,7 @@
 
 #include "core/NetworkIqSettings.h"
 #include "core/SampleSource.h"
-#include "core/SpscRingBuffer.h"
+#include "core/IqQueue.h"
 
 #include <memory>
 
@@ -21,6 +21,7 @@ struct NetworkIqStatus {
     int format = 0;
     int maxGainIndex = -1; // Unknown until DEVICE_INFO has arrived.
     std::uint64_t lostPackets = 0;
+    TuneStatus tune{true,true,false};
 };
 
 // TCP and UDP sockets live in a transport thread. A negotiated sample rate is
@@ -35,12 +36,14 @@ public:
     SourceInfo streamInfo() const override;
     double streamSampleRate() const override { return rate_.load(); }
     NetworkIqStatus status() const;
+    TuneStatus tuneStatus() const override {std::lock_guard lock(mutex_);return status_.tune;}
     double lastReadCenterFrequency() const override;
     std::ptrdiff_t read(cf32* dst, std::size_t count) override;
     bool start(std::string* error) override;
     void requestStop() override { stopping_.store(true); }
     void stop() override;
     bool ready() const override { return ready_.load(); }
+    std::optional<SampleGap> lastReadGap() const override { return queue_.lastGap(); }
     std::uint64_t droppedSamples() const override { return dropped_.load(); }
     std::string lastError() const override;
     bool setCenterFrequency(double hz) override;
@@ -49,7 +52,8 @@ private:
     void runSpyServer();
     void runRfspace();
     void fail(const std::string& message);
-    void publish(const cf32* samples, std::size_t count, std::uint64_t center);
+    void publish(const cf32* samples, std::size_t count, std::uint64_t center,std::uint64_t version,SampleGap gap={},double settlingMs=0);
+    void discard(std::size_t count);
 
     const bool spy_;
     const SpyServerSettings spySettings_;
@@ -60,7 +64,7 @@ private:
     std::atomic<bool> failed_{false};
     std::atomic<bool> ready_{false};
     std::atomic<double> rate_;
-    std::atomic<std::uint64_t> requestedCenter_{0};
+    std::atomic<std::uint64_t> requestedCenter_{0},tuneVersion_{0};
     std::atomic<std::uint64_t> streamCenter_{0};
     std::atomic<std::uint64_t> readCenter_{0};
     std::atomic<std::uint64_t> dropped_{0};
@@ -68,7 +72,7 @@ private:
     mutable std::mutex mutex_;
     NetworkIqStatus status_;
     std::string error_;
-    SpscRingBuffer<cf32> queue_{262144};
+    IqQueue queue_{262144};
 };
 
 } // namespace sdrx

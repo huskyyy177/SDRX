@@ -45,7 +45,9 @@ struct TxChannel {
     unsigned paddleWpm=20;
     double sweepEnd = 10000, sweepStep = 1000;
     int dwellMs = 100;
+    std::string microphoneKey; // Pinned only for a locally authorized remote trigger.
 };
+std::string defaultTxMicrophoneKey();
 // One generator per mounted channel. A callback boundary never restarts an oscillator or symbol.
 class TxMixer {
 public:

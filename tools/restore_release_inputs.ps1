@@ -17,7 +17,7 @@ function Copy-Input([string]$from, [string]$to) {
     $dst = Join-Path $BuildDir $to
     if (!(Test-Path -LiteralPath $src -PathType Leaf)) { throw "Missing release input: $src" }
     if (Test-Path -LiteralPath $dst) {
-        if ((Get-FileHash -LiteralPath $src).Hash -ne (Get-FileHash -LiteralPath $dst).Hash) { throw "Existing input differs: $dst" }
+        throw "Use a clean build directory. Refusing to overwrite $dst"
     } else {
         [void][IO.Directory]::CreateDirectory((Split-Path -Parent $dst))
         Copy-Item -LiteralPath $src -Destination $dst

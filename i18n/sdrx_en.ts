@@ -6056,6 +6056,18 @@ Wheel tunes. Ctrl + wheel zooms. Right-drag pans.</translation>
       <translation>Mixer alignment drops: %1 stereo frames · spectrum queue drops: %2 IQ samples</translation>
     </message>
     <message>
+      <source>设备溢出 %1 次（丢失样本数未知）</source>
+      <translation>Device overflows %1 (lost sample count unknown)</translation>
+    </message>
+    <message>
+      <source>频谱积压跳过 %1 个 FFT 窗口</source>
+      <translation>FFT windows skipped due to backlog: %1</translation>
+    </message>
+    <message>
+      <source>丢样 %1 · 溢出 %2 次</source>
+      <translation>Drops %1 · Overflows %2</translation>
+    </message>
+    <message>
       <source>请先关闭 SpyVerter 模式再设置变频器偏移</source>
       <translation>Turn off SpyVerter mode before setting a converter offset</translation>
     </message>
@@ -7938,6 +7950,862 @@ Wheel to tune; Ctrl + wheel to zoom; right-drag to pan</translation></message>
     <message>
       <source>已显示附近台标 %1 条</source>
       <translation>Nearby labels: %1</translation>
+    </message>
+    <message>
+      <source>请检查数值、分组和单位</source>
+      <translation>Check the value, digit grouping and units</translation>
+    </message>
+    <message>
+      <source>支持 Hz / kHz / MHz / GHz。无单位时，小于 10000 按 MHz，其余按 Hz。小数请用点。</source>
+      <translation>Use Hz, kHz, MHz or GHz. Without a unit, values below 10000 use MHz. Larger values and 10000 use Hz. Use a decimal point.</translation>
+    </message>
+    <message>
+      <source>步进（默认 Hz）</source>
+      <translation>Step (default Hz)</translation>
+    </message>
+    <message>
+      <source>频率格式无效。请用小数点，或明确填写 Hz / kHz / MHz / GHz。</source>
+      <translation>Invalid frequency. Use a decimal point or specify Hz, kHz, MHz or GHz.</translation>
+    </message>
+    <message>
+      <source>SigMF 未提供中心频率，当前使用手动标定 %1。可在采样中心修改。</source>
+      <translation>SigMF provided no center frequency. Manual calibration is %1. Edit the sampling center to change it.</translation>
+    </message>
+    <message>
+      <source>手动标定 %1，SigMF 记录的中心为 %2。</source>
+      <translation>Manual calibration is %1. The recorded SigMF center is %2.</translation>
+    </message>
+    <message>
+      <source>配置提示：%1</source>
+      <translation>Configuration notice: %1</translation>
+    </message>
+    <message>
+      <source>操作目标 %1</source>
+      <translation>Editing %1</translation>
+    </message>
+    <message>
+      <source>将 %1 调至 %2</source>
+      <translation>Tune %1 to %2</translation>
+    </message>
+    <message>
+      <source>测量来自另一通道。调峰只改变操作目标的接收频率。</source>
+      <translation>The measurement comes from another channel. Tuning to its peak changes only the selected VFO.</translation>
+    </message>
+    <message>
+      <source>AFC 仅支持内置解调模式，请先切换模式</source>
+      <translation>AFC requires a built-in demodulation mode. Switch modes first.</translation>
+    </message>
+    <message>
+      <source>发射设置或输入已变更，授权已撤销</source>
+      <translation>Transmit settings or input changed. Authorization revoked.</translation>
+    </message>
+    <message>
+      <source>无法确认发射输入，请检查文件或麦克风</source>
+      <translation>Unable to verify the transmit input. Check the file or microphone.</translation>
+    </message>
+    <message>
+      <source>API 发射授权已过期，请重新确认</source>
+      <translation>API transmit authorization expired. Please confirm again.</translation>
+    </message>
+    <message>
+      <source>API 仅可触发一次，授权将在 %1 秒后过期</source>
+      <translation>One API trigger allowed. Authorization expires in %1 s.</translation>
+    </message>
+    <message>
+      <source>默认麦克风已变更，请重新授权</source>
+      <translation>The default microphone changed. Please authorize again.</translation>
+    </message>
+    <message>
+      <source>排队</source>
+      <translation>Queued</translation>
+    </message>
+    <message>
+      <source>等待有效 IQ</source>
+      <translation>Waiting for valid IQ</translation>
+    </message>
+    <message>
+      <source>录制中</source>
+      <translation>Recording</translation>
+    </message>
+    <message>
+      <source>冲突，窗口内重试</source>
+      <translation>Conflict, retrying within the window</translation>
+    </message>
+    <message>
+      <source>已过期</source>
+      <translation>Expired</translation>
+    </message>
+    <message>
+      <source>已结束</source>
+      <translation>Finished</translation>
+    </message>
+    <message>
+      <source>已取消</source>
+      <translation>Canceled</translation>
+    </message>
+    <message>
+      <source>未完成</source>
+      <translation>Incomplete</translation>
+    </message>
+    <message>
+      <source>计划时段重叠。先保留正在录制的任务，同时到点时 UTC 优先，其余任务在剩余窗口内重试。</source>
+      <translation>Windows overlap. Active recordings continue. UTC takes priority on a tie. Other tasks retry while time remains.</translation>
+    </message>
+    <message>
+      <source>计划结束，未能恢复原调谐</source>
+      <translation>Recording ended. Failed to restore tuning.</translation>
+    </message>
+    <message>
+      <source>窗口已过期，未收到有效 IQ</source>
+      <translation>Window expired without valid IQ.</translation>
+    </message>
+    <message>
+      <source>计划录制意外停止</source>
+      <translation>Scheduled recording stopped unexpectedly.</translation>
+    </message>
+    <message>
+      <source>计划时段已过期</source>
+      <translation>Recording window expired.</translation>
+    </message>
+    <message>
+      <source>等待原信号源</source>
+      <translation>Waiting for the scheduled source</translation>
+    </message>
+    <message>
+      <source>接收机忙，保留剩余时段</source>
+      <translation>Receiver busy. Keeping the remaining window.</translation>
+    </message>
+    <message>
+      <source>重启后等待恢复</source>
+      <translation>Waiting to resume after restart</translation>
+    </message>
+    <message>
+      <source>UTC 目标频率（空白使用当前频率）</source>
+      <translation>UTC target frequency (blank uses the current frequency)</translation>
+    </message>
+    <message>
+      <source>每日</source>
+      <translation>Daily</translation>
+    </message>
+    <message>
+      <source>当前频率</source>
+      <translation>Current frequency</translation>
+    </message>
+    <message>
+      <source>远端纠错恢复 %1 片 · 丢失 %2 帧（已知 %3 样本，另有 %4 帧长度未知） · 重启 %5 次 · 本地队列丢弃 %6 样本</source>
+      <translation>Remote FEC recovered %1 shards · %2 frames lost (%3 known samples, %4 frames of unknown size) · %5 restarts · %6 local queue drops</translation>
+    </message>
+    <message>
+      <source>网络基带输入不连续，已停止输出</source>
+      <translation>Network baseband input is discontinuous. Output stopped.</translation>
+    </message>
+    <message>
+      <source>输入边界 %1 次 · DSP 复位 %2 次 · 旧配置丢弃 %3 样本</source>
+      <translation>%1 input boundaries · %2 DSP resets · %3 samples retired after settings changes</translation>
+    </message>
+    <message>
+      <source>突发检测 · 独立解调录音</source>
+      <translation>Burst detection · independent demodulation</translation>
+    </message>
+    <message>
+      <source>先学习 0.5 秒，预录最多 125 毫秒。信号消失 1.3 秒后结束，单段最长 60 秒。</source>
+      <translation>Learns for 0.5 s with up to 125 ms pre-roll. Ends after 1.3 s of absence or 60 s total.</translation>
+    </message>
+    <message>
+      <source>检测队列丢失 %1 个样本</source>
+      <translation>Detector queue lost %1 samples</translation>
+    </message>
+    <message>
+      <source>采样率不足以检测所选自动捕获带宽</source>
+      <translation>Sample rate too low for this detection bandwidth</translation>
+    </message>
+    <message>
+      <source>输入频率或速率改变，已取消自动捕获</source>
+      <translation>Input frequency or rate changed. Burst capture stopped.</translation>
+    </message>
+    <message>
+      <source>自动捕获缓冲区长度不一致</source>
+      <translation>Burst capture buffer length mismatch</translation>
+    </message>
+    <message>
+      <source>自动捕获工作线程异常</source>
+      <translation>Burst capture worker failed</translation>
+    </message>
+    <message>
+      <source>时间未知</source>
+      <translation>Time unknown</translation>
+    </message>
+    <message>
+      <source>暂停点</source>
+      <translation>Pause</translation>
+    </message>
+    <message>
+      <source>重复行</source>
+      <translation>Repeated row</translation>
+    </message>
+    <message>
+      <source>合并 %1 帧，取最强窗</source>
+      <translation>Strongest window of %1 frames</translation>
+    </message>
+    <message>
+      <source>采样或显示缺口</source>
+      <translation>Sample or display gap</translation>
+    </message>
+    <message>
+      <source>历史频谱与峰值</source>
+      <translation>Historical trace and peak</translation>
+    </message>
+    <message>
+      <source>实时频谱与峰值</source>
+      <translation>Live trace and peak</translation>
+    </message>
+    <message>
+      <source>任务未能写入完整的 IQ 数据，请检查录制目录和磁盘空间</source>
+      <translation>Could not write a complete IQ recording. Check the output folder and free space.</translation>
+    </message>
+    <message>
+      <source>IQ 事件时间线越界</source>
+      <translation>IQ event timeline exceeds the data length</translation>
+    </message>
+    <message>
+      <source>IQ 块描述与缓冲区不一致</source>
+      <translation>IQ block description does not match the buffer</translation>
+    </message>
+    <message>
+      <source>SigMF 的 SDRX 事件时间线无效</source>
+      <translation>Invalid SDRX event timeline in SigMF</translation>
+    </message>
+    <message>
+      <source>WAV 事件块不完整</source>
+      <translation>Incomplete WAV event chunk</translation>
+    </message>
+    <message>
+      <source>WAV 事件块长度无效或重复</source>
+      <translation>Invalid length or duplicate WAV event chunk</translation>
+    </message>
+    <message>
+      <source>WAV 事件时间线无效</source>
+      <translation>Invalid WAV event timeline</translation>
+    </message>
+    <message>
+      <source>实际中心频率使目标通带越界</source>
+      <translation>The actual center frequency places the target passband outside the sampled range</translation>
+    </message>
+    <message>
+      <source>无效的输入块频率或采样率</source>
+      <translation>Invalid frequency or sample rate in the input block</translation>
+    </message>
+    <message>
+      <source>无法打开系统默认麦克风</source>
+      <translation>Cannot open the default microphone</translation>
+    </message>
+    <message>
+      <source>设备返回无效的中心频率或 PPM</source>
+      <translation>The device returned an invalid center frequency or PPM correction</translation>
+    </message>
+    <message>
+      <source>频段增益超出范围</source>
+      <translation>Band gain is out of range</translation>
+    </message>
+    <message>
+      <source>驱动抛出未知异常</source>
+      <translation>Unknown driver exception</translation>
+    </message>
+    <message>
+      <source>驱动未返回增益级状态: </source>
+      <translation>The driver did not return the gain stage state for </translation>
+    </message>
+    <message>
+      <source>驱动返回无效的实际中心频率</source>
+      <translation>The driver returned an invalid center frequency</translation>
+    </message>
+    <message>
+      <source>驱动返回的 PPM 超出范围</source>
+      <translation>The PPM correction returned by the driver is out of range</translation>
+    </message>
+    <message>
+      <source>驱动返回的增益级超出范围: </source>
+      <translation>The driver returned an out-of-range gain for </translation>
+    </message>
+    <message>
+      <source>驱动返回的总增益无效或超出范围</source>
+      <translation>The driver returned an invalid or out-of-range overall gain</translation>
+    </message>
+    <message>
+      <source>，回滚失败，实际硬件状态未知，已停止接收并关闭设备</source>
+      <translation>. Rollback failed. Hardware state is unknown. Reception stopped and the device was closed.</translation>
+    </message>
+    <message>
+      <source>，已恢复原设置</source>
+      <translation>. Restored the previous settings.</translation>
+    </message>
+    <message>
+      <source>设备未应用请求的自动增益模式</source>
+      <translation>The device did not apply the requested automatic gain mode</translation>
+    </message>
+    <message>
+      <source>%1 监听 · 水位 %2 ms · 时钟校正 %3 ppm · 重填 %4 次</source>
+      <translation>%1 monitor · buffer %2 ms · clock correction %3 ppm · refills %4</translation>
+    </message>
+    <message>
+      <source>主输出</source>
+      <translation>Main</translation>
+    </message>
+    <message>
+      <source>配置文件已被其他窗口或程序修改，已停止自动保存。请重新打开此配置以加载更新。</source>
+      <translation>Another window or program changed this file. Automatic saving stopped. Reopen the profile to load the changes.</translation>
+    </message>
+    <message>
+      <source>配置文件正被另一实例写入或不可写</source>
+      <translation>Another instance is writing this profile or it is not writable.</translation>
+    </message>
+    <message>
+      <source>已导出自检摘要</source>
+      <translation>Self-check exported</translation>
+    </message>
+    <message>
+      <source>保存失败，请选择新的文件名</source>
+      <translation>Save failed. Choose a new filename.</translation>
+    </message>
+    <message>
+      <source>复制自检</source>
+      <translation>Copy self-check</translation>
+    </message>
+    <message>
+      <source>设备自检</source>
+      <translation>Device check</translation>
+    </message>
+    <message>
+      <source>插件</source>
+      <translation>Plugins</translation>
+    </message>
+    <message>
+      <source>导出 JSON</source>
+      <translation>Export JSON</translation>
+    </message>
+    <message>
+      <source>调谐待定</source>
+      <translation>Tuning pending</translation>
+    </message>
+    <message>
+      <source>调谐回读 %1 ms</source>
+      <translation>Tune readback %1 ms</translation>
+    </message>
+    <message>
+      <source>服务器已报告中心频率</source>
+      <translation>Server reported the center frequency</translation>
+    </message>
+    <message>
+      <source> · %1 个丢包的样本数未知</source>
+      <translation> · Unknown sample counts for %1 lost packets</translation>
+    </message>
+    <message>
+      <source>正在检查插件及依赖…</source>
+      <translation>Checking plugins and dependencies…</translation>
+    </message>
+    <message>
+      <source>停止接收后可单独启用或禁用插件。</source>
+      <translation>Stop reception to enable or disable individual plugins.</translation>
+    </message>
+    <message>
+      <source>原生插件在独立进程中运行。停用解调插件前，请先切换使用它的通道。</source>
+      <translation>Each native plugin runs in its own process. Switch any channels using a demodulator before disabling it.</translation>
+    </message>
+    <message>
+      <source>正在使用</source>
+      <translation>In use</translation>
+    </message>
+    <message>
+      <source>停用</source>
+      <translation>Disable</translation>
+    </message>
+    <message>
+      <source>启用</source>
+      <translation>Enable</translation>
+    </message>
+    <message>
+      <source>峰值 %1 ms    超时 %2    旁路 %3    丢块 %4</source>
+      <translation>Peak %1 ms    Timeouts %2    Bypasses %3    Lost blocks %4</translation>
+    </message>
+    <message>
+      <source>最低采样率 %1 Sa/s</source>
+      <translation>Minimum sample rate %1 Sa/s</translation>
+    </message>
+    <message>
+      <source>地面 CPR 参考纬度（可选）</source>
+      <translation>Surface CPR latitude (optional)</translation>
+    </message>
+    <message>
+      <source>参考经度</source>
+      <translation>Reference longitude</translation>
+    </message>
+    <message>
+      <source>语音队列 %1 ms · 已丢弃 %2 个过期帧</source>
+      <translation>Speech queue %1 ms · %2 expired frames discarded</translation>
+    </message>
+    <message>
+      <source> · 拒收 %1</source>
+      <translation> · Rejected %1</translation>
+    </message>
+    <message>
+      <source>取消图层加载</source>
+      <translation>Cancel layer load</translation>
+    </message>
+    <message>
+      <source>取消导出</source>
+      <translation>Cancel export</translation>
+    </message>
+    <message>
+      <source>驱动与调谐器</source>
+      <translation>Driver and tuner</translation>
+    </message>
+    <message>
+      <source>请求与回读</source>
+      <translation>Requested and read back</translation>
+    </message>
+    <message>
+      <source>实际采样率</source>
+      <translation>Actual sample rate</translation>
+    </message>
+    <message>
+      <source>硬件本振</source>
+      <translation>Hardware LO</translation>
+    </message>
+    <message>
+      <source>增益与频率校正</source>
+      <translation>Gain and correction</translation>
+    </message>
+    <message>
+      <source>调谐器增益档</source>
+      <translation>Tuner gain steps</translation>
+    </message>
+    <message>
+      <source>驱动量化</source>
+      <translation>Driver rounding</translation>
+    </message>
+    <message>
+      <source>部分回读与请求值不同，以回读为准</source>
+      <translation>Some values were rounded. Readback values are shown.</translation>
+    </message>
+    <message>
+      <source>调谐与数据连续性</source>
+      <translation>Tuning and continuity</translation>
+    </message>
+    <message>
+      <source>拨盘与偏移</source>
+      <translation>Dial and offset</translation>
+    </message>
+    <message>
+      <source>通带</source>
+      <translation>Passband</translation>
+    </message>
+    <message>
+      <source>末次收块 UTC</source>
+      <translation>Last block (UTC)</translation>
+    </message>
+    <message>
+      <source>IQ 样本与缺口</source>
+      <translation>IQ samples / gaps</translation>
+    </message>
+    <message>
+      <source>驱动溢出与丢样</source>
+      <translation>Overflows / lost IQ</translation>
+    </message>
+    <message>
+      <source>频谱丢样与跳窗</source>
+      <translation>Lost FFT input / skipped</translation>
+    </message>
+    <message>
+      <source>混音丢帧与欠载</source>
+      <translation>Mix drops / underruns</translation>
+    </message>
+    <message>
+      <source>IQ 与音频写入丢帧</source>
+      <translation>IQ / audio write drops</translation>
+    </message>
+    <message>
+      <source>自检摘要不含设备序列号、位置、路径或日志。末次收块是本机接收时刻。</source>
+      <translation>The report omits serial numbers, location, paths and logs. Last block uses the host receipt time.</translation>
+    </message>
+    <message>
+      <source>调谐边界为估算值 · 等待 %1 ms</source>
+      <translation>Estimated tuning boundary · Waited %1 ms</translation>
+    </message>
+    <message>
+      <source>取消操作</source>
+      <translation>Cancel</translation>
+    </message>
+    <message>
+      <source>参考源或仪器编号</source>
+      <translation>Reference or instrument ID</translation>
+    </message>
+    <message>
+      <source>测量环境或温度</source>
+      <translation>Environment or temperature</translation>
+    </message>
+    <message>
+      <source>输入损耗 (dB)</source>
+      <translation>Input loss (dB)</translation>
+    </message>
+    <message>
+      <source>不确定度 (dB)</source>
+      <translation>Uncertainty (dB)</translation>
+    </message>
+    <message>
+      <source>有效天数</source>
+      <translation>Valid for (days)</translation>
+    </message>
+    <message>
+      <source>输入过载，已退回 dBFS</source>
+      <translation>Input overloaded. Showing dBFS.</translation>
+    </message>
+    <message>
+      <source>参考点已过期，已退回 dBFS</source>
+      <translation>Reference expired. Showing dBFS.</translation>
+    </message>
+    <message>
+      <source>等待连续有效样本，暂用 dBFS</source>
+      <translation>Waiting for contiguous samples. Showing dBFS.</translation>
+    </message>
+    <message>
+      <source>已积分 %1 / %2 个样本</source>
+      <translation>Integrated %1 of %2 samples</translation>
+    </message>
+    <message>
+      <source>密度与占用率</source>
+      <translation>Density &amp; occupancy</translation>
+    </message>
+    <message>
+      <source>IQ 触发</source>
+      <translation>IQ trigger</translation>
+    </message>
+    <message>
+      <source>取消采集</source>
+      <translation>Cancel capture</translation>
+    </message>
+    <message>
+      <source>同步采集并标定两路 RX</source>
+      <translation>Capture and align both RX channels</translation>
+    </message>
+    <message>
+      <source>使用共用时钟的宽带分路信号，保存抵消前的 65,536 对双通道 IQ。</source>
+      <translation>Feed a split broadband signal to two channels on one clock. Save 65,536 pairs before cancellation.</translation>
+    </message>
+    <message>
+      <source>门限 dBFS</source>
+      <translation>Threshold dBFS</translation>
+    </message>
+    <message>
+      <source>掩模 dBFS/Hz</source>
+      <translation>Mask dBFS/Hz</translation>
+    </message>
+    <message>
+      <source>余辉 (秒)</source>
+      <translation>Decay (s)</translation>
+    </message>
+    <message>
+      <source>通带 %1 · 宽度 %2 Hz · ENBW %3 Hz</source>
+      <translation>Band %1 · Width %2 Hz · ENBW %3 Hz</translation>
+    </message>
+    <message>
+      <source>等待未合并的频谱窗。通带需在接收范围内且至少覆盖一个频点。</source>
+      <translation>Waiting for raw FFT windows. Keep the passband in the sampled range and at least one bin wide.</translation>
+    </message>
+    <message>
+      <source>占用率</source>
+      <translation>Occupancy</translation>
+    </message>
+    <message>
+      <source>有效覆盖</source>
+      <translation>Coverage</translation>
+    </message>
+    <message>
+      <source>超出掩模</source>
+      <translation>Above mask</translation>
+    </message>
+    <message>
+      <source>通带功率</source>
+      <translation>Band power</translation>
+    </message>
+    <message>
+      <source>峰值密度</source>
+      <translation>Peak PSD</translation>
+    </message>
+    <message>
+      <source>下邻道</source>
+      <translation>Lower adjacent</translation>
+    </message>
+    <message>
+      <source>上邻道</source>
+      <translation>Upper adjacent</translation>
+    </message>
+    <message>
+      <source>有效时长 / 窗数</source>
+      <translation>Observed / windows</translation>
+    </message>
+    <message>
+      <source>亮度表示各频率列峰值密度的出现频度。占用率按通带功率计算，橙线标出通带内的密度上限。重叠样本只计一次。</source>
+      <translation>Brightness shows how often each frequency column reached a peak density. Band power sets occupancy. The orange line marks the in-band density limit. Overlap counts once.</translation>
+    </message>
+    <message>
+      <source>幅度 dBFS</source>
+      <translation>Level dBFS</translation>
+    </message>
+    <message>
+      <source>相位 °</source>
+      <translation>Phase °</translation>
+    </message>
+    <message>
+      <source>瞬时频率 Hz</source>
+      <translation>Frequency Hz</translation>
+    </message>
+    <message>
+      <source>宽带 IQ · 触发前 200 ms，触发后 500 ms。橙线标出触发点，点击波形查看同一采样的三项读数。</source>
+      <translation>Wideband IQ · 200 ms before and 500 ms after the trigger. The orange line marks the trigger. Click a waveform to read all three tracks at one sample.</translation>
+    </message>
+    <message>
+      <source>上升沿</source>
+      <translation>Rising</translation>
+    </message>
+    <message>
+      <source>下降沿</source>
+      <translation>Falling</translation>
+    </message>
+    <message>
+      <source>高于门限</source>
+      <translation>Above level</translation>
+    </message>
+    <message>
+      <source>门限</source>
+      <translation>Threshold</translation>
+    </message>
+    <message>
+      <source>最小脉宽 μs</source>
+      <translation>Min width μs</translation>
+    </message>
+    <message>
+      <source>保持 ms</source>
+      <translation>Holdoff ms</translation>
+    </message>
+    <message>
+      <source>单次</source>
+      <translation>Single</translation>
+    </message>
+    <message>
+      <source>导出 SigMF</source>
+      <translation>Export SigMF</translation>
+    </message>
+    <message>
+      <source>放大倍数</source>
+      <translation>Zoom</translation>
+    </message>
+    <message>
+      <source>正在等待触发</source>
+      <translation>Waiting for trigger</translation>
+    </message>
+    <message>
+      <source>已停止</source>
+      <translation>Stopped</translation>
+    </message>
+    <message>
+      <source>捕获 %1 · 重置 %2 · 缓冲不足 %3</source>
+      <translation>Captures %1 · Resets %2 · Buffer misses %3</translation>
+    </message>
+    <message>
+      <source>触发样本 %1 · 游标 %2 · 相对时间 %3 ms</source>
+      <translation>Trigger sample %1 · Cursor %2 · Relative time %3 ms</translation>
+    </message>
+    <message>
+      <source>样本位置为估算值</source>
+      <translation>Estimated sample index</translation>
+    </message>
+    <message>
+      <source>无法执行，请检查当前接收状态及参数</source>
+      <translation>Check the receiver state and parameters.</translation>
+    </message>
+    <message>
+      <source>%1 · 暂无延迟样本</source>
+      <translation>%1 · No latency samples yet</translation>
+    </message>
+    <message>
+      <source>%1 · 最近 %2 次 / %3 秒 · P50 %4 · P95 %5 · P99 %6 · 峰值 %7 ms</source>
+      <translation>%1 · Last %2 over %3 s · P50 %4 · P95 %5 · P99 %6 · Peak %7 ms</translation>
+    </message>
+    <message>
+      <source>%1 监听 · 水位 %2 ms · 时钟校正 %3 ppm · 重填 %4 次 · 余量 %5 ms</source>
+      <translation>%1 monitor · Fill %2 ms · Clock %3 ppm · Refills %4 · Headroom %5 ms</translation>
+    </message>
+    <message>
+      <source>输入至%1回调</source>
+      <translation>Input to %1 callback</translation>
+    </message>
+    <message>
+      <source>接收机 #%1 · 本次运行 %2 秒 · 累计读取 %3 个 IQ 样本</source>
+      <translation>Receiver #%1 · Session %2 s · %3 IQ samples read</translation>
+    </message>
+    <message>
+      <source>当前缓冲余量 · 解调 %1 ms · 频谱 %2 ms</source>
+      <translation>Buffer headroom · Demod %1 ms · Spectrum %2 ms</translation>
+    </message>
+    <message>
+      <source>源锁等待峰值 · 控制 %1 ms · 读取 %2 ms</source>
+      <translation>Peak source lock wait · Control %1 ms · Read %2 ms</translation>
+    </message>
+    <message>
+      <source>IQ 写入队列 %1 字节 · 峰值 %2 字节 · 预录追赶 %3 ms · 丢弃 %4 帧</source>
+      <translation>IQ queue %1 bytes · Peak %2 bytes · Pre-roll catch-up %3 ms · %4 frames lost</translation>
+    </message>
+    <message>
+      <source>本次累计丢弃 · 音频输出 %1 帧 · 音频录制 %2 帧</source>
+      <translation>Session drops · Audio output %1 frames · Audio recording %2 frames</translation>
+    </message>
+    <message>
+      <source>最近一次丢失 · 第 %1 秒 · %2</source>
+      <translation>Last loss at %1 s · %2</translation>
+    </message>
+    <message>
+      <source>网络调谐 %1 · 往返 %2 ms · 稳定 %3 ms · 丢弃 %4 样本 · 长度未知 %5 包 · 重启 %6 次</source>
+      <translation>Network tune %1 · Round trip %2 ms · Settling %3 ms · Discarded %4 samples · %5 packets of unknown length · %6 restarts</translation>
+    </message>
+    <message>
+      <source>窗满至频谱发布</source>
+      <translation>Window full to FFT publication</translation>
+    </message>
+    <message>
+      <source>窗满至画面提交</source>
+      <translation>Window full to presentation</translation>
+    </message>
+    <message>
+      <source>本机 FFT 线程 %1 · 进程预算 %2 · 在用 %3 · 峰值 %4</source>
+      <translation>FFT workers %1 · Process budget %2 · Active %3 · Peak %4</translation>
+    </message>
+    <message>
+      <source>进程内存 · 空闲频谱帧 %1 MiB · 回看 %2 MiB</source>
+      <translation>Process memory · Idle spectra %1 MiB · Review %2 MiB</translation>
+    </message>
+    <message>
+      <source>%1 · 调用 %2 次 · 最近 %3 ms · 峰值 %4 ms · 超时 %5 · 旁路 %6 · 丢块 %7 · 故障 %8</source>
+      <translation>%1 · Calls %2 · Last %3 ms · Peak %4 ms · Timeouts %5 · Bypasses %6 · Lost blocks %7 · Faults %8</translation>
+    </message>
+    <message>
+      <source>（已退出）</source>
+      <translation> (exited)</translation>
+    </message>
+    <message>
+      <source> · 未判定 %1 次，最近 %2</source>
+      <translation> · Inconclusive %1, latest %2</translation>
+    </message>
+    <message>
+      <source> · 授权队列累计漏读 %1 条</source>
+      <translation> · Missed %1 grants in total</translation>
+    </message>
+    <message>
+      <source>不支持此 LoRa 参数组合</source>
+      <translation>Unsupported LoRa settings</translation>
+    </message>
+    <message>
+      <source>请同时填写有效的参考纬度和经度</source>
+      <translation>Enter both a valid reference latitude and longitude.</translation>
+    </message>
+    <message>
+      <source>正在同步采集两路原始 IQ</source>
+      <translation>Capturing two synchronous raw IQ channels</translation>
+    </message>
+    <message>
+      <source>双路采集已取消</source>
+      <translation>Dual capture cancelled</translation>
+    </message>
+    <message>
+      <source>采集超时、失锁或接收条件变化，未保存</source>
+      <translation>Timeout, loss of lock or changed RX conditions. No file saved.</translation>
+    </message>
+    <message>
+      <source>%1 · 延迟 %2 样本 · 相位 %3° · 相关度 %4</source>
+      <translation>%1 · Delay %2 samples · Phase %3° · Correlation %4</translation>
+    </message>
+    <message>
+      <source>已锁定</source>
+      <translation>Locked</translation>
+    </message>
+    <message>
+      <source>失锁或时延不确定</source>
+      <translation>Lock lost or delay ambiguous</translation>
+    </message>
+    <message>
+      <source>触发参数无效或采样率超过 12 MSa/s</source>
+      <translation>Invalid trigger settings or sample rate above 12 MSa/s</translation>
+    </message>
+    <message>
+      <source>已取消导出</source>
+      <translation>Export cancelled</translation>
+    </message>
+    <message>
+      <source>正在搜索设备</source>
+      <translation>Searching for devices</translation>
+    </message>
+    <message>
+      <source>未加载接收驱动模块</source>
+      <translation>RX driver module missing</translation>
+    </message>
+    <message>
+      <source>设备被占用或接口不可用</source>
+      <translation>Device busy or interface unavailable</translation>
+    </message>
+    <message>
+      <source>打开失败，请查看本机日志</source>
+      <translation>Open failed. See local logs.</translation>
+    </message>
+    <message>
+      <source>接收异常停止</source>
+      <translation>Reception stopped unexpectedly</translation>
+    </message>
+    <message>
+      <source>正在等待调谐生效</source>
+      <translation>Waiting for tuning</translation>
+    </message>
+    <message>
+      <source>等待首个 IQ 块</source>
+      <translation>Waiting for the first IQ block</translation>
+    </message>
+    <message>
+      <source>超过一秒未收到 IQ</source>
+      <translation>No IQ for over one second</translation>
+    </message>
+    <message>
+      <source>解码</source>
+      <translation>Decoder</translation>
+    </message>
+    <message>
+      <source>已禁用</source>
+      <translation>Disabled</translation>
+    </message>
+    <message>
+      <source>需要有效的 x64 DLL</source>
+      <translation>A valid x64 DLL is required</translation>
+    </message>
+    <message>
+      <source>不兼容的 ABI 或入口</source>
+      <translation>Incompatible ABI or entry point</translation>
+    </message>
+    <message>
+      <source>无法加载 DLL 或其依赖</source>
+      <translation>Cannot load DLL or dependencies</translation>
+    </message>
+    <message>
+      <source>就绪</source>
+      <translation>Ready</translation>
+    </message>
+    <message>
+      <source>工作进程启动失败</source>
+      <translation>Worker failed to start</translation>
+    </message>
+    <message>
+      <source>已退出，处理已旁路</source>
+      <translation>Worker exited. Processing bypassed.</translation>
+    </message>
+    <message>
+      <source>接收状态或插件已改变，保留原设置</source>
+      <translation>Receiver or plugin changed. Previous settings retained.</translation>
     </message>
   </context>
 </TS>

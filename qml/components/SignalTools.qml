@@ -20,16 +20,31 @@ Dialog {
     readonly property var f: app.probeFrame
     readonly property var log: app.snrLog
     readonly property string modeName: app.demodModes[app.activeMode] || ""
+    readonly property var inputVfo: app.vfos.find(v => v.id === app.analysisInput && v.present) || ({})
+    readonly property bool crossInput: app.analysisInput !== app.activeVfo
+    readonly property string targetName: "VFO " + String.fromCharCode(65 + app.activeVfo)
     readonly property bool showPlot: page <= 5 || (page === 6 && notchPreview)
     readonly property int tap: page === 15 ? 3 : page === 13 ? (metricSource.currentIndex===0 ? 1 : 4) : page === 12 ? 3 : page === 11 ? 3 : page === 0 ? 6 : page === 1 ? diagSource.currentIndex+1 : page === 2 ? 4 : page === 4 ? 5 : (page === 3 || (page === 6 && notchPreview)) ? (showBefore ? 2 : 3) : 0
-    readonly property var allPages: pages.concat([qsTranslate("SDRX","比特切片器"),qsTranslate("SDRX","宽带捕获")])
+    readonly property var allPages: pages.concat([qsTranslate("SDRX","比特切片器"),qsTranslate("SDRX","宽带捕获"),qsTranslate("SDRX","密度与占用率"),qsTranslate("SDRX","IQ 触发")])
     function route() { app.selectProbe(visible && (page > 1 || measuring) ? tap : 0, visible && page === 1 && measuring) }
     function format(v, places) { return v === undefined ? "—" : Number(v).toFixed(places) }
     function set(key, value) { message = app.setIfOption(key, value) ? "" : qsTranslate("SDRX", "参数无效，请检查范围和通带上下限。") }
     onVisibleChanged: route()
     onTapChanged: if (visible) route()
     onMeasuringChanged: if (visible) route()
-    onPageChanged: { message = ""; if (visible) route() }
+    onPageChanged: {
+        message = ""
+        if (visible) route()
+        Qt.callLater(function() {
+            const row = toolButtons.itemAt(root.page)
+            if (!row || !toolNavigation.contentItem) return
+            const list = toolNavigation.contentItem
+            if (row.y < list.contentY) list.contentY = row.y
+            else if (row.y+row.height > list.contentY+list.height)
+                list.contentY = Math.max(0,row.y+row.height-list.height)
+            scroll.contentItem.contentY = 0
+        })
+    }
     modal: false; focus: true; dim: false; padding: 14
     anchors.centerIn: Overlay.overlay
     width: Math.min(900 * Math.min(1.18,Theme.uiScale), Overlay.overlay ? Overlay.overlay.width-32 : 900)
@@ -88,6 +103,7 @@ Dialog {
                     width: toolNavigation.availableWidth
                     spacing: 3
                     Repeater {
+                        id: toolButtons
                         model: root.allPages
                         delegate: FlatButton {
                             required property int index
@@ -115,10 +131,18 @@ Dialog {
                         SelectField {
                             property var channels: app.vfos.filter(v => v.present)
                             model: channels.map(v => "VFO " + String.fromCharCode(65 + v.id))
+                            Layout.preferredWidth: 95 * Theme.uiScale
                             currentIndex: channels.findIndex(v => v.id === app.analysisInput)
                             onActivated: index => app.analysisInput = channels[index].id
                         }
+                        Note {
+                            objectName: "probeInputLabel"
+                            text: root.inputVfo.present ? app.formatFrequency(root.inputVfo.frequency) + " · " + root.inputVfo.mode
+                                + (root.crossInput ? "    " + qsTranslate("SDRX", "操作目标 %1").arg(root.targetName) : "") : ""
+                        }
                     }
+                    SpectrumDensityView { visible: root.page===17; Layout.fillWidth:true }
+                    TriggerView { visible: root.page===18; Layout.fillWidth:true }
                     ColumnLayout {
                         id: slicer; visible:root.page===15; Layout.fillWidth:true
                         property var frame: ({wave:[],bits:"",baud:0,preamble:-1})
@@ -163,7 +187,9 @@ Dialog {
                         Note {font.family:Theme.fontMono; wrapMode:Text.WrapAnywhere; text:{const a=slicer.reference,b=slicer.frame.bits||"";if(!a)return "";let d="";for(let i=0;i<Math.max(a.length,b.length);++i)d+=a[i]===b[i]?"·":b[i]||"−";return d}}
                     }
                     ColumnLayout {visible:root.page===16; Layout.fillWidth:true
-                        Note {text:qsTranslate("SDRX","突发检测 · 独立 VFO 录音")}
+                        Note {text:qsTranslate("SDRX","突发检测 · 独立解调录音")}
+                        Note {text:qsTranslate("SDRX","先学习 0.5 秒，预录最多 125 毫秒。信号消失 1.3 秒后结束，单段最长 60 秒。")}
+                        Note {visible:app.burstCapture.dropped>0; text:qsTranslate("SDRX","检测队列丢失 %1 个样本").arg(app.burstCapture.dropped)}
                         RowLayout {
                             SelectField {id:capMode; model:["NFM","AM"];enabled:!app.burstCapture.armed}
                             NumberField {id:capSnr; from:8;to:50;value:18;enabled:!app.burstCapture.armed}
@@ -275,8 +301,8 @@ Dialog {
                         Note {
                             visible: text.length > 0
                             text: {
-                                const labels = app.spectrumBandLabels
-                                return app.describeBand(app.activeFrequency)
+                                const revision = app.bandRevision
+                                return app.describeBand(root.inputVfo.frequency || app.activeFrequency)
                             }
                         }
                         SelectField { id:metricSource; objectName: "rfMetricSource"; Layout.fillWidth: true; model:[qsTranslate("SDRX", "滤波前中频 · 通带测量"), qsTranslate("SDRX", "解调音频 · 单音测试")] }
@@ -335,8 +361,8 @@ Dialog {
                         Layout.preferredHeight: (root.page === 6 ? 145 : root.page === 3 ? 240 : 300) * Theme.uiScale
                         floorDb: root.page === 3 || root.page === 6 ? -160 : -120
                         frame: root.page === 5 ? ({}) : root.f; history: root.log.history || []; timeline: root.page === 5; multiplex: root.tap === 5
-                        notches: (root.page===3 || root.page===6) && root.opt.notch_enabled ? root.opt.markers : []
-                        emptyText: root.page===5 ? qsTranslate("SDRX", "开始记录后显示 SNR 曲线") : !app.running ? qsTranslate("SDRX", "等待开始接收") : root.tap===5 && root.modeName!=="WFM" ? qsTranslate("SDRX", "请选择 WFM 解调以查看 MPX") : root.tap===4 && root.modeName==="RAW" ? qsTranslate("SDRX", "RAW 输出为 I/Q，请选择中频频谱") : root.page<2 && !root.measuring ? qsTranslate("SDRX", "测量已暂停") : qsTranslate("SDRX", "等待完整采样窗…")
+                        notches: !root.crossInput && (root.page===3 || root.page===6) && root.opt.notch_enabled ? root.opt.markers : []
+                        emptyText: root.page===5 ? qsTranslate("SDRX", "开始记录后显示 SNR 曲线") : !app.running ? qsTranslate("SDRX", "等待开始接收") : root.tap===5 && root.inputVfo.mode!=="WFM" ? qsTranslate("SDRX", "请选择 WFM 解调以查看 MPX") : root.tap===4 && root.inputVfo.mode==="RAW" ? qsTranslate("SDRX", "RAW 输出为 I/Q，请选择中频频谱") : root.page<2 && !root.measuring ? qsTranslate("SDRX", "测量已暂停") : qsTranslate("SDRX", "等待完整采样窗…")
                     }
                     Note {
                         visible: root.showPlot && root.page!==5 && root.f.binHz !== undefined
@@ -345,9 +371,20 @@ Dialog {
                     RowLayout {
                         visible: root.page===0; Layout.fillWidth: true
                         Note { text: qsTranslate("SDRX", "载波偏移   ") + root.format(root.f.peakHz,3) + " Hz" }
-                        FlatButton { label: qsTranslate("SDRX", "调至峰值"); enabled: root.measuring && root.f.peakDb !== undefined && root.f.peakDb > -150; onClicked: app.tuneToProbePeak() }
+                        FlatButton {
+                            objectName: "tuneProbePeak"
+                            label: root.crossInput && root.f.peakHz !== undefined
+                                ? qsTranslate("SDRX", "将 %1 调至 %2").arg(root.targetName).arg(app.formatFrequency(root.f.frequency + root.f.peakHz))
+                                : qsTranslate("SDRX", "调至峰值")
+                            enabled: root.measuring && root.f.vfo === app.analysisInput && root.f.peakDb > -150
+                            onClicked: app.tuneToProbePeak()
+                        }
                     }
-                    Note { visible: root.page===0; text: qsTranslate("SDRX", "观测调谐点两侧各 30 Hz。调至峰值会按测得的有符号频偏微调当前 VFO。") }
+                    Note {
+                        visible: root.page===0
+                        text: root.crossInput ? qsTranslate("SDRX", "测量来自另一通道。调峰只改变操作目标的接收频率。")
+                                              : qsTranslate("SDRX", "观测调谐点两侧各 30 Hz。调至峰值会按测得的有符号频偏微调当前 VFO。")
+                    }
                     ColumnLayout {
                         visible: root.page===1; Layout.fillWidth: true
                         RowLayout {
@@ -377,7 +414,33 @@ Dialog {
                     ColumnLayout {
                         id: bank; visible: root.page===6; Layout.fillWidth: true
                         property int selected: -1
-                        function edit(i) { selected=i; const n=root.opt.notches[i]; if(n){ freq.value=Math.round(n.offset); widthField.value=Math.round(n.width); depth.value=Math.round(n.depth) } }
+                        property string selectionToken: ""
+                        readonly property string token: root.opt.editToken || ""
+                        readonly property bool canEdit: selected >= 0 && selected < root.opt.notches.length
+                                                        && selectionToken !== "" && selectionToken === token
+                        onTokenChanged: {
+                            selected = -1
+                            selectionToken = ""
+                            if (freq && widthField && depth) {
+                                freq.value = 1000
+                                widthField.value = 300
+                                depth.value = 60
+                            }
+                        }
+                        function edit(i) {
+                            const n = root.opt.notches[i]
+                            if (!n) return
+                            selected = i
+                            selectionToken = token
+                            freq.value = Math.round(n.offset)
+                            widthField.value = Math.round(n.width)
+                            depth.value = Math.round(n.depth)
+                        }
+                        function updateRow() {
+                            if (!canEdit) return
+                            const i = selected
+                            if (app.editIfNotch(i, freq.value, widthField.value, depth.value, selectionToken)) edit(i)
+                        }
                         RowLayout { Flag { text: qsTranslate("SDRX", "启用多陷波"); key: "notch_enabled" } Flag { text: qsTranslate("SDRX", "跟随 VFO"); key: "track" } Flag { text: qsTranslate("SDRX", "非对称陷波"); key: "asymmetric" } }
                         Flag { text: qsTranslate("SDRX", "在主频谱显示陷波位置"); key: "show_notches" }
                         Repeater {
@@ -392,9 +455,9 @@ Dialog {
                             NumberField { id: depth; Layout.fillWidth: true; from:0; to:160; value:60 }
                         }
                         RowLayout {
-                            FlatButton { objectName: "addIfNotch"; label: qsTranslate("SDRX", "添加"); compact: true; enabled: root.opt.notches.length<8; onClicked: { if(app.editIfNotch(-1,freq.value,widthField.value,depth.value)) bank.edit(root.opt.notches.length-1) } }
-                            FlatButton { label: qsTranslate("SDRX", "更新"); compact: true; enabled: bank.selected>=0 && bank.selected<root.opt.notches.length; onClicked: app.editIfNotch(bank.selected,freq.value,widthField.value,depth.value) }
-                            FlatButton { label: qsTranslate("SDRX", "移除"); compact: true; enabled: bank.selected>=0 && bank.selected<root.opt.notches.length; onClicked: { app.removeIfNotch(bank.selected); bank.selected=-1 } }
+                            FlatButton { objectName: "addIfNotch"; label: qsTranslate("SDRX", "添加"); compact: true; enabled: root.opt.notches.length<8; onClicked: { if(app.editIfNotch(-1,freq.value,widthField.value,depth.value,bank.token)) bank.edit(root.opt.notches.length-1) } }
+                            FlatButton { objectName: "updateIfNotch"; label: qsTranslate("SDRX", "更新"); compact: true; enabled: bank.canEdit; onClicked: bank.updateRow() }
+                            FlatButton { objectName: "removeIfNotch"; label: qsTranslate("SDRX", "移除"); compact: true; enabled: bank.canEdit; onClicked: if (bank.canEdit) app.removeIfNotch(bank.selected,bank.selectionToken) }
                             FlatButton { label: qsTranslate("SDRX", "清空"); compact: true; enabled: root.opt.notches.length>0; onClicked: { app.clearIfNotches(); bank.selected=-1 } }
                         }
                     }

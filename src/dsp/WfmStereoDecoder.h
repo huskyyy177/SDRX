@@ -19,19 +19,20 @@ public:
     void reset();
     bool locked() const { return locked_; }
     double blend() const { return blend_; }
+    bool processingDifference() const { return differenceActive_; }
 
 private:
     double sampleRate_;
     bool stereoCapable_;
     RationalResampler sumResampler_, differenceResampler_;
-    std::vector<float> sum_, difference_, sumAudio_, differenceAudio_;
+    std::vector<float> difference_, sumAudio_, differenceAudio_;
     double phase_ = 0.0, frequencyCorrection_ = 0.0;
     detail::ChannelPair pilot1_, pilot2_, meanPilot_;
     double pilotPower_ = 0.0, confidenceAlpha_ = 0.0;
     double pilotAlpha_ = 0.0, pllKp_ = 0.0, pllKi_ = 0.0;
     double lockSeconds_ = 0.0, lossSeconds_ = 0.0;
     double blend_ = 0.0;
-    bool locked_ = false;
+    bool locked_ = false, differenceActive_ = false;
     detail::AudioState leftFilter_, rightFilter_;
 };
 

@@ -184,6 +184,10 @@ QVariantMap AppController::frontendStatus() const {
     QVariantMap result{{"rate", sampleRate()}, {"connected", receiveReady()},
                        {"error", uiText(lastStats_.error.c_str())}, {"canTune", false}};
     if (engine_) {
+        const auto tune=engine_->source().tuneStatus();
+        result.insert("tuneState",qstr(tune.state()));result.insert("roundTripMs",tune.roundTripMs);
+        result.insert("settleMs",tune.settleMs);result.insert("tuneDiscarded",qulonglong(tune.discarded));
+        result.insert("unknownPackets",qulonglong(tune.unknownPackets));result.insert("restarts",qulonglong(tune.restarts));
         if (const auto* connection = dynamic_cast<const NetworkIqSource*>(&engine_->source())) {
             const auto status = connection->status();
             result.insert("model", qstr(status.device));

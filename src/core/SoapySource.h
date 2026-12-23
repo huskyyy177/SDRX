@@ -4,11 +4,14 @@
 #include "core/SampleSource.h"
 #include "core/SoapyFrontendSettings.h"
 
+#include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace sdrx {
+class CoherentCapture;
 
 struct SoapyDeviceInfo {
     std::string id;
@@ -37,6 +40,11 @@ struct SoapySourceSettings {
     AirspySettings airspy;
 };
 
+struct SoapyRetune {
+    double minimum=1, maximum=kMaxReceiveFrequencyHz;
+    std::function<std::optional<double>(double)> gainForCenter;
+};
+
 struct SoapyValueRange {
     double minimum = 0.0;
     double maximum = 0.0;
@@ -46,6 +54,8 @@ struct SoapyValueRange {
 struct SoapyGainStage {
     std::string name;
     SoapyValueRange range;
+    std::vector<double> steps;
+    void readTenths(std::string_view table);
 };
 
 // Empty rate metadata means the driver setter remains the authority. A range
@@ -110,11 +120,15 @@ public:
     const SourceInfo& info() const override;
     std::ptrdiff_t read(cf32* dst, std::size_t maxSamples) override;
     std::optional<std::int64_t> lastReadTimeNs() const override { return blockTimeNs_; }
+    std::optional<SampleGap> lastReadGap() const override { return blockGap_; }
+    std::uint64_t overflowEvents() const override;
     bool start(std::string* error = nullptr) override;
     void requestStop() override;
     void stop() override;
     std::string lastError() const override;
     bool setCenterFrequency(double hz) override;
+    bool retune(double hz,const SoapyRetune& request);
+    std::uint64_t failedChanges() const;
     bool setGain(double db) override;
     bool setFrequencyCorrection(double ppm) override;
     bool setAutomaticGain(bool enabled) override;
@@ -123,6 +137,7 @@ public:
     bool setGainStage(const std::string& name, double db);
     bool setDeviceOption(const std::string& key, const std::string& value);
     bool setFrequencyShift(double hz);
+    void setDualCapture(std::shared_ptr<CoherentCapture> capture);
     bool setNextPps(std::int64_t ns);
 
     bool isOpen() const;
@@ -133,6 +148,7 @@ public:
 
 private:
     std::optional<std::int64_t> blockTimeNs_;
+    SampleGap blockGap_;
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

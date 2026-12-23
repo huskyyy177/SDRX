@@ -1,4 +1,7 @@
 #include "core/ReceiverEngine.h"
+#include "core/StreamSequence.h"
+#include "core/BurstCapture.h"
+#include <random>
 #include "core/SoapySource.h"
 #include "audio/MonitorGain.h"
 #include "audio/MonitorBuffer.h"
@@ -18,6 +21,11 @@
 #include <vector>
 
 using namespace sdrx;
+namespace sdrx {
+struct ReceiverTestAccess {
+    static auto stallDsp(ReceiverEngine& engine){return std::unique_lock(engine.effectMutex_);}
+};
+}
 namespace {
 struct EngineTemp {
     std::filesystem::path directory = std::filesystem::temp_directory_path()
@@ -69,6 +77,7 @@ private:
 // Each released block has its own sample value, making old/new blocks distinguishable.
 class GatedSource final : public ISampleSource {
 public:
+    explicit GatedSource(double rate = 240000) { info_.sampleRate = rate; }
     const SourceInfo& info() const override { return info_; }
     bool start(std::string* = nullptr) override {
         std::lock_guard lock(mutex_); stopped_.store(false); return true;
@@ -136,6 +145,212 @@ double tailRms(const std::vector<float>& audio) {
 }
 }
 
+TEST_CASE("A blocked demodulator discards old LO data and resets exactly at marked RF boundaries","[engine][gaps]") {
+    struct ToneSource final: ISampleSource {
+        SourceInfo format{"tone","test",48000,100e6};
+        std::atomic<unsigned> permit{0};
+        unsigned block=0;
+        SampleGap gap;
+        const SourceInfo& info() const override {return format;}
+        bool setCenterFrequency(double hz) override {format.centerFrequency=hz;return true;}
+        bool setFrequencyCorrection(double) override {return true;}
+        std::optional<SampleGap> lastReadGap() const override {return gap;}
+        std::ptrdiff_t read(cf32* dst,size_t n) override {
+            if (block>=permit) return 0;
+            ++block; gap={};
+            if (block==18) gap.add(Gap::NetworkPacket,111,1);
+            if (block==22) gap.add(Gap::Device);
+            for (size_t i=0;i<n;++i) dst[i]=std::polar(.5f,float((format.centerFrequency==100e6 ? 1 : -1)*kTwoPi*i/32));
+            return std::ptrdiff_t(n);
+        }
+    };
+    EngineTemp tmp;
+    auto src=std::make_unique<ToneSource>(); auto* raw=src.get();
+    SpectrumConfig spec; spec.fftSize=512; spec.maxFrameRate=0;
+    DemodParams p; p.mode=DemodMode::Am; p.bandwidthHz=8000; p.offsetHz=0; p.tunedHz=100e6;
+    std::atomic<std::uint64_t> newFrames{0},badPeaks{0};
+    auto feed=std::make_shared<ReceiverBroadcast>(); auto audio=feed->audio.subscribe();
+    auto afc=std::make_shared<radio::NativeChannel>(radio::RxKind::Afc);
+    ReceiverEngine engine(std::move(src),spec,p,nullptr);
+    engine.setBroadcast(feed); REQUIRE(engine.setNativeChannel(0,afc));
+    engine.setFrameCallback([&](auto frame){
+        if (frame->centerFrequency==101e6) {
+            if (frame->peakBin!=240 || frame->sampleStart<12*960 || frame->sampleEnd-frame->sampleStart!=512) ++badPeaks;
+            ++newFrames;
+        }
+    });
+    auto stall=ReceiverTestAccess::stallDsp(engine);
+    REQUIRE(engine.start(false)); raw->permit=12;
+    REQUIRE(waitUntil([&]{return engine.stats().samplesRead==12*960;}));
+    REQUIRE(engine.setCenterFrequency(101e6)); REQUIRE(engine.setFrequencyCorrection(7));
+    engine.setPreroll(1,AudioRoute::Mix);
+    const auto file=tmp.path("after.wav");
+    REQUIRE(engine.startIqRecording(file));
+    stall.unlock(); raw->permit=26;
+    REQUIRE(waitUntil([&]{return engine.stats().samplesRead==26*960 && engine.stats().dspResets>=3 && newFrames>0;}));
+    std::uint64_t skipped=0;
+    bool known=false,unknown=false;
+    for (unsigned seq=13;seq<=26;++seq) {
+        auto b=audio->read(std::chrono::milliseconds(800),skipped);
+        REQUIRE(b); REQUIRE(skipped==0);
+        CHECK(b->rf.sequence==seq); CHECK(b->rf.centerHz==101e6); CHECK(b->rf.ppm==7);
+        CHECK(b->rf.sourceIndex==std::uint64_t((seq-1)*960+(seq>=18 ? 111 : 0)));
+        CHECK(b->inputCount==960); CHECK(b->inputRate==48000);
+        if (seq==18) known=b->rf.gap.samples==111 && !b->rf.gap.unknown;
+        if (seq==22) unknown=b->rf.gap.unknown && !b->rf.indexExact;
+    }
+    CHECK(afc->reading().frequency==101e6);
+    engine.stop();
+    CHECK(known); CHECK(unknown); CHECK(badPeaks==0);
+    CHECK(engine.stats().staleIq==12*960);
+    WavIqSource wav(file,false,false);
+    REQUIRE(wav.isOpen()); CHECK(wav.info().centerFrequency==101e6);
+    cf32 first[2]; REQUIRE(wav.read(first,2)==2);
+    CHECK(first[1].imag()<-.09f);
+}
+TEST_CASE("Changing B under backlog cannot close or truncate an independent file receiver on A","[engine][gaps]") {
+    EngineTemp tmp;
+    auto source=std::make_unique<GatedSource>(48000);
+    auto* gate=source.get();
+    DemodParams params;
+    params.mode=DemodMode::Am; params.offsetHz=0; params.bandwidthHz=6000; params.tunedHz=100e6;
+    ReceiverEngine engine(std::move(source),{},params,nullptr);
+    auto feeds=std::make_shared<ReceiverBroadcast>();
+    auto audio=feeds->audio.subscribe();
+    engine.setBroadcast(feeds);
+    auto file=std::make_shared<radio::NativeChannel>(radio::RxKind::File,45.45,170,false,tmp.path("a.wav"));
+    REQUIRE(engine.setNativeChannel(0,file));
+    params.offsetHz=10000; params.tunedHz=100010000;
+    REQUIRE(engine.setChannelParams(1,params)); engine.enableChannel(1,true);
+    auto stall=ReceiverTestAccess::stallDsp(engine);
+    REQUIRE(engine.start(false));
+    gate->release(12);
+    REQUIRE(waitUntil([&]{return gate->readsEntered>=13 && file->reading().samples>0;}));
+    params.offsetHz=-10000; params.tunedHz=99990000;
+    REQUIRE(engine.setChannelParams(1,params));
+    CHECK(engine.stats().channels[1].receiving);
+    CHECK(engine.stats().channels[1].powerDb==-200);
+    auto afc=std::make_shared<radio::NativeChannel>(radio::RxKind::Afc);
+    REQUIRE(engine.setNativeChannel(1,afc));
+    stall.unlock();
+    gate->release(18);
+    for (unsigned i=1;i<=18;++i) {
+        std::uint64_t skipped=0;
+        const auto block=audio->read(std::chrono::milliseconds(600),skipped);
+        REQUIRE(block);
+        CHECK(block->rf.sequence==i);
+        CHECK_FALSE(block->rf.gap);
+    }
+    const auto captured=file->reading();
+    const auto aux=afc->reading();
+    CHECK(captured.samples>0);
+    CHECK(std::abs(captured.samples-captured.rate*.36)<3.);
+    CHECK(std::abs(aux.samples-aux.rate*.10)<3.);
+    CHECK(aux.frequency==params.tunedHz);
+    CHECK(engine.stats().staleIq==0);
+    CHECK(engine.stats().dspResets==0);
+    engine.stop();
+    WavIqSource saved(tmp.path("a.wav"),false,false);
+    REQUIRE(saved.isOpen());
+    CHECK(std::abs(saved.durationSeconds()-.36)<.0001);
+}
+
+TEST_CASE("Instant replay ring advances the original hardware timestamp and sample index exactly","[engine][gaps]") {
+    IqHistory history(.01); history.enable(true);
+    RfBlockState rf{100e6,-2,1700000000000000123LL,5000,1,7};
+    rf.gap.add(Gap::Device); rf.indexExact=false; rf.gainDb=19.7;
+    rf.processing.invertSpectrum=true;
+    std::vector<cf32> block(37,{.1f,0});
+    for (unsigned i=0;i<20;++i) history.push(block,44100,100e6,advanceRf(rf,i*37,44100));
+    const auto clip=history.snapshot();
+    REQUIRE(clip.iq.size()==441);
+    REQUIRE(clip.first);
+    CHECK(clip.first->sourceIndex==5299);
+    CHECK(clip.first->deviceTimeNs==*rf.deviceTimeNs+std::llround(299.e9/44100));
+    CHECK(clip.first->gainDb==19.7);
+    CHECK(clip.first->processing.invertSpectrum);
+    CHECK_FALSE(clip.first->gap);
+    CHECK_FALSE(clip.first->indexExact);
+    rf.gap.add(Gap::NetworkPacket,20);
+    history.push(block,44100,100e6,rf);
+    const auto fresh=history.snapshot();
+    REQUIRE(fresh.iq.size()==37);
+    REQUIRE(fresh.first);
+    CHECK(fresh.first->gap.has(Gap::NetworkPacket));
+}
+
+TEST_CASE("Burst capture keeps short AM onsets and has an independent monotonic deadline","[engine][burst]") {
+    EngineTemp tmp;
+    std::atomic<int> elapsedMs{0};
+    DemodParams p;
+    p.mode=DemodMode::Am; p.bandwidthHz=10000; p.volume=1; p.squelchEnabled=p.snrSquelch=false;
+    constexpr int rate=240000;
+    BurstCapture capture(tmp.directory,p,rate,100e6,18,1,[&] {
+        return BurstCapture::Clock::time_point{}+std::chrono::milliseconds(elapsedMs.load());
+    });
+    std::mt19937 random(321);
+    std::uniform_real_distribution<float> noise(-.0003f,.0003f);
+    std::uint64_t index=0,sequence=0;
+    auto feed=[&](int blocks,bool signal) {
+        std::vector<cf32> b(rate/100);
+        while (blocks-->0) {
+            for (std::size_t i=0;i<b.size();++i) {
+                b[i]={noise(random),noise(random)};
+                if (signal) b[i]+=std::polar(.45f+.25f*float(std::cos(kTwoPi*i/240)),float(kTwoPi*(i%8)/8));
+            }
+            capture.push(b,rate,{100e6,0,{},index,++sequence,1});
+            index+=b.size();
+        }
+        REQUIRE(waitUntil([&]{auto s=capture.status();return s.input==index || !s.error.empty();}));
+        auto status=capture.status();
+        INFO(status.error);
+        REQUIRE(status.error.empty());
+        REQUIRE(status.dropped==0);
+    };
+    feed(70,false);
+    const auto onset=index;
+    feed(5,true);
+    const auto active=capture.status();
+    REQUIRE(active.count==1);
+    REQUIRE(active.active.size()==1);
+    CHECK(std::abs(active.active.front()-100030000.)<250.);
+    CHECK(active.lastFirst<onset);
+    CHECK(active.lastTrigger>=onset);
+    CHECK(active.lastTrigger-onset<rate/100);
+    SECTION("1.3 seconds of real absence ends the capture with pre-trigger audio intact") {
+        feed(128,false);
+        REQUIRE(capture.status().active.size()==1);
+        feed(3,false);
+        CHECK(capture.status().active.empty());
+        CHECK(capture.status().count==1);
+        const auto size=std::filesystem::file_size(active.file);
+        REQUIRE(size>2*48000*1.43);
+        CHECK(size<2*48000*1.49);
+        std::ifstream wave(active.file,std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(wave)),{});
+        const auto data=bytes.find("data");
+        REQUIRE(data!=std::string::npos);
+        const auto first=data+8+2*((onset-active.lastFirst)*48000/rate);
+        double energy=0;
+        for (auto i=first+2*240;i<first+2*960;i+=2) {
+            auto sample=std::int16_t((std::uint8_t(bytes[i+1])<<8)|std::uint8_t(bytes[i]));
+            energy+=double(sample)*sample;
+        }
+        CHECK(energy>720*100.*100.);
+    }
+    SECTION("No new frames never implies silence but the 60 second limit still applies") {
+        feed(20,true);
+        elapsedMs=59999;
+        std::this_thread::sleep_for(std::chrono::milliseconds(45));
+        REQUIRE(capture.status().active.size()==1);
+        elapsedMs=60000;
+        REQUIRE(waitUntil([&]{return capture.status().active.empty();},std::chrono::milliseconds(300)));
+        feed(10,true);
+        CHECK(capture.status().count==1);
+        CHECK(capture.status().active.empty());
+    }
+}
+
 TEST_CASE("Receiver reports source errors and joins its workers safely", "[engine]") {
     bool throws = false;
     SECTION("negative read result") { throws = false; }
@@ -161,6 +376,48 @@ TEST_CASE("Spectrum worker reports its own busy time independently of the demodu
     engine.stop();
     REQUIRE(engine.stats().fftLoadPercent == 0.0);
     REQUIRE(engine.stats().dspLoadPercent == 0.0);
+}
+
+TEST_CASE("A slow spectrum keeps a measured frame rate between FFTs", "[engine][fft]") {
+    SpectrumConfig config;
+    config.maxFrameRate = .75;
+    ReceiverEngine engine(std::make_unique<DemoSource>(DemoMode::NfmTone, 240000, true), config, {}, nullptr);
+    REQUIRE(engine.start(false));
+    REQUIRE(waitUntil([&] { return engine.stats().spectrumFrames >= 2; }));
+    const double rate = engine.stats().fftFps;
+    REQUIRE(rate == Catch::Approx(.75).margin(.10));
+    std::this_thread::sleep_for(std::chrono::milliseconds(630));
+    REQUIRE(engine.stats().fftFps == Catch::Approx(.75).margin(.10));
+    engine.stop();
+    REQUIRE(engine.stats().fftFps == 0.);
+}
+
+TEST_CASE("Spectrum throughput counts completed frames across rapid retunes", "[engine][fft]") {
+    ReceiverEngine engine(std::make_unique<DemoSource>(DemoMode::NfmTone, 240000, true), {}, {}, nullptr);
+    REQUIRE(engine.start(false));
+    for (int i = 0; i < 9; ++i) {
+        const auto before = engine.stats().spectrumFrames;
+        REQUIRE(engine.setCenterFrequency(100000000. + (i % 2) * 40000.));
+        REQUIRE(waitUntil([&] { return engine.stats().spectrumFrames > before; }));
+        std::this_thread::sleep_for(std::chrono::milliseconds(75));
+    }
+    REQUIRE(engine.stats().fftFps > 0.);
+    engine.stop();
+}
+
+TEST_CASE("A running source that stops delivering IQ cannot show a live FFT rate forever", "[engine][fft]") {
+    auto source = std::make_unique<GatedSource>();
+    auto* gate = source.get();
+    ReceiverEngine engine(std::move(source), {}, {}, nullptr);
+    REQUIRE(engine.start(false));
+    gate->release(1);
+    REQUIRE(waitUntil([&] { return engine.stats().spectrumFrames == 1; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(550));
+    gate->release(4);
+    REQUIRE(waitUntil([&] { return engine.stats().spectrumFrames == 4 && engine.stats().fftFps > 0.; }));
+    REQUIRE(waitUntil([&] { return engine.stats().fftFps == 0.; }));
+    REQUIRE(engine.running());
+    engine.stop();
 }
 
 TEST_CASE("Monitor latency trims or primes at the callback boundary without breaking stereo", "[engine][audio]") {
@@ -214,6 +471,35 @@ TEST_CASE("An FFT larger than the transport FIFO accumulates continuous IQ while
     engine.stop();
     WavIqSource recording(files.path("latency.wav"),false,false);
     REQUIRE(recording.isOpen()); REQUIRE(recording.durationSeconds()>1.5);
+}
+
+TEST_CASE("Spectrum keeps a USB burst and accounts for skipped windows on sustained backlog", "[engine][fft]") {
+    for (unsigned blocks : {16u, 48u}) {
+        auto source = std::make_unique<GatedSource>(2048000);
+        auto* gate = source.get();
+        std::promise<void> release;
+        auto proceed = release.get_future();
+        std::atomic_uint64_t latest{0};
+        ReceiverEngine engine(std::move(source), {4096,WindowType::Rectangular,0.f}, {}, nullptr);
+        struct Unlock { std::promise<void>* p; ~Unlock(){ if(p) p->set_value(); } } unlock{&release};
+        engine.setFrameCallback([&](auto f) {
+            latest = f->sampleEnd;
+            if (f->sequence == 1) proceed.wait();
+        });
+        REQUIRE(engine.start(false));
+        gate->release(1);
+        REQUIRE(waitUntil([&] { return latest == 4096; }));
+        gate->release(1 + blocks);
+        REQUIRE(waitUntil([&] { return gate->readsEntered >= 2 + blocks; }));
+        release.set_value();
+        unlock.p = nullptr;
+        REQUIRE(waitUntil([&] { return latest == (1 + blocks) * 4096; }));
+        auto stats = engine.stats();
+        REQUIRE(stats.spectrumQueueDropped == 0);
+        REQUIRE(stats.spectrumFrames + stats.skippedFftWindows == 1 + blocks);
+        REQUIRE(stats.skippedFftWindows == (blocks == 16 ? 0 : 16));
+        engine.stop();
+    }
 }
 
 TEST_CASE("Overflow of the spectrum FIFO discards the old partial window and reports only display loss", "[engine][fft]") {
@@ -588,3 +874,185 @@ TEST_CASE("Unavailable hardware never creates a generated sample source", "[engi
     REQUIRE(hardware.read(&sample, 1) < 0);
 }
 
+
+TEST_CASE("Independent audio endpoints follow clock drift with bounded correction and refill after stalls","[engine][audio][clock]") {
+    constexpr unsigned rate=48000, frames=480;
+    std::array<float,rate/1000> wave{};
+    for (unsigned i=0;i<wave.size();++i) wave[i]=float(.7*std::sin(kTwoPi*i/wave.size()));
+    for (int skew:{50,100,200}) {
+        CAPTURE(skew);
+        struct Endpoint {
+            SpscRingBuffer<float> ring{32768};
+            MonitorBuffer monitor;
+            std::array<float,2*(frames+2)> input{},output{};
+            std::size_t phase=0;
+            double excess=0,peak=0;
+            float prev=0;
+            bool ok=true;
+        } endpoints[2];
+        for (auto& ep:endpoints) {
+            std::vector<float> initial(2*(3840-frames));
+            for (std::size_t i=0;i<initial.size();i+=2) {
+                initial[i]=wave[ep.phase++%wave.size()]; initial[i+1]=-initial[i];
+            }
+            ep.ring.write(initial.data(),initial.size());
+        }
+        for (int tick=0;tick<16000;++tick) for(int id:{0,1}) {
+            auto& ep=endpoints[id];
+            ep.excess+=frames*(1+(id ? -skew:skew)*1.e-6);
+            const auto n=std::size_t(ep.excess); ep.excess-=n;
+            for (std::size_t i=0;i<n;++i) {
+                ep.input[i*2]=wave[ep.phase++%wave.size()]; ep.input[i*2+1]=-ep.input[i*2];
+            }
+            ep.ok&=ep.ring.write(ep.input.data(),n*2)==n*2;
+            ep.ok&=ep.monitor.render(ep.ring,ep.output.data(),frames,2,rate,80);
+            ep.ok&=std::abs(ep.monitor.ppm)<=MonitorBuffer::limitPpm;
+            for (std::size_t i=0;i<frames;++i) {
+                ep.peak=std::max(ep.peak,std::abs(double(ep.output[i*2]-ep.prev)));
+                ep.prev=ep.output[i*2];
+                ep.ok&=ep.prev==-ep.output[i*2+1];
+            }
+        }
+        for (int id:{0,1}) {
+            auto& ep=endpoints[id];
+            CAPTURE(ep.monitor.ppm,ep.peak,ep.monitor.refills,ep.ring.readAvailable());
+            CHECK(ep.ok);
+            CHECK(ep.peak<.1);
+            CHECK(ep.monitor.refills==0);
+            CHECK(std::abs(ep.monitor.ppm-(id ? -skew:skew))<8.);
+            CHECK(std::abs(double(ep.ring.readAvailable())/2-(3840-frames))<32.);
+            for (int i=0;i<12;++i) ep.monitor.render(ep.ring,ep.output.data(),frames,2,rate,80);
+            CHECK(ep.monitor.refills==1);
+            CHECK_FALSE(ep.monitor.primed);
+            CHECK(ep.monitor.ppm==0.);
+            for (int i=0;i<8;++i) ep.ring.write(ep.input.data(),2*frames);
+            CHECK(ep.monitor.render(ep.ring,ep.output.data(),frames,2,rate,80));
+            CHECK(ep.monitor.primed);
+            CHECK(ep.output[0]==0.f);
+        }
+    }
+}
+
+TEST_CASE("Pinned history pages survive rotation, retuning and disabling the live history","[engine][gaps]") {
+    IqHistory history(1);history.enable(true);
+    RfBlockState rf{90e6,0,1234,0};
+    std::vector<cf32> values(72001);
+    for(std::size_t i=0;i<values.size();++i) values[i]=cf32(float(i),-.25f);
+    std::vector<IqHistory::Frozen> clips;
+    for (std::size_t i=0;i<values.size();) {
+        auto n=std::min<std::size_t>(4001,values.size()-i);
+        history.push(std::span(values).subspan(i,n),16000,90e6,advanceRf(rf,i,16000));
+        clips.push_back(history.freeze());i+=n;
+    }
+    history.enable(false);
+    for(auto& pinned:clips) {
+        auto clip=pinned.copy();REQUIRE(clip.first);REQUIRE(clip.first->sourceIndex);
+        const auto start=*clip.first->sourceIndex;
+        REQUIRE(clip.iq.size()<=16000);REQUIRE(clip.iq.size()+start<=values.size());
+        CHECK(std::equal(clip.iq.begin(),clip.iq.end(),values.begin()+start));
+    }
+}
+
+TEST_CASE("IQ sequence tracking isolates resets, late UDP, wraps and variable frames","[gaps][network]") {
+    IqSequence udp(IqSequence::Format::NetSdr16),tcp(IqSequence::Format::Spy32);
+    CHECK(udp.next(65535,256).accept);CHECK_FALSE(udp.next(1,256).gap);
+    CHECK_FALSE(udp.next(65535,256).accept);
+    auto loss=udp.next(4,256).gap;
+    CHECK(loss.frames==2);CHECK(loss.samples==512);CHECK_FALSE(loss.unknown);
+    CHECK_FALSE(udp.next(4,128).accept);
+    auto shorter=udp.next(7,128).gap;
+    CHECK(shorter.unknown);CHECK(shorter.frames==2);CHECK(!shorter.samples);
+    CHECK(udp.next(9,128).gap.unknown);
+    CHECK_FALSE(udp.next(0,128).accept);CHECK(udp.next(1,128).gap.has(Gap::SenderRestart));
+    CHECK(tcp.next(0xffffffffu,100).accept);CHECK_FALSE(tcp.next(0,100).gap);
+    CHECK(tcp.next(0,100).accept);
+    CHECK(tcp.next(5,100).gap.unknown);
+    CHECK(tcp.next(0,100).gap.has(Gap::SenderRestart));
+    tcp.reset();CHECK_FALSE(tcp.next(500,100).gap);
+}
+
+TEST_CASE("Source markers identify only the samples actually consumed","[timing][monitor]") {
+    InputMarks marks;
+    marks.append(0,7,100);
+    marks.append(7,13,200);
+    REQUIRE(marks.contiguous(0,4096)==7);
+    CHECK(marks.consumeThrough(4)==100);
+    REQUIRE(marks.contiguous(4,4096)==3);
+    CHECK(marks.consumeThrough(8)==200);
+    CHECK(marks.consumeThrough(20)==200);
+    CHECK(marks.consumeThrough(21)==0);
+    marks.append(28,2,300);
+    CHECK(marks.contiguous(21,4096)==7);
+    CHECK(marks.consumeThrough(28)==0);
+    CHECK(marks.consumeThrough(30)==300);
+    for (int i=0;i<5000;++i) marks.append(30+i,1,100+i);
+    CHECK(marks.consumeThrough(5030)==0);
+    marks.append(5030,10,6000);
+    CHECK(marks.consumeThrough(5040)==6000);
+    marks.reset();CHECK(marks.consumeThrough(5040)==0);
+    LatencyWindow times;
+    times.observe(0,10000);times.observe(30,12);
+    CHECK(times.stats().total==0);
+    for (int i=1;i<=600;++i) times.observe(1,1000000LL*i+1);
+    const auto stats=times.stats();
+    CHECK(stats.total==600);CHECK(stats.samples==512);CHECK(stats.spanMs==511);
+    CHECK(stats.p50Ms==344);CHECK(stats.p95Ms==575);CHECK(stats.p99Ms==595);CHECK(stats.maxMs==600);
+    times.reset();CHECK(times.stats().samples==0);
+}
+
+TEST_CASE("Receiver sessions keep clocks, queues and rendered frames independent","[timing][engine]") {
+    SpectrumConfig config;config.fftSize=4096;config.gpuFft=false;
+    ReceiverEngine a(std::make_unique<DemoSource>(DemoMode::AmTone,240000,true),config,{},nullptr);
+    ReceiverEngine b(std::make_unique<DemoSource>(DemoMode::NfmTone,480000,true),config,{},nullptr);
+    std::atomic<std::shared_ptr<SpectrumTiming>> session;
+    a.setFrameCallback([&](SpectrumFrameLease frame) {
+        session.store(frame->timing);
+        frame->timing->swapped(frame->inputNs);
+        frame->timing->swapped(frame->inputNs);
+    });
+    REQUIRE(a.start(false)); REQUIRE(b.start(false));
+    REQUIRE(waitUntil([&]{return a.stats().presentation.samples>5 && b.stats().fftPublication.samples>5;}));
+    a.stop();const auto left=a.stats(),right=b.stats();
+    REQUIRE(left.receiverId!=right.receiverId);
+    CHECK(left.source.sampleRate==240000);CHECK(right.source.sampleRate==480000);
+    CHECK_FALSE(left.running);CHECK(right.running);
+    CHECK(left.fftPublication.total==left.spectrumFrames);
+    CHECK(left.presentation.total==left.fftPublication.total);
+    CHECK(left.presentation.p99Ms>=left.fftPublication.p99Ms);
+    CHECK(right.presentation.samples==0);CHECK(right.dspHeadroomMs>0);CHECK(right.spectrumHeadroomMs>0);
+    CHECK_FALSE(left.monitor.running);CHECK(left.monitor.callback.total==0);
+    REQUIRE(waitUntil([&]{return b.stats().spectrumFrames>=right.spectrumFrames+3;}));
+    CHECK(a.stats().spectrumFrames==left.spectrumFrames);
+    CHECK(a.stats().elapsedSeconds==left.elapsedSeconds);
+    auto previous=session.load();
+    a.setFrameCallback({});
+    REQUIRE(a.start(false));
+    previous->swapped(monotonicNs());
+    REQUIRE(waitUntil([&]{return a.stats().fftPublication.samples>=1;}));
+    CHECK(a.stats().receiverId==left.receiverId);
+    CHECK(a.stats().presentation.total==0);
+    a.stop();b.stop();
+}
+
+
+TEST_CASE("Idle FFT frame accounting follows actual allocations across receivers","[timing][fft]") {
+    const auto initial=SpectrumFramePool::idleBytes();
+    {
+        std::array<SpectrumFramePool,4> windows;
+        for (auto& pool:windows) {
+            auto a=pool.acquire(),b=pool.acquire();
+            for (auto* frame:{a.get(),b.get()}) {
+                frame->db.reserve(1u<<22);
+                frame->rawDb.reserve(1u<<22);
+                frame->timing=std::make_shared<SpectrumTiming>();
+            }
+        }
+        REQUIRE(SpectrumFramePool::idleBytes()<=SpectrumFramePool::maxIdleBytes);
+        const auto cached=SpectrumFramePool::idleBytes();
+        CHECK(cached>initial);
+        auto reused=windows[0].acquire();
+        CHECK_FALSE(reused->timing);
+        CHECK(SpectrumFramePool::idleBytes()+reused->storageBytes()==cached);
+    }
+    CHECK(SpectrumFramePool::idleBytes()==initial);
+}

@@ -35,6 +35,10 @@ def main():
     sources = build / "opus-source"
     with tarfile.open(archive) as package:
         package.extractall(sources, filter="data")
+    # A source archive has no Git metadata. Report the version of the tag
+    # through opus_get_version_string() just as a distribution build does.
+    with (sources / f"opus-{VERSION}" / "CMakeLists.txt").open("a",encoding="utf8") as cmake:
+        cmake.write(f'\ntarget_compile_definitions(opus PRIVATE PACKAGE_VERSION="{VERSION}")\n')
     output = build / "angel-audio"
     subprocess.run(["cmake", "-S", sources / f"opus-{VERSION}", "-B", output,
                     "-G", "Visual Studio 17 2022", "-A", "x64", "-DOPUS_BUILD_SHARED_LIBRARY=ON",

@@ -1,38 +1,47 @@
-# SDRX 1.2.0
+# SDRX 2.0.0
 
-SDRX is a Windows x64 software-defined radio application. Tune live signals, inspect their spectrum and waterfall, record IQ, or replay a capture through the same receiver. Seven built-in demo scenes let you try it with just a sound card.
+SDRX is a software-defined radio for Windows x64. Tune a local or network receiver, compare channels in the same passband, inspect spectrum statistics, and record or replay IQ with its acquisition timeline. You can start with an included demo or a file.
 
-[Download for Windows x64](https://github.com/huskyyy177/SDRX/releases/download/v1.2.0/SDRX-1.2.0-x64-portable.zip) · [1.2.0 release notes](https://github.com/huskyyy177/SDRX/releases/tag/v1.2.0) · [中文使用手册](README.zh-CN.md)
+[Windows x64 portable ZIP](https://github.com/huskyyy177/SDRX/releases/download/v2.0.0/SDRX-2.0.0-x64-portable.zip) · [中文操作手册](README.zh-CN.md) · [Release notes](CHANGELOG.md) · [Test results](VALIDATION.md)
 
-## Run the Windows portable edition
+## First reception
 
-1. Open **Releases → SDRX 1.2.0** on GitHub and download `SDRX-1.2.0-x64-portable.zip`. Extract the entire archive into a new folder and run `sdrx.exe`.
-2. On first launch, select the NFM demo to listen to its test tones and follow the carrier at 100.025 MHz. To replay a recording, press **Ctrl+O** and choose an IQ file.
-3. To use an RTL-SDR, connect the receiver, select **RTL-SDR USB**, then start reception. The portable build includes the SoapyRTLSDR module and its runtime libraries. The device needs a compatible Windows USB driver.
+1. Extract the entire ZIP to a new folder and open `sdrx.exe`. For a separate settings profile, run `.\sdrx.exe --config-dir .\profile`.
+2. Choose a demo, an IQ file, or RTL-SDR USB. The portable package includes SoapySDR, the RTL module and the user-space libraries. The USB device must have an appropriate Windows driver. Close other receivers using that device.
+3. Pick a frequency supported by your receiver and the local band plan. Start reception. **Diagnostics → Device check** shows the actual LO, tuning offset, passband, sample rate, driver gain, age of the last block, and losses. The exported summary omits serial numbers, location, local paths and raw logs.
+4. On FC0013, **TUNER** shows the signed tuner gain. The aggregate SoapySDR gain starts at zero. A 19.1 dB tuner setting is 29.0 dB on that scale. Switch off both AGCs for repeatable measurements. Leave Bias-T off unless your equipment requires it.
 
-Switch the interface language under **设置 → 界面 → 界面语言 → English**. To verify the download, run `Get-FileHash .\SDRX-1.2.0-x64-portable.zip -Algorithm SHA256` in PowerShell and compare the result with the [release checksum](release/SDRX-1.2.0-x64-portable.zip.sha256).
+## Receiver and analysis
 
-## Receiver features
-
-- Tune AM, NFM, WFM stereo, USB, LSB, CW, DSB and raw IQ. Each receiver window supports up to 16 independently tuned VFOs.
-- Inspect a live spectrum or waterfall with FFT sizes up to 4,194,304 points. Compatible NVIDIA systems can use cuFFT for large main-spectrum transforms.
-- Scan bookmarks or a frequency range, save exclusion lists and revisit hits. Record wideband IQ as WAV/RF64 or SigMF using Float32, Int16 or UInt8 samples, or record demodulated audio to WAV.
-- Use SoapySDR hardware, network sources, sound-card IQ or local files. Control the receiver through CAT, Hamlib, WebSocket or gRPC, and read live IQ from Windows shared memory. [gRPC protocol](api/receiver.proto)
-- Extend the receiver with native audio, IF and demodulator plugins or per-VFO VST3 effects. [Native plugin SDK](plugins/SDK.md)
+- Use independent receiver windows or up to 16 VFOs per window. CPU spectra use single-precision FFTW. A compatible NVIDIA runtime can accelerate large spectra. The UI reports the active backend.
+- Inspect PSD in dBFS/Hz, equivalent noise bandwidth, channel occupancy, adjacent power and percentile levels. Trigger on IQ amplitude, phase or instantaneous frequency. Export a marked SigMF clip with 200 ms before and 500 ms after the event.
+- IQ recordings distinguish input loss, changes in RF settings, and writer drops. Scheduled recording, preroll, file splitting and replay retain sample positions where known.
+- See the [52-module workbench matrix](CODECS.md), [control protocol](api/receiver.proto) and [plugin SDK](plugins/SDK.md). Native plugins and VST3 use worker processes on Windows. Only load trusted code.
+- Absolute power and noise figure require calibrated references. Synchronous dual-channel capture requires two RX channels on one coherent stream. The RTL2832U / FC0013 hardware check covered short receive-only operation. No RF transmission was used.
 
 ## Build and test
 
-Install Visual Studio 2022 with the x64 C++ tools, CMake 3.25 or later, vcpkg, and a Qt 6.8 MSVC 2022 x64 kit with ShaderTools and LinguistTools. The release used Qt 6.8.3. Set `VCPKG_ROOT` to the vcpkg checkout and `QT_ROOT_DIR` to the Qt kit directory, then run these commands from the source root in PowerShell.
+The desktop build uses C++20, CMake 3.25 or later for the presets, Visual Studio 2022 x64, Qt 6.8 with ShaderTools and LinguistTools, and vcpkg in manifest mode. Adapt the local Qt and vcpkg paths in [CMakePresets.json](CMakePresets.json) or override them on the command line.
 
 ```powershell
-cmake --preset msvc "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
-cmake --build --preset release
+cmake --preset msvc
+cmake --build --preset release --target sdrx_tests
 ctest --preset release --output-on-failure
-.\build\bin\Release\sdrx.exe
+python -m unittest discover -s tests -p "test_*.py"
 ```
 
-CMake installs the vcpkg dependencies declared in `vcpkg.json`. For a build with the same optional decoder and device runtimes as the portable release, run `.\tools\restore_release_inputs.ps1 -RuntimeDir <extracted-portable-folder>` before configuring. The [Chinese manual](README.zh-CN.md#构建与启动) also describes how to build individual backends.
+For the full Windows build, start with an empty build directory. Run `./tools/restore_release_inputs.ps1 -RuntimeDir <extracted-2.0.0-folder>` before configuring, then add `-DSDRX_REQUIRE_BUNDLED=ON` to the configure command. This copies optional libraries, drivers and receiver helpers. Build the host from source as above. To stage the runtime, run `cmake --install build --config Release --component Runtime --prefix out/SDRX-2.0.0-x64-portable`. To reproduce the local recording tests, see [fixture requirements](tests/data/README.md) and set `SDRX_REQUIRE_LOCAL_FIXTURES=ON`. The [CI workflow](.github/workflows/ci.yml) also exercises a minimal profile.
 
-## Tested with an RTL2832U / FC0013
+For the receive-only CPU CLI on Ubuntu 24.04, install `cmake ninja-build g++ pkg-config libfftw3-dev qt6-base-dev libspdlog-dev libsoapysdr-dev`. This profile uses Qt Core and links the FFTW float threads library separately. It has no desktop UI, audio output, CUDA, VST, serial control or external decoder bundle. SoapySDR is optional and actual hardware requires a matching driver module.
 
-The Windows x64 release received WFM at 95.000 MHz and 2.048 MSa/s. All six IQ format combinations recorded 917,504 complex samples each. The receiver reported zero dropped source samples during that run. All four CTest targets passed, including 302 core test cases. Full-duplex transmission and second-receiver trunk following were exercised with simulated hardware. [Hardware measurements](verification/1.2.0/fc0013.json) · [Verification summary](release/SDRX-1.2.0-x64-verification.json)
+```sh
+cmake -S . -B cpu -G Ninja -DSDRX_HEADLESS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build cpu
+ctest --test-dir cpu --output-on-failure
+./cpu/sdrx_iq --demo --frames 5
+./cpu/sdrx_iq --wav demo/demo_nfm_240k.wav --frames 5
+```
+
+## License and source
+
+SDRX original code is licensed under [GPL-3.0-or-later](LICENSE). Third-party software and data keep their respective licenses. See [source and redistribution notes](COPYING.md), the [third-party sources](https://github.com/huskyyy177/SDRX/releases/download/v2.0.0/SDRX-2.0.0-third-party-sources.zip) and the [audit resolution index](SDRX_AUDIT.zh-CN.md).

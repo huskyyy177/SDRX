@@ -1,4 +1,5 @@
 #include "radio/BroadcastReceiver.h"
+#include "radio/ReceiverBuffers.h"
 #include "radio/CodecLibrary.h"
 #include <algorithm>
 #include <array>
@@ -46,9 +47,15 @@ void BroadcastReceiver::feed(std::span<const cf32> iq,std::string& status) {
         for(size_t n=0;n<left_.size();++n){baseband_[2*n]=left_[n];baseband_[2*n+1]=right_[n];}
         count=int(left_.size());input=baseband_.data();
     }
-    const bool overrun=count && backend(type_).push(state_,input,count)!=count;
+    if (count<0 || count>1048576) throw std::runtime_error("广播解码器输入过长");
+    const auto accepted=count ? checkedOutput(backend(type_).push(state_,input,count),count) : 0;
+    const bool overrun=accepted!=std::size_t(count);
     int rate=48000; std::array<int16_t,8192> audio; char text[512]{};
-    const int n=backend(type_).read(state_,audio.data(),int(audio.size()),&rate,text,sizeof(text))/2;
+    const int samples=backend(type_).read(state_,audio.data(),int(audio.size()),&rate,text,sizeof(text));
+    text[sizeof(text)-1]=0;
+    checkedOutput(samples,audio.size(),2);
+    if (samples && (rate<8000 || rate>192000)) throw std::runtime_error("广播解码器输出采样率无效");
+    const int n=samples/2;
     status=text; if(overrun) status+=" · I/Q 缓冲已满";
     if (!n) return;
     if (!audioL_ || audioL_->inputRate()!=rate) {
@@ -57,8 +64,9 @@ void BroadcastReceiver::feed(std::span<const cf32> iq,std::string& status) {
     i_.resize(n);q_.resize(n);
     for(int k=0;k<n;++k){i_[k]=audio[2*k]/32768.f;q_[k]=audio[2*k+1]/32768.f;}
     audioL_->process(i_.data(),n,left_);audioR_->process(q_.data(),n,right_);
-    if(pending_.size()+2*left_.size()>192000) pending_.clear();
-    for(size_t k=0;k<left_.size();++k){pending_.push_back(left_[k]); pending_.push_back(right_[k]);}
+    baseband_.resize(2*left_.size());
+    for(size_t k=0;k<left_.size();++k){baseband_[2*k]=left_[k];baseband_[2*k+1]=right_[k];}
+    dropped_+=appendSpeech(pending_,baseband_,2);
     frames_+=left_.size();
 }
 void BroadcastReceiver::render(std::vector<float>& stereo) {

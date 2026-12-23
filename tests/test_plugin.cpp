@@ -79,3 +79,93 @@ TEST_CASE("CW channel plugin decodes independently on concurrent VFOs and resets
     REQUIRE(manager.decoderText(2).empty());
     REQUIRE_FALSE(manager.decoderText(0).empty());
 }
+
+#ifdef _WIN32
+#include <chrono>
+#include <thread>
+TEST_CASE("Isolated effects bypass stalls and crashes without damaging a second processor","[plugin][isolation]") {
+    using namespace std::chrono_literals;
+    QTemporaryDir temp;REQUIRE(temp.isValid());
+    const std::filesystem::path dir(temp.path().toStdWString());
+    std::filesystem::copy_file(SDRX_TEST_SLOW_PLUGIN,dir/"a_slow.dll");
+    std::filesystem::copy_file(SDRX_TEST_GAIN_PLUGIN,dir/"b_healthy.dll");
+    for (int command:{3,20,150,800,-1,-2,-3}) {
+        CAPTURE(command);
+        PluginManager manager;
+        REQUIRE(manager.scanIsolated(dir)==2);
+        REQUIRE(manager.health().size()==3);
+        std::vector<float> data(480,1.f);
+        data.front()=float(command);
+        const auto start=std::chrono::steady_clock::now();
+        CHECK(manager.processAudio(data.data(),data.size()));
+        const auto elapsed=std::chrono::steady_clock::now()-start;
+        const auto waitMs=std::chrono::duration<double,std::milli>(elapsed).count();
+        INFO("wait ms "<<waitMs);
+        CHECK(elapsed<20ms);
+        CHECK(data.back()==.5f);
+        auto status=manager.health().front();
+        REQUIRE(status.bypassed>0);
+        if (command>0) {
+            CHECK(status.timeouts==1);
+            CHECK(status.peakMs>0);
+        }
+        if (command==800) {
+            std::this_thread::sleep_for(280ms);
+            data.assign(480,1.f);manager.processAudio(data.data(),data.size());
+            CHECK_FALSE(manager.health().front().alive);CHECK(data.back()==.5f);
+        } else if (command>0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(70+command));
+            data.assign(480,1.f);
+            REQUIRE(manager.processAudio(data.data(),data.size()));
+            CHECK(data.front()==.5f);CHECK(data[120]>.125f);CHECK(data[120]<.5f);CHECK(data.back()==.125f);
+        } else {
+            // Process shutdown can finish after the 1 ms audio deadline.
+            const auto deadline=std::chrono::steady_clock::now()+500ms;
+            while (manager.health().front().alive && std::chrono::steady_clock::now()<deadline)
+                std::this_thread::sleep_for(1ms);
+            CHECK_FALSE(manager.health().front().alive);
+            data.assign(480,1.f);REQUIRE(manager.processAudio(data.data(),data.size()));
+            CHECK(data.back()==.5f);
+        }
+    }
+}
+
+TEST_CASE("An isolated observer has bounded backlog and cannot publish a pre-reset reply","[plugin][isolation]") {
+    using namespace std::chrono_literals;
+    PluginManager manager;
+    REQUIRE(manager.scanIsolated(SDRX_TEST_SLOW_PLUGIN)==1);
+    std::array<float,960> iq{};
+    sdrx_channel_block view{sizeof(view),3,"AM",48000,100000000,10000,iq.data(),480};
+    const auto start=std::chrono::steady_clock::now();
+    for(int i=0;i<160;++i) manager.processChannel(view);
+    CHECK(std::chrono::steady_clock::now()-start<100ms);
+    CHECK(manager.health().back().dropped>0);
+    manager.resetChannel(3);view.tuned_hz=200000000;
+    manager.processChannel(view);
+    auto end=std::chrono::steady_clock::now()+1s;
+    while (manager.decoderText(3).empty() && std::chrono::steady_clock::now()<end)
+        std::this_thread::sleep_for(1ms);
+    CHECK(manager.decoderText(3)=="VFO3 200000000");
+    CHECK(manager.decoderText(0).empty());
+}
+#endif
+
+#ifdef _WIN32
+TEST_CASE("Plugin inventory detects wrong architecture, absent entry points and disabled workers","[plugin][isolation]") {
+    QTemporaryDir tmp;
+    REQUIRE(tmp.isValid());
+    const std::filesystem::path dir(tmp.path().toStdWString());
+    std::filesystem::copy_file(SDRX_TEST_GAIN_PLUGIN,dir/"ok.dll");
+    std::filesystem::copy_file(SDRX_TEST_SLOW_PLUGIN,dir/"off.DLL");
+    std::filesystem::copy_file(SDRX_TEST_DECODER,dir/"foreign.dll");
+    PluginManager host;
+    REQUIRE(host.scanIsolated(dir,{"OFF.dll"})==1);
+    const auto& entries=host.inventory();
+    REQUIRE(entries.size()==3);
+    CHECK(entries[0].state=="architecture");
+    CHECK(entries[1].state=="disabled");
+    CHECK_FALSE(entries[1].enabled);
+    CHECK(entries[2].state=="ready");
+    CHECK(entries[2].capabilities==SDRX_CAP_AUDIO_PROCESSOR);
+}
+#endif

@@ -38,8 +38,14 @@ struct AudioOutput::Impl {
     // consumer advance only by whole frames, preserving left/right alignment.
     SpscRingBuffer<float> ring{32768};
     MonitorBuffer monitor;
+    InputMarks marks;
+    LatencyWindow callback;
+    std::atomic<std::int64_t> lastUnderrunNs{0};
+    std::atomic<std::uint64_t> discardUntil{0};
+    std::size_t silence=0;
     std::atomic<int> latencyMs{80};
     std::atomic<std::uint64_t> underruns{0};
+    std::atomic<double> correctionPpm{0};
     std::atomic<double> sampleRate{48000.0};
     std::atomic<unsigned> channels{2};
     std::atomic<bool> deviceStarted{false};
@@ -54,10 +60,28 @@ struct AudioOutput::Impl {
         if (self == nullptr || out == nullptr) {
             return;
         }
+        if (const auto limit=self->discardUntil.exchange(0,std::memory_order_acq_rel)) {
+            self->ring.discardThrough(limit);
+            self->marks.consumeThrough(self->ring.consumed());
+            self->monitor={};
+            // Bound the intentional mute to 5 ms. It only affects live monitoring.
+            self->silence=std::size_t(device->sampleRate/200)*device->playback.channels;
+        }
+        const auto before=self->ring.consumed();
         if (!self->monitor.render(self->ring, out, frameCount, device->playback.channels,
                                   device->sampleRate, self->latencyMs.load(std::memory_order_relaxed))) {
             self->underruns.fetch_add(1, std::memory_order_relaxed);
+            self->lastUnderrunNs.store(monotonicNs(),std::memory_order_relaxed);
         }
+        const auto after=self->ring.consumed();
+        if (after>before) {
+            const auto stamp=self->marks.consumeThrough(after);
+            if (stamp && self->silence<std::size_t(frameCount)*device->playback.channels)
+                self->callback.observe(stamp);
+        }
+        self->correctionPpm.store(self->monitor.ppm,std::memory_order_relaxed);
+        const auto blank=std::min(self->silence,std::size_t(frameCount)*device->playback.channels);
+        std::fill_n(out,blank,0.f); self->silence-=blank;
     }
 };
 
@@ -84,8 +108,9 @@ bool AudioOutput::start(double sampleRate, unsigned channels, int latencyMs) {
 
     impl_->sampleRate = sampleRate;
     impl_->channels = channels;
-    impl_->ring.reset();
-    impl_->monitor = {};
+    impl_->ring.reset(); impl_->discardUntil=0; impl_->silence=0;
+    impl_->monitor = {}; impl_->correctionPpm=0;
+    impl_->marks.reset();impl_->callback.reset();impl_->lastUnderrunNs=0;
     {
         std::lock_guard lock(impl_->metadataMutex);
         impl_->lastError.clear();
@@ -165,10 +190,16 @@ void AudioOutput::setLatency(int latencyMs) {
     impl_->latencyMs.store(std::clamp(latencyMs, 20, 250), std::memory_order_relaxed);
 }
 
-std::size_t AudioOutput::push(const float* samples, std::size_t count) {
+void AudioOutput::discardBuffered() {
+    impl_->discardUntil.store(impl_->ring.published(),std::memory_order_release);
+}
+
+std::size_t AudioOutput::push(const float* samples, std::size_t count, std::int64_t inputNs) {
     const auto channelCount = impl_->channels.load(std::memory_order_relaxed);
     if (samples == nullptr || count % channelCount != 0) return 0;
-    return impl_->ring.write(samples, count);
+    const auto accepted=std::min(count,impl_->ring.writeAvailable());
+    impl_->marks.append(impl_->ring.published(),accepted,inputNs);
+    return impl_->ring.write(samples, accepted);
 }
 
 bool AudioOutput::running() const {
@@ -185,6 +216,16 @@ unsigned AudioOutput::channels() const {
 
 std::uint64_t AudioOutput::underruns() const {
     return impl_->underruns.load(std::memory_order_relaxed);
+}
+
+MonitorStats AudioOutput::monitorStats() const {
+    MonitorStats result;
+    result.bufferMs=bufferFillMs();
+    result.correctionPpm=impl_->correctionPpm.load(std::memory_order_relaxed);
+    result.refills=underruns();result.running=running();
+    result.headroomMs=std::max(0.,1000.*impl_->ring.capacity()/(sampleRate()*channels())-result.bufferMs);
+    result.callback=impl_->callback.stats();result.lastUnderrunNs=impl_->lastUnderrunNs;
+    return result;
 }
 
 double AudioOutput::bufferFillMs() const {

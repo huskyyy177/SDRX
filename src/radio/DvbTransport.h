@@ -4,14 +4,16 @@
 #include <filesystem>
 #include <memory>
 #include <span>
+#include <stop_token>
 
 namespace sdrx::radio {
 class DvbTransport {
 public:
     static bool available(bool transmit,bool s2=false);
-    DvbTransport(double rate,int symbols,const std::filesystem::path& output,bool s2=false);
+    DvbTransport(double rate,int symbols,const std::filesystem::path& output,bool s2=false,std::filesystem::path program={});
     ~DvbTransport();
     struct State { std::uint64_t packets=0,dropped=0; std::string status; };
+    State finish(std::stop_token stop={});
     State feed(std::span<const cf32> iq);
 private:
     struct Worker;

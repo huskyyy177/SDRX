@@ -4,11 +4,40 @@
 #include <array>
 #include <bit>
 #include <functional>
+#include <deque>
 #include <optional>
 #include <span>
 
 namespace sdrx::radio {
 struct VoiceGrant { unsigned group=0; double hz=0; };
+struct GrantBatch {
+    std::uint64_t latest=0,missed=0;
+    std::deque<VoiceGrant> events;
+};
+class GrantQueue {
+public:
+    static constexpr std::size_t capacity=64;
+    void push(VoiceGrant grant) {
+        if (grants_.size()==capacity) grants_.pop_front();
+        grants_.push_back(grant);++sequence_;
+    }
+    // Preserve the sequence across discontinuities so an old cursor cannot
+    // suppress new calls and discarded unread grants are accounted for.
+    void clear() {grants_.clear();}
+    std::uint64_t sequence() const {return sequence_;}
+    GrantBatch after(std::uint64_t cursor) const {
+        GrantBatch result;
+        result.latest=sequence_;
+        const auto requested=sequence_>=cursor ? sequence_-cursor : sequence_;
+        const auto count=std::min<std::uint64_t>(requested,grants_.size());
+        result.missed=requested-count;
+        result.events.insert(result.events.end(),grants_.end()-count,grants_.end());
+        return result;
+    }
+private:
+    std::uint64_t sequence_=0;
+    std::deque<VoiceGrant> grants_;
+};
 // FDMA C4FM TSDU. Keep the interleaver in dibit-pair coordinates: four
 // columns of 13,12,12,12 nibbles, followed by the trellis flush symbol.
 class P25Control {

@@ -1,7 +1,7 @@
 #include "audio/AudioIqSource.h"
 #include "audio/AudioDeviceIdentity.h"
 #include "audio/FuncubeControl.h"
-#include "core/SpscRingBuffer.h"
+#include "core/IqQueue.h"
 
 #include <QByteArray>
 #include <QString>
@@ -60,7 +60,7 @@ struct AudioIqSource::Impl {
     bool initialized = false;
     bool swap = false;
     FuncubeControl funcube;
-    SpscRingBuffer<cf32> queue{32768};
+    IqQueue queue{32768};
     std::mutex mutex;
     std::atomic<bool> stopping{true};
     std::atomic<bool> ready{false};
@@ -221,6 +221,7 @@ bool AudioIqSource::setCenterFrequency(double hz) {
 }
 
 bool AudioIqSource::ready() const { return impl_->ready.load() && !impl_->stopping.load(); }
+std::optional<SampleGap> AudioIqSource::lastReadGap() const {return impl_->queue.lastGap();}
 std::uint64_t AudioIqSource::droppedSamples() const { return impl_->dropped.load(); }
 double AudioIqSource::frequencyCorrectionPpm() const { return kind_ == AudioIqKind::SoundCard ? 0.0 : settings_.ppm; }
 std::string AudioIqSource::lastError() const { return impl_->errorText(); }

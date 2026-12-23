@@ -6,6 +6,7 @@
 #include <type_traits>
 #include <cmath>
 #include <limits>
+#include <numbers>
 
 namespace sdrx::detail {
 namespace {
@@ -328,10 +329,29 @@ void echoUpdate(const cf32* h,cf32* w,std::size_t n,cf32 delta) {
         for (;i<n;++i) w[i]*=scale;
     }
 }
-void spectrumDb(const cf32* in, float* history, float* db, float* raw, std::size_t n,
-                double scale, float attack, float decay, bool smooth) {
-    using D = xsimd::batch<double,xsimd::avx2>;
-    const auto toDb = [](D p) { return D(10.) * xsimd::log10(xsimd::select(p < D(1e-30), D(1e-30), p)); };
+using D = xsimd::batch<double, xsimd::avx2>;
+
+// Power is floored before range reduction. With 1/sqrt(2) <= m < sqrt(2),
+// |t| <= 0.172 and truncating ln(m) = 2 atanh(t) after t^9 costs < 4e-9 dB.
+// Keep double precision through both the averaging and the log conversion.
+inline D toDb(D power) {
+    const D p = xsimd::select(power < D(1e-30), D(1e-30), power);
+    xsimd::batch<std::int64_t, xsimd::avx2> exponent;
+    D m = xsimd::frexp(p, exponent);
+    const auto low = m < D(std::numbers::sqrt2 / 2.);
+    m = xsimd::select(low, m + m, m);
+    const D e = xsimd::to_float(exponent) - xsimd::select(low, D(1.), D(0.));
+    const D t = (m - D(1.)) / (m + D(1.));
+    const D z = t * t;
+    const D series = D(1.) + z * (D(1./3) + z * (D(1./5) + z * (D(1./7) + z * D(1./9))));
+    const D db = e * D(10 * std::numbers::ln2 * std::numbers::log10e)
+               + t * D(20 * std::numbers::log10e) * series;
+    return xsimd::select(p < D(std::numeric_limits<double>::infinity()), db, p);
+}
+
+SpectrumPeak spectrumDb(const cf32* in, float* history, float* db, float* raw, std::size_t n,
+                        double scale, float attack, float decay, bool smooth) {
+    SpectrumPeak peak;
     std::size_t i=0;
     for (; i+4<=n; i+=4) {
         const float* iq = reinterpret_cast<const float*>(in+i);
@@ -346,15 +366,32 @@ void spectrumDb(const cf32* in, float* history, float* db, float* raw, std::size
             avg=keep*old+(D(1.)-keep)*power;
         }
         _mm_storeu_ps(history+i, _mm256_cvtpd_ps(avg));
-        _mm_storeu_ps(db+i, _mm256_cvtpd_ps(toDb(avg)));
+        const auto levels = _mm256_cvtpd_ps(toDb(avg));
+        _mm_storeu_ps(db+i, levels);
+        if (_mm_movemask_ps(_mm_cmpgt_ps(levels, _mm_set1_ps(peak.db))))
+            for (unsigned j = 0; j < 4; ++j) peak.include(db[i + j], i + j);
         if (raw) _mm_storeu_ps(raw+i, _mm256_cvtpd_ps(toDb(power)));
     }
-    if (i<n) scalarStreams().spectrumDb(in+i, history+i, db+i, raw ? raw+i : nullptr, n-i, scale, attack, decay, smooth);
+    if (i < n) {
+        const auto tail = scalarStreams().spectrumDb(in+i, history+i, db+i, raw ? raw+i : nullptr, n-i, scale, attack, decay, smooth);
+        peak.include(tail.db, i + tail.bin);
+    }
+    return peak;
+}
+void mergePeaks(float* held, const float* incoming, std::size_t n) {
+    std::size_t i = 0;
+    for (; i + lanes <= n; i += lanes) {
+        const auto a = Float::load_unaligned(held + i);
+        const auto b = Float::load_unaligned(incoming + i);
+        const auto take = xsimd::isfinite(b) & (~xsimd::isfinite(a) | (b > a));
+        xsimd::select(take, b, a).store_unaligned(held + i);
+    }
+    if (i < n) scalarStreams().mergePeaks(held + i, incoming + i, n - i);
 }
 } // namespace
 const StreamKernels& avx2Streams() {
     static const StreamKernels kernels{mix,detect,fm,filter,gate,pack,split,mixAudio,scale,matrix,monitor,energy,wiener,window<cf32>, window<float>, overlap<cf32>, overlap<float>, addPower, audioPower,
-        estimateNoise, conjugateGain, spectralGate, fmReplica, subtractRotated, echoOutput, echoUpdate, spectrumDb};
+        estimateNoise, conjugateGain, spectralGate, fmReplica, subtractRotated, echoOutput, echoUpdate, spectrumDb, mergePeaks};
     return kernels;
 }
 } // namespace sdrx::detail

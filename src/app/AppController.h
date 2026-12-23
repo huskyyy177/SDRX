@@ -6,6 +6,7 @@
 #include "core/SoapySource.h"
 #include "core/AorIqSource.h"
 #include "dsp/SpectrumFrameCoalescer.h"
+#include "dsp/SpectrumDensity.h"
 #include "plugin/PluginManager.h"
 #include "app/ScanPolicy.h"
 #include "core/SerialPort.h"
@@ -14,7 +15,8 @@
 #include "app/UdpMonitor.h"
 #include "app/BroadcastSchedule.h"
 #include "app/NearbyStations.h"
-#include "dsp/BurstDetector.h"
+#include "core/BurstCapture.h"
+#include "core/IqTrigger.h"
 
 #include <QObject>
 #include <QFutureWatcher>
@@ -55,6 +57,9 @@ class AppController : public QObject {
     Q_PROPERTY(double integrationSeconds READ integrationSeconds NOTIFY probeChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList bandPlan READ bandPlan NOTIFY bandPlanChanged)
+    Q_PROPERTY(int bandCount READ bandCount NOTIFY bandPlanChanged)
+    Q_PROPERTY(bool bandTransferActive READ bandTransferActive NOTIFY bandTransferChanged)
+    Q_PROPERTY(quint64 bandRevision READ bandRevision NOTIFY bandPlanChanged)
     Q_PROPERTY(QVariantList spectrumBandLabels READ spectrumBandLabels NOTIFY bandPlanChanged)
     Q_PROPERTY(QString bandPlanStatus READ bandPlanStatus NOTIFY bandPlanChanged)
     Q_PROPERTY(QVariantMap targetDetails READ targetDetails NOTIFY targetDetailsChanged)
@@ -89,6 +94,7 @@ class AppController : public QObject {
     Q_PROPERTY(QStringList deviceNames READ deviceNames NOTIFY devicesChanged)
     Q_PROPERTY(int deviceIndex READ deviceIndex WRITE setDeviceIndex NOTIFY devicesChanged)
     Q_PROPERTY(QString deviceStatus READ deviceStatus NOTIFY devicesChanged)
+    Q_PROPERTY(bool deviceRefreshBusy READ deviceRefreshBusy NOTIFY devicesChanged)
     Q_PROPERTY(QVariantList deviceSampleRates READ deviceSampleRates NOTIFY devicesChanged)
     Q_PROPERTY(QVariantMap devicePanel READ devicePanel NOTIFY devicesChanged)
     Q_PROPERTY(double deviceGainMin READ deviceGainMin NOTIFY devicesChanged)
@@ -111,7 +117,7 @@ class AppController : public QObject {
     Q_PROPERTY(double centerFrequency READ centerFrequency WRITE setCenterFrequency NOTIFY tuningChanged)
     Q_PROPERTY(double tunedOffset READ tunedOffset WRITE setTunedOffset NOTIFY tuningChanged)
     Q_PROPERTY(QVariantList vfos READ vfos NOTIFY settingsChanged)
-    Q_PROPERTY(QVariantMap powerCalibration READ powerCalibration NOTIFY settingsChanged)
+    Q_PROPERTY(QVariantMap powerCalibration READ powerCalibration NOTIFY powerCalibrationChanged)
     Q_PROPERTY(QVariantList powerReferencePoints READ powerReferencePoints NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList powerHistory READ powerHistory NOTIFY signalChanged)
     Q_PROPERTY(QVariantMap activeMeter READ activeMeter NOTIFY signalChanged)
@@ -121,10 +127,16 @@ class AppController : public QObject {
     Q_PROPERTY(double activeBandwidth READ activeBandwidth WRITE setActiveBandwidth NOTIFY settingsChanged)
     Q_PROPERTY(double tunedFrequency READ tunedFrequency WRITE setTunedFrequency NOTIFY tuningChanged)
     Q_PROPERTY(double frequencyStep READ frequencyStep WRITE setFrequencyStep NOTIFY tuningChanged)
-    Q_PROPERTY(QStringList demodModes READ demodModes CONSTANT)
+    Q_PROPERTY(QStringList demodModes READ demodModes NOTIFY pluginCatalogChanged)
+    Q_PROPERTY(QVariantList pluginCatalog READ pluginCatalog NOTIFY diagnosticsChanged)
+    Q_PROPERTY(bool pluginScanBusy READ pluginScanBusy NOTIFY pluginCatalogChanged)
     Q_PROPERTY(int demodIndex READ demodIndex WRITE setDemodIndex NOTIFY demodChanged)
     Q_PROPERTY(double bandwidthHz READ bandwidthHz WRITE setBandwidthHz NOTIFY demodChanged)
     Q_PROPERTY(double maxBandwidthHz READ maxBandwidthHz NOTIFY sourceChanged)
+    Q_PROPERTY(double minSplitFraction READ minSplitFraction CONSTANT)
+    Q_PROPERTY(double maxSplitFraction READ maxSplitFraction CONSTANT)
+    Q_PROPERTY(double splitStep READ splitStep CONSTANT)
+    Q_PROPERTY(int bandwidthStepHz READ bandwidthStepHz CONSTANT)
     Q_PROPERTY(bool deemphasis READ deemphasis WRITE setDeemphasis NOTIFY demodChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY audioChanged)
     Q_PROPERTY(double squelchDb READ squelchDb WRITE setSquelchDb NOTIFY settingsChanged)
@@ -153,10 +165,13 @@ class AppController : public QObject {
     Q_PROPERTY(double fftLoad READ fftLoad NOTIFY statsChanged)
     Q_PROPERTY(double ringFill READ ringFill NOTIFY statsChanged)
     Q_PROPERTY(double droppedSamples READ droppedSamples NOTIFY statsChanged)
+    Q_PROPERTY(qulonglong sourceOverflows READ sourceOverflows NOTIFY statsChanged)
     Q_PROPERTY(double audioUnderruns READ audioUnderruns NOTIFY statsChanged)
     Q_PROPERTY(double audioBufferMs READ audioBufferMs NOTIFY statsChanged)
     Q_PROPERTY(QString statsText READ statsText NOTIFY statsChanged)
     Q_PROPERTY(QString diagnosticsText READ diagnosticsText NOTIFY diagnosticsChanged)
+    Q_PROPERTY(QVariantMap receiverCheck READ receiverCheck NOTIFY statsChanged)
+    Q_PROPERTY(QVariantMap dualStatus READ dualStatus NOTIFY statsChanged)
     Q_PROPERTY(QString logText READ logText NOTIFY diagnosticsChanged)
     Q_PROPERTY(QString sharpStatus READ sharpStatus NOTIFY sharpStatusChanged)
     Q_PROPERTY(QString pluginSummary READ pluginSummary NOTIFY diagnosticsChanged)
@@ -210,6 +225,8 @@ class AppController : public QObject {
     Q_PROPERTY(double playbackPosition READ playbackPosition NOTIFY statsChanged)
     Q_PROPERTY(double playbackDuration READ playbackDuration NOTIFY statsChanged)
     Q_PROPERTY(QString playbackIqStatus READ playbackIqStatus NOTIFY sourceChanged)
+    Q_PROPERTY(QString sourceWarning READ sourceWarning NOTIFY settingsChanged)
+    Q_PROPERTY(QString configWarning READ configWarning NOTIFY localizedModelsChanged)
 
 public:
     AppController(QString configDirectory, QString logDirectory, QObject* parent = nullptr, bool enableAudio = true);
@@ -218,6 +235,8 @@ public:
     QString version() const;
     QVariantMap settings() const;
     QVariantList bandPlan() const { return bandPlan_.toVariantList(); }
+    quint64 bandRevision() const {return bandRevision_;}
+    Q_INVOKABLE QVariantList visibleBandLabels(double left,double right,int budget) const;
     QVariantList spectrumBandLabels() const;
     Q_INVOKABLE QString describeBand(double hz) const;
     QString bandPlanStatus() const { return bandPlanStatus_.text(); }
@@ -246,6 +265,14 @@ public:
     Q_INVOKABLE bool followExternalTrunk(const QString& protocol, const QString& system, int port, int group);
     Q_INVOKABLE bool followTrunkSystem(const QString& system,int group,const QUrl& channelMap);
     Q_INVOKABLE bool recordBank(bool enabled,int count,double spacing,const QString& mode);
+    QVariantMap dualStatus() const;
+    Q_INVOKABLE bool captureDual(const QUrl& path);
+    Q_INVOKABLE void cancelDual();
+    Q_INVOKABLE bool armTrigger(int track,int edge,double threshold,int widthUs,int holdMs,bool single);
+    Q_INVOKABLE void stopTrigger();
+    Q_INVOKABLE QVariantMap triggerView(double cursor,int zoom) const;
+    Q_INVOKABLE bool exportTrigger(const QUrl& path);
+    Q_INVOKABLE void cancelTriggerExport();
     Q_INVOKABLE bool armBursts(bool enable,const QString& mode,int margin,int limit);
     Q_INVOKABLE void fetchBroadcastSchedule(bool mirror=false);
     Q_INVOKABLE bool importBroadcastSchedule(const QUrl& file);
@@ -302,6 +329,13 @@ public:
     int demodIndex() const;
     double bandwidthHz() const { return config_.demod.bandwidth_hz; }
     double maxBandwidthHz() const { return maximumBandwidth(tuningLimitRate()); }
+    Q_INVOKABLE double minimumBandwidthHz(const QString& mode,double rate) const {
+        return minimumBandwidth(mode.toStdString(),rate);
+    }
+    double minSplitFraction() const { return kMinSplitFraction; }
+    double maxSplitFraction() const { return kMaxSplitFraction; }
+    double splitStep() const { return kSplitStep; }
+    int bandwidthStepHz() const { return kBandwidthStepHz; }
     bool deemphasis() const { return config_.audio.deemphasis; }
     double volume() const { return config_.audio.volume; }
     double squelchDb() const { return activeVfo() ? config_.auxiliary(activeVfo()).squelch_db : config_.audio.squelch_db; }
@@ -332,9 +366,13 @@ public:
     double fftLoad() const { return lastStats_.fftLoadPercent; }
     double ringFill() const { return lastStats_.ringFillPercent; }
     double droppedSamples() const { return static_cast<double>(lastStats_.samplesDropped); }
+    qulonglong sourceOverflows() const { return lastStats_.sourceOverflows; }
+    const EngineStats& receiverStats() const { return lastStats_; }
+    std::vector<PluginHealth> workerStats() const;
     bool gpuFftActive() const { return lastStats_.gpuFft; }
     int bankChannels() const { return lastStats_.bankChannels; }
     std::uint64_t spectrumFrames() const { return lastStats_.spectrumFrames; }
+    std::uint64_t skippedFftWindows() const { return lastStats_.skippedFftWindows; }
     std::uint64_t spectrumQueueDropped() const { return lastStats_.spectrumQueueDropped; }
     std::uint64_t mixDroppedFrames() const { return lastStats_.mixDroppedFrames; }
     double audioUnderruns() const { return static_cast<double>(lastStats_.audioUnderruns); }
@@ -345,6 +383,9 @@ public:
     Q_INVOKABLE bool openSharpPanel(const QUrl& plugin, const QUrl& dependencies);
     QString sharpStatus() const {return sharpStatus_;}
     QString pluginSummary() const { return pluginSummary_; }
+    QVariantList pluginCatalog() const;
+    bool pluginScanBusy() const { return pluginScanBusy_; }
+    Q_INVOKABLE bool setPluginEnabled(const QString& file,bool enable);
     QString configPath() const { return configPath_; }
     QString logPath() const { return logPath_; }
     double dbMin() const { return config_.display.db_min; }
@@ -413,6 +454,7 @@ public:
     Q_INVOKABLE void stopTransmitter();
     Q_INVOKABLE bool armPtt(bool enable);
     Q_INVOKABLE bool armRemotePtt(const QVariantMap& options);
+    Q_INVOKABLE void invalidatePtt();
     bool triggerRemotePtt();
     Q_INVOKABLE bool pressPtt(const QVariantMap& options);
     Q_INVOKABLE void releasePtt();
@@ -425,7 +467,7 @@ public:
     Q_INVOKABLE void stopRigControl();
     QVariantList bookmarks() const;
     bool scanning() const { return scanning_; }
-    QString scanStatus() const { return scanStatus_.text(); }
+    QString scanStatus() const;
     bool scanRecordOnHit() const { return config_.scan.recordOnHit; }
     void setScanRecordOnHit(bool enabled) { if (config_.scan.recordOnHit!=enabled) { config_.scan.recordOnHit=enabled; scheduleSave(); emit scanningChanged(); } }
     double scanHoldSeconds() const { return config_.scan.holdSeconds; }
@@ -436,6 +478,8 @@ public:
     double playbackPosition() const { return lastStats_.positionSeconds; }
     double playbackDuration() const { return lastStats_.durationSeconds; }
     QString playbackIqStatus() const;
+    QString sourceWarning() const;
+    QString configWarning() const { return uiText(configWarning_.c_str()); }
     QString uiLanguage() const { return QString::fromStdString(config_.display.language); }
     double uiScale() const { return config_.display.ui_scale; }
     QString uiFontFamily() const;
@@ -450,6 +494,7 @@ public:
     QVariantList powerReferencePoints() const;
     QVariantMap devicePanel() const;
     Q_INVOKABLE bool measurePowerReference(double referenceDbm);
+    Q_INVOKABLE bool measurePowerReferenceWithDetails(double referenceDbm,const QVariantMap& details);
     Q_INVOKABLE void clearPowerReferences();
     int activeVfo() const { return config_.hasVfo(selectedVfo_) ? selectedVfo_ : 0; }
     double activeFrequency() const { return activeVfo() ? config_.auxiliary(activeVfo()).frequency : tunedFrequency(); }
@@ -458,8 +503,8 @@ public:
     QString activeModeName() const;
     QVariantMap ifOptions() const;
     Q_INVOKABLE bool setIfOption(const QString& key, const QVariant& value);
-    Q_INVOKABLE bool editIfNotch(int index, double offsetHz, double widthHz, double depthDb);
-    Q_INVOKABLE bool removeIfNotch(int index);
+    Q_INVOKABLE bool editIfNotch(int index, double offsetHz, double widthHz, double depthDb, const QString& token = {});
+    Q_INVOKABLE bool removeIfNotch(int index, const QString& token = {});
     Q_INVOKABLE void clearIfNotches();
     int analysisInput() const;
     void setAnalysisInput(int id);
@@ -543,6 +588,10 @@ public:
     Q_INVOKABLE bool setSetting(const QString& key, const QVariant& value);
     Q_INVOKABLE bool setRecordingDirectory(const QUrl& url);
     Q_INVOKABLE bool applySecondaryFrequency(const QString& text);
+    int bandCount() const {return int(bandPlan_.entries().size());}
+    bool bandTransferActive() const {return bool(bandWrite_);}
+    Q_INVOKABLE bool requestBandTransfer(const QUrl& url,bool importing);
+    Q_INVOKABLE bool cancelBandTransfer();
     Q_INVOKABLE bool importBandPlan(const QUrl& url);
     Q_INVOKABLE bool exportBandPlan(const QUrl& url);
     Q_INVOKABLE void clearBandPlan();
@@ -550,12 +599,17 @@ public:
     Q_INVOKABLE void seekPlayback(double seconds);
     Q_INVOKABLE void saveNow();
     Q_INVOKABLE void copyDiagnostics();
+    QVariantMap receiverCheck() const;
+    Q_INVOKABLE QVariantMap densityMeasurement(bool enabled, double threshold, double mask, double seconds, bool reset);
+    Q_INVOKABLE bool saveReceiverCheck(const QUrl& file) const;
+    Q_INVOKABLE void copyReceiverCheck() const;
     Q_INVOKABLE void openConfigFolder();
     Q_INVOKABLE void openLogFolder();
     Q_INVOKABLE bool applyCenterFrequency(const QString& text);
     Q_INVOKABLE bool applyTunedFrequency(const QString& text);
     Q_INVOKABLE QString formatFrequency(double hz) const;
     Q_INVOKABLE void setDiagnosticsActive(bool active);
+    bool deviceRefreshBusy() const {return deviceRefreshing_;}
     Q_INVOKABLE void refreshDevices();
     Q_INVOKABLE bool configureRtlTcp(const QString& host, int port, const QString& rate,
                                      double gain, int ppm, bool tunerAgc);
@@ -571,9 +625,11 @@ public:
     QVariantMap replayState() const;
     Q_INVOKABLE void enableReplay(bool enable);
     Q_INVOKABLE bool saveReplay();
+    Q_INVOKABLE void cancelReplayExport();
     Q_INVOKABLE void playReplay();
     Q_INVOKABLE bool setDailyIqSchedule(int minute, int seconds);
     Q_INVOKABLE bool configureDaily(int minute,int seconds,const QString& frequency,int weekdays);
+    Q_INVOKABLE QString previewScheduleOverlap(const QString& start,const QString& end,int minute,int seconds,int days) const;
     Q_INVOKABLE bool scheduleUtcWindow(const QString& start,const QString& end,const QString& frequency);
     Q_INVOKABLE void cancelUtcWindow();
     Q_INVOKABLE bool setDecoderPort(int port);
@@ -602,7 +658,9 @@ public:
     Q_PROPERTY(QVariantMap scanOptions READ scanOptions NOTIFY scanningChanged)
     QVariantMap scanOptions() const;
     Q_INVOKABLE bool configureScanRange(const QString& start, const QString& end, const QString& step);
-    static bool parseFrequency(const QString& text, double* hz);
+    enum class Unitless { Frequency, Hz };
+    static bool parseFrequency(const QString& text, double* hz, Unitless units = Unitless::Frequency);
+    Q_INVOKABLE QString frequencyPreview(const QString& text, bool step) const;
     static bool normalizeRemoteAddress(const QString& text, QString* normalized);
 
 signals:
@@ -635,8 +693,11 @@ signals:
     void statsChanged();
     void signalChanged();
     void diagnosticsChanged();
+    void pluginCatalogChanged();
     void settingsChanged();
     void bandPlanChanged();
+    void bandTransferChanged();
+    void powerCalibrationChanged();
     void sharpStatusChanged();
     void satelliteCatalogChanged();
     void aptOrbitReady(unsigned norad, const QString& utc, const QVariantMap& result);
@@ -651,7 +712,7 @@ private:
     void rememberSourceCenter();
     QString soapyDriverFilter() const;
     void syncFrontendFormat(double previousRate, bool previouslyReady);
-    std::unique_ptr<ISampleSource> createFileSource(bool paced=true) const;
+    std::unique_ptr<ISampleSource> createFileSource(bool paced=true, std::optional<double>* recordedCenter=nullptr) const;
     void launchOverview();
     void initSchedules();
     bool saveSchedule(const QByteArray& bytes,const QString& description);
@@ -660,7 +721,11 @@ private:
     void applyRecordingOptions();
     void initializeRecordingTimers();
     void dailyTick();
-    void finishDaily(const QString& message);
+    void dailyTickAt(qint64 ms);
+    std::string recordingSourceKey() const;
+    QVariantList recordingJobs() const;
+    QString scheduleOverlap() const;
+    void finishDaily(const QString& message, const char* state="cancelled");
     void cancelDailyForSourceChange();
     std::pair<std::string,int> calibrationProfile() const;
     bool powerConditionsMatch() const;
@@ -670,18 +735,20 @@ private:
         std::pair<std::string,int> profile;
         qint64 hz{};
         int vfo{}, mode{};
-        double bandwidth{}, center{}, ppm{}, referenceDbm{}, sum{};
-        unsigned readings{};
-        quint64 samples{}, drops{}, generation{};
+        double bandwidth{}, center{}, ppm{}, referenceDbm{};
+        PowerReference point;
+        int validDays=365;
+        quint64 gaps{}, drops{}, overflows{}, generation{},revision{};
         QElapsedTimer clock;
     };
     std::optional<PowerMeasurement> powerMeasurement_;
+    qint64 nextCurveCheck_=0;
     void initializeCat();
     void updateRecordingTimers();
     void destroyEngine();
     void applyDemodParams();
     double modeDefaultBandwidth(int index) const;
-    bool applyChannel(int id, bool reportError);
+    bool applyChannel(int id, bool reportError, bool deferRoutes=false);
     void updateAudioRoutesAfterRemoval();
     bool applySecondaryParams(bool reportError = false);
     void applyDisplaySettings();
@@ -701,7 +768,6 @@ private:
     void refreshDiagnostics();
     void loadPlugins();
     void handleFrame(const std::shared_ptr<const SpectrumFrame>& frame);
-    void processBursts(const SpectrumFrame& frame);
     void clearBursts();
     void pollTrunk(); void clearTrunk();
     void postFrame(SpectrumFrameLease frame, std::uint64_t generation);
@@ -709,9 +775,20 @@ private:
     void advanceScan();
     bool validateScanRange();
     void refreshDeviceCapabilities();
+    struct DeviceScan {
+        std::vector<SoapyDeviceInfo> found;
+        SoapyCapabilities caps;
+        std::string error,capError;
+        bool probed=false;
+    };
+    static DeviceScan discover(const QString& driver,const QString& remote,const std::string& args,unsigned channel,bool probe);
+    void applyDeviceScan(DeviceScan scan);
+    void fitSelectedDevice();
     void enumerateDevices();
     void prepareSelectedDevice(bool resetControls = true);
-    std::string gainBandKey() const;
+    std::string gainBandKey(double hz) const;
+    std::string gainBandKey() const { return gainBandKey(centerFrequency()); }
+    void reportSourceFailure();
     void rememberBandGain();
     void restoreBandGain();
     void fitDeviceTuning();
@@ -724,15 +801,25 @@ private:
     void setViewport(double storedZoom, double requestedOffset);
     void ensureTuneVisible();
     QVariantList audioOutputs_;
+    bool audioRefreshing_=false,deviceRefreshing_=false;
+    std::uint64_t deviceRequest_=0;
+    QString notchEditToken() const;
+    std::uint64_t notchRevision_ = 0;
     int selectedVfo_ = 0;
     bool applyActivePreset(double frequency, const std::string& mode, double bandwidth);
-    bool tuneTo(double hz);
+    bool changeCenter(double hz, std::optional<double> target, const DemodConfig& desired);
+    bool tuneTo(double hz, const DemodConfig* preset=nullptr);
     DemodParams demodParamsFromConfig() const;
     bool prepareRecording();
     QString recordingFilePath(const QString& prefix, double frequency) const;
     AppConfig config_;
     IqProcessing playbackInputProcessing_;
+    quint64 bandRevision_=0;
     BandPlan bandPlan_;
+    std::shared_ptr<std::atomic<BandPlan::WriteState>> bandWrite_;
+    QStringList workspaceNames_;
+    void refreshWorkspaceNames();
+    std::shared_ptr<std::atomic_bool> workspaceScan_;
     BroadcastSchedule broadcasts_;
     NearbyStations* nearby_ = nullptr;
     QString scheduleStatus_,overview_;
@@ -743,11 +830,19 @@ private:
     QVariantList downlinks_;
     QString catalogStatus_;
     QTimer broadcastClock_;
-    BurstDetector burstDetector_;
-    struct Captured { double hz,began,seen; };
-    std::map<int,Captured> burstChannels_;
-    QElapsedTimer burstTime_;
-    bool burstArmed_=false; QString burstMode_="NFM"; int burstMargin_=18,burstMax_=3,burstCount_=0;
+    void pollDual();
+    std::shared_ptr<CoherentCapture> dual_;
+    QString dualPath_,dualMessage_;
+    QElapsedTimer dualTimer_;
+    bool dualSaving_=false;
+    std::uint64_t dualRevision_=0;
+    std::shared_ptr<IqTrigger> trigger_;
+    std::shared_ptr<const TriggerClip> triggerClip_;
+    std::shared_ptr<std::atomic_bool> triggerCancel_;
+    QString triggerResult_;
+    std::shared_ptr<BurstCapture> burstWorker_;
+    BurstCapture::Status lastBurst_;
+    bool burstArmed_=false;
     double burstCenter_=0;
     QNetworkReply* trunkEvents_ = nullptr;
     QElapsedTimer trunkEventClock_;
@@ -756,15 +851,17 @@ private:
     std::unique_ptr<ReceiverEngine> voiceEngine_;
     bool voiceExternal_=false;
     double trunkHome_=0;
-    int trunkControl_=-1,trunkVoice_=-1,trunkGroup_=0; uint64_t lastGrant_=0,voiceFrames_=0;
+    int trunkControl_=-1,trunkVoice_=-1,trunkGroup_=0; uint64_t lastGrant_=0,voiceFrames_=0,missedGrants_=0;
     double voiceHz_=0,trunkCenter_=0; QString trunkStatus_; QElapsedTimer grantAge_;
     QFutureWatcher<QString> bankJob_; std::shared_ptr<std::atomic_bool> bankCancel_; QString bankStatus_;
     std::shared_ptr<std::atomic_bool> overviewCancel_;
     UiStatus bandPlanStatus_{"使用内置常用频段参考"};
     QString configDirectory_, logDirectory_, configPath_, logPath_;
     PluginManager pluginManager_;
+    bool pluginScanBusy_=false;
     std::shared_ptr<ReceiverBroadcast> feeds_ = std::make_shared<ReceiverBroadcast>();
     UdpMonitor udpMonitor_;
+    const std::uint64_t receiverId_=newReceiverId();
     std::unique_ptr<ReceiverEngine> engine_;
     QPointer<SpectrumItem> spectrumItem_;
     QTimer statsTimer_, saveTimer_, diagnosticsTimer_, spectrumTimer_, scanTimer_;
@@ -792,10 +889,12 @@ private:
     EngineStats lastStats_;
     bool replayEnabled_=false;
     QString replayFile_;
+    std::shared_ptr<std::atomic_bool> replayCancel_;
     std::vector<SoapyDeviceInfo> devices_;
     SoapyCapabilities deviceCapabilities_;
     SoapyFrontendSettings deviceFrontend_;
     int deviceIndex_ = -1;
+    double requestedCenterHz_=0,requestedGainDb_=0,requestedPpm_=0;
     UiStatus deviceStatus_{"尚未搜索设备"};
     QString remoteAddress_;
     QVariantList frontendInputs_;
@@ -812,7 +911,8 @@ private:
     qint64 scanFrameAt_ = 0;
     float scanNoiseDb_ = -200;
     bool quietScanChannel(double hz, double width) const;
-    std::uint64_t scanReading_ = 0;
+    std::uint64_t scanReading_ = 0, scanUndecided_ = 0;
+    double scanUndecidedHz_ = 0;
     UiStatus scanStatus_{"选择收藏或频段后启动扫描"};
     ScanPolicy scanPolicy_;
     QElapsedTimer scanClock_;
@@ -822,9 +922,11 @@ private:
     quint64 historySamples_=0;
     QElapsedTimer historyClock_;
     double signalDbfs_ = -120.0;
-    QString statsText_, diagnosticsText_, logText_, pluginSummary_, initialWarning_, recordingStatus_;
+    QString statsText_, diagnosticsText_, logText_, pluginSummary_, sourceOpenError_, recordingStatus_;
+    std::string configWarning_;
+    std::optional<double> sigmfRecordedCenter_;
     QTimer iqScheduleTimer_, iqLimitTimer_, dailyTimer_;
-    struct DailyRun { bool wasRunning, tuned=false, recording=false; double center,offset,view; quint64 generation, baseline=0; QElapsedTimer age; double targetHz=0; qint64 deadlineMs=0; };
+    struct DailyRun { bool wasRunning, tuned=false, recording=false; double center,offset,view; quint64 generation, baseline=0; QElapsedTimer age; double targetHz=0; qint64 deadlineMs=0; bool once=false; std::string id; };
     std::optional<DailyRun> daily_;
     std::unique_ptr<CatSerial> cat_;
     QStringList catPorts_;
@@ -843,16 +945,23 @@ private:
     std::atomic<bool> txCancel_{false};
     enum class Ptt { Idle, Armed, Starting, Keyed, Stopping };
     Ptt ptt_ = Ptt::Idle;
-    QVariantMap remotePttOptions_;
+    struct RemotePttGrant;
+    std::shared_ptr<RemotePttGrant> remotePtt_;
+    std::chrono::steady_clock::time_point remotePttDeadline_;
+    QTimer remotePttTimer_;
+    bool checkRemotePtt(bool lockInputs);
+    friend struct ControllerTestAccess;
     SerialPort paddlePort_;
     QTimer paddleTimer_;
     QString paddleName_;
     std::shared_ptr<std::atomic_uint> paddleContacts_=std::make_shared<std::atomic_uint>(0);
     quint64 txGeneration_ = 0;
     bool txBusy_ = false;
-    bool beginTransmitter(const QString& output, const QVariantMap& options);
+    bool beginTransmitter(const QString& output, const QVariantMap& options,
+                          std::shared_ptr<RemotePttGrant> grant = {});
     QString txStatus_, pendingTxFile_, lastTxFile_;
     int effectRoute_ = -1;
+    bool lastEffectBypass_=false;
     std::array<std::shared_ptr<VstEffect>, kMaxVfos + 1> audioEffects_;
     std::array<QString, kMaxVfos + 1> effectPaths_;
     void clearChannelEffect(int id);
@@ -878,6 +987,7 @@ private:
     QElapsedTimer afClock_;
     int pendingIqLimit_ = 0;
     SpectrumFrameCoalescer frameCoalescer_;
+    std::atomic<std::shared_ptr<SpectrumDensity>> density_;
     std::atomic<bool> shuttingDown_{false};
     std::uint64_t engineGeneration_ = 0;
     QString lastReportedEngineError_;

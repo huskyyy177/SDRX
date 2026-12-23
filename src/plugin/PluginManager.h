@@ -1,6 +1,7 @@
 #pragma once
 
 #include "plugin/PluginApi.h"
+#include "plugin/PluginWorker.h"
 #include "core/Vfo.h"
 #include <array>
 
@@ -34,11 +35,21 @@ public:
     PluginManager& operator=(const PluginManager&) = delete;
 
     std::size_t scan(const std::filesystem::path& directory);
-    std::size_t scanIsolated(const std::filesystem::path& directory);
+    std::size_t scanIsolated(const std::filesystem::path& directory,const std::vector<std::string>& disabled={});
+    void swapIsolated(PluginManager& next); // receiver stopped
+    struct Entry {
+        std::string file,description,state;
+        unsigned capabilities=0;
+        std::vector<std::string> modes;
+        bool enabled=true;
+    };
+    const std::vector<Entry>& inventory() const {return inventory_;}
+    const std::string& scanError() const {return scanError_;}
     struct Mode { std::string id; double bandwidth; };
     std::vector<Mode> modes() const;
+    bool faulted() const {return faulted_;} // isolated helper only
     bool hasIfProcessors() const { return hasIf_; } // Fixed between scans.
-    bool processDsp(const sdrx_channel_block& block,float* iq,float* mono);
+    bool processDsp(const sdrx_channel_block& block,float* iq,float* mono,bool filters=true);
     bool processAudio(float* samples, std::size_t frames, bool skipDemoAgc = false);
     void reset();
     void resetAudio();
@@ -49,6 +60,7 @@ public:
     const std::vector<PluginInfo>& plugins() const { return infos_; }
     std::size_t processorCount() const { return processors_.size(); }
     std::string summary() const;
+    std::vector<PluginHealth> health() const;
 
 private:
     struct Library {
@@ -71,8 +83,11 @@ private:
         std::array<bool, kMaxVfos> failed{};
         std::array<std::string, kMaxVfos> text;
     };
-    std::unique_ptr<PluginWorker> worker_;
-    std::array<std::string, kMaxVfos> workerText_;
+    std::vector<std::unique_ptr<PluginWorker>> workers_,observers_;
+    std::vector<std::string> failedLoads_;
+    std::vector<Entry> inventory_;
+    std::string scanError_;
+    bool isolated_=false,faulted_=false;
     std::vector<Decoder> decoders_;
     struct Stage {
         const sdrx_channel_dsp_desc* desc;

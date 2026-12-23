@@ -68,6 +68,18 @@ ColumnLayout {
                     font.pixelSize: Theme.bodySize + 2 * Theme.uiScale; opacity: enabled ? 1 : 0.55
                 }
             }
+            FieldLabel {
+                objectName: "deviceReadback"
+                Layout.fillWidth: true; wrapMode: Text.Wrap
+                visible: app.sourceIndex === 2 && root.pageIndex === 0
+                readonly property var r: visible ? app.receiverCheck : ({})
+                text: !visible ? "" : (r.loHz === undefined ? r.status :
+                    "LO " + app.formatFrequency(r.loHz) + "   Δ " + Math.round(r.offsetHz) + " Hz"
+                    + (r.agc ? "   AGC" : r.gainDb === undefined ? "" : "   " + r.gainDb + " dB")
+                    + "\n" + app.formatFrequency(r.lowerHz) + " – " + app.formatFrequency(r.upperHz)
+                    + "\n" + (r.lastBlockUtc ? r.lastBlockUtc.slice(11,23) + " UTC" : r.status))
+                font.pixelSize: Theme.smallSize
+            }
         }
     }
     SegmentedControl {
@@ -101,9 +113,9 @@ ColumnLayout {
                 NumberField {
                     objectName: "bandwidthInput"
                     Layout.fillWidth: true
-                    from: Math.max(1, Math.floor(Math.min(app.sampleRate * 0.4, root.currentMode === "CW" || root.currentMode === "RAW" ? 100 : (root.currentMode === "USB" || root.currentMode === "LSB" ? 500 : 1500))))
+                    from: Math.max(1, Math.floor(app.minimumBandwidthHz(root.currentMode, app.sampleRate)))
                     to: Math.max(from, Math.floor(app.maxBandwidthHz))
-                    stepSize: 100; value: Math.round(app.activeBandwidth)
+                    stepSize: app.bandwidthStepHz; value: Math.round(app.activeBandwidth)
                     onValueModified: app.activeBandwidth = value
                 }
                 FieldLabel { text: "Hz" }
@@ -235,7 +247,7 @@ ColumnLayout {
                 rate: app.waterfallRate
                 onRateSelected: function(rate) { app.waterfallRate = rate }
             }
-            LabeledSlider { Layout.fillWidth: true; label: qsTranslate("SDRX", "频谱占比"); valueText: Math.round(app.splitFraction * 100) + "%"; from: 0.2; to: 0.8; value: app.splitFraction; onMoved: app.splitFraction = value }
+            LabeledSlider { Layout.fillWidth: true; label: qsTranslate("SDRX", "频谱占比"); valueText: Math.round(app.splitFraction * 100) + "%"; from: app.minSplitFraction; to: app.maxSplitFraction; stepSize: app.splitStep; value: app.splitFraction; onMoved: app.splitFraction = value }
             FlatButton { Layout.fillWidth: true; label: app.waterfallPaused ? qsTranslate("SDRX", "继续瀑布") : qsTranslate("SDRX", "暂停瀑布"); checked: app.waterfallPaused; onClicked: app.waterfallPaused = !app.waterfallPaused }
             FlatButton { Layout.fillWidth: true; label: qsTranslate("SDRX", "显示设置"); ghost: true; onClicked: root.settingsRequested(1) }
         }

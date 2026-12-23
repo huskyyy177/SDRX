@@ -160,25 +160,37 @@ void echoUpdate(const cf32* history, cf32* weights, std::size_t n, cf32 delta) {
     }
     if (norm > 1) { const float scale = 1/std::sqrt(norm); for (std::size_t i=0; i<n; ++i) weights[i] *= scale; }
 }
-void spectrumDb(const cf32* in, float* history, float* db, float* raw, std::size_t n,
-                double scale, float attack, float decay, bool smooth) {
+SpectrumPeak spectrumDb(const cf32* in, float* history, float* db, float* raw, std::size_t n,
+                        double scale, float attack, float decay, bool smooth) {
+    SpectrumPeak peak;
     for (std::size_t i=0; i<n; ++i) {
         const double re=in[i].real(), im=in[i].imag(), power=(re*re+im*im)*scale;
         const double keep = smooth ? (power >= history[i] ? attack : decay) : 0.;
         const double avg = smooth ? keep*history[i] + (1.-keep)*power : power;
         history[i] = float(avg);
         db[i] = float(powerToDb(avg));
+        peak.include(db[i], i);
         if (raw) raw[i] = float(powerToDb(power));
     }
+    return peak;
+}
+void mergePeaks(float* held, const float* incoming, std::size_t n) {
+    for (std::size_t i = 0; i < n; ++i)
+        if (std::isfinite(incoming[i]) && (!std::isfinite(held[i]) || incoming[i] > held[i]))
+            held[i] = incoming[i];
 }
 }
 const StreamKernels& scalarStreams() {
     static const StreamKernels kernels{mix, detect, fm, filter, gate, pack, split, mixAudio, scale, matrix, monitor, energy, wiener, window<cf32>, window<float>, overlap<cf32>, overlap<float>, addPower, audioPower,
-        estimateNoise, conjugateGain, spectralGate, fmReplica, subtractRotated, echoOutput, echoUpdate, spectrumDb};
+        estimateNoise, conjugateGain, spectralGate, fmReplica, subtractRotated, echoOutput, echoUpdate, spectrumDb, mergePeaks};
     return kernels;
 }
 const StreamKernels& streamKernels() {
+#ifdef SDRX_SCALAR_ONLY
+    return scalarStreams();
+#else
     static const auto& kernels = cpuHasAvx2() ? avx2Streams() : scalarStreams();
     return kernels;
+#endif
 }
 } // namespace sdrx::detail

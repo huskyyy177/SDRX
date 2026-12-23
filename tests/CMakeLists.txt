@@ -1,6 +1,6 @@
 # Keep the test processor out of the application's plugin search path.
 add_executable(sdrx_spectrum_bench EXCLUDE_FROM_ALL "${CMAKE_SOURCE_DIR}/tools/spectrum_bench.cpp")
-target_link_libraries(sdrx_spectrum_bench PRIVATE sdrx_core)
+target_link_libraries(sdrx_spectrum_bench PRIVATE sdrx_core FFTW3::fftw3f)
 set_target_properties(sdrx_spectrum_bench PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 
 add_library(sdrx_test_gain MODULE test_gain_plugin.c)
@@ -14,6 +14,11 @@ add_executable(sdrx_rx_replay "${CMAKE_SOURCE_DIR}/tools/rx_replay.cpp")
 target_link_libraries(sdrx_rx_replay PRIVATE sdrx_core)
 set_target_properties(sdrx_rx_replay PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 
+add_library(sdrx_test_slow MODULE test_slow_plugin.cpp)
+target_include_directories(sdrx_test_slow PRIVATE "${CMAKE_SOURCE_DIR}/src/plugin")
+target_compile_definitions(sdrx_test_slow PRIVATE SDRX_PLUGIN_BUILD)
+set_target_properties(sdrx_test_slow PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fixture-plugins/$<CONFIG>")
+add_executable(sdrx_test_decoder decoder_tail.cpp)
 add_executable(sdrx_tests
     test_workflows.cpp
     test_workbench.cpp
@@ -54,6 +59,8 @@ target_compile_definitions(sdrx_tests PRIVATE
     SDRX_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data"
     SDRX_DEMO_WAV="${CMAKE_SOURCE_DIR}/demo/demo_nfm_240k.wav"
     SDRX_DEMO_PLUGIN="$<TARGET_FILE:demo_agc>"
+    SDRX_TEST_DECODER="$<TARGET_FILE:sdrx_test_decoder>"
+    SDRX_TEST_SLOW_PLUGIN="$<TARGET_FILE:sdrx_test_slow>"
     SDRX_TEST_GAIN_PLUGIN="$<TARGET_FILE:sdrx_test_gain>"
 )
 
@@ -61,11 +68,15 @@ set_target_properties(sdrx_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
 )
 
-add_dependencies(sdrx_tests sdrx sdrx_test_gain)
+add_dependencies(sdrx_tests sdrx sdrx_test_gain sdrx_test_decoder sdrx_test_slow)
 
 add_test(NAME sdrx_tests COMMAND sdrx_tests)
 add_test(NAME sdrx_controller_tests COMMAND sdrx --self-test -platform offscreen)
-set_tests_properties(sdrx_tests sdrx_controller_tests PROPERTIES TIMEOUT 120)
+set_tests_properties(sdrx_tests sdrx_controller_tests PROPERTIES TIMEOUT 240)
+if(SDRX_REQUIRE_BUNDLED)
+    add_test(NAME sdrx_runtime_manifest COMMAND "${CMAKE_COMMAND}" "-DROOT=$<TARGET_FILE_DIR:sdrx>"
+        "-DMODULE=${CMAKE_BINARY_DIR}/bin/lib/SoapySDR/modules${SOAPY_SDR_ABI_VERSION}/rtlsdrSupport.dll" "-DPROJECT_ROOT=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/Runtime.cmake")
+endif()
 
 add_test(NAME sdrx_workbench_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/native-workbench-ui" --verify-native-radio -platform offscreen)
 set_tests_properties(sdrx_workbench_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QUICK_BACKEND=software")
@@ -74,8 +85,49 @@ if(WIN32)
     set_property(TEST sdrx_workbench_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
 endif()
 
+add_test(NAME sdrx_analysis_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/analysis-ui" --verify-analysis -platform offscreen)
+set_tests_properties(sdrx_analysis_ui PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QUICK_BACKEND=software")
 add_test(NAME sdrx_receiver_settings_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/receiver-settings-ui" --verify-receiver-settings -platform offscreen)
 set_tests_properties(sdrx_receiver_settings_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_property(TEST sdrx_receiver_settings_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    set_property(TEST sdrx_receiver_settings_ui sdrx_analysis_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    # The software Qt Quick backend skips QQuickRhiItem and never uploads rows.
+    add_test(NAME sdrx_waterfall_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/waterfall-ui" --verify-waterfall -platform offscreen)
+    set_tests_properties(sdrx_waterfall_ui PROPERTIES TIMEOUT 30
+        ENVIRONMENT "QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=d3d11;QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+endif()
+
+# Without windeployqt the executable still has app-local Qt DLLs. Qt
+# resolves its prefix there, so PATH alone does not locate the kit plugins.
+if(WIN32 AND NOT SDRX_DEPLOY_QT)
+    get_target_property(sdrx_test_qmake Qt6::qmake IMPORTED_LOCATION)
+    get_filename_component(sdrx_test_bin "${sdrx_test_qmake}" DIRECTORY)
+    get_filename_component(sdrx_test_qt "${sdrx_test_bin}" DIRECTORY)
+    set_property(TEST sdrx_tests sdrx_controller_tests sdrx_workbench_ui sdrx_receiver_settings_ui sdrx_analysis_ui sdrx_waterfall_ui
+        APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:${sdrx_test_bin}"
+        "QT_PLUGIN_PATH=path_list_prepend:${sdrx_test_qt}/plugins"
+        "QML_IMPORT_PATH=path_list_prepend:${sdrx_test_qt}/qml")
+endif()
+
+target_compile_definitions(sdrx_tests PRIVATE
+    SDRX_REQUIRE_BUNDLED=$<BOOL:${SDRX_REQUIRE_BUNDLED}>
+    SDRX_REQUIRE_LOCAL_FIXTURES=$<BOOL:${SDRX_REQUIRE_LOCAL_FIXTURES}>)
+if(WIN32)
+    # The fixture host gets its own application directory. Never put fake
+    # codecs in the receiver, the plugin directory or the installation.
+    set(fault_dir "${CMAKE_CURRENT_BINARY_DIR}/codec-faults/$<CONFIG>")
+    add_library(sdrx_broken_codec MODULE bad_codec.cpp)
+    add_library(sdrx_wrong_abi MODULE bad_codec.cpp)
+    target_compile_definitions(sdrx_wrong_abi PRIVATE WRONG_ABI=1)
+    set_target_properties(sdrx_broken_codec PROPERTIES OUTPUT_NAME sdrx_dvoice)
+    set_target_properties(sdrx_wrong_abi sdrx_broken_codec PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${fault_dir}")
+    add_executable(sdrx_codec_faults codec_faults.cpp)
+    target_link_libraries(sdrx_codec_faults PRIVATE sdrx_core Qt6::Core)
+    set_target_properties(sdrx_codec_faults PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${fault_dir}")
+    add_dependencies(sdrx_codec_faults sdrx_wrong_abi sdrx_broken_codec)
+    add_dependencies(sdrx_tests sdrx_codec_faults)
+    add_test(NAME sdrx_codec_faults COMMAND sdrx_codec_faults)
+    set_tests_properties(sdrx_codec_faults PROPERTIES TIMEOUT 10
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:sdrx>")
 endif()

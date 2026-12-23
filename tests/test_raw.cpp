@@ -140,16 +140,24 @@ TEST_CASE("RAW reads detect post open truncation", "[raw]") {
 
 TEST_CASE("RAW paced playback cancels and restarts promptly", "[raw]") {
     TemporaryRaw file;
-    file.write(std::vector<std::uint8_t>(4096 * 2));
-    RawIqSource source(file.path(), {1000, 0, "ci8"}, false, true);
+    std::vector<std::uint8_t> bytes(4096 * 2);
+    bytes[2] = 64;
+    file.write(bytes);
+    RawIqSource source(file.path(), {1000, 0, "ci8"}, true, true);
     REQUIRE(source.isOpen());
+    REQUIRE(source.seek(.001));
     auto reader = std::async(std::launch::async, [&] {
-        std::vector<cf32> samples(4096); return source.read(samples.data(), samples.size());
+        std::vector<cf32> samples(4100); return source.read(samples.data(), samples.size());
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     source.requestStop();
     REQUIRE(reader.wait_for(std::chrono::milliseconds(250)) == std::future_status::ready);
     REQUIRE(reader.get() == 0);
+    REQUIRE(source.positionSeconds() == Catch::Approx(.001));
+    REQUIRE(source.start());
+    cf32 resumed;
+    REQUIRE(source.read(&resumed, 1) == 1);
+    REQUIRE(resumed == cf32(.5f, 0.f));
     REQUIRE(source.seek(0)); REQUIRE(source.start());
     source.requestStop();
     cf32 sample; REQUIRE(source.read(&sample, 1) == 0);

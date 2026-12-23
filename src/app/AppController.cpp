@@ -1,15 +1,17 @@
 #include "app/UiText.h"
 #include <set>
 #include "app/AppController.h"
+#include <QTimeZone>
 #include "app/RigControl.h"
 #include "radio/Rotator.h"
 #include "app/CatSerial.h"
 #include "app/AppControllerUtils.h"
 #include "log/Log.h"
-#include "log/Metrics.h"
+#include "audio/VstEffect.h"
 #include "ui/SpectrumItem.h"
 #include "dsp/LiquidDsp.h"
 #include <QClipboard>
+#include <QtConcurrentRun>
 #include <QCoreApplication>
 #include <QDateTime>
 #include "core/RtlTcpSource.h"
@@ -53,9 +55,11 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     configPath_ = QDir(configDirectory_).filePath(QStringLiteral("config.toml"));
     logPath_ = qstr(Log::logFilePath());
     loadConfig();
+    connect(this,&AppController::bandPlanChanged,this,[this]{++bandRevision_;});
     nearby_ = new NearbyStations(configDirectory_, this);
     connect(nearby_, &NearbyStations::labelsChanged, this, &AppController::bandPlanChanged);
     initSchedules();
+    refreshWorkspaceNames();
     connect(&bankJob_,&QFutureWatcher<QString>::finished,this,[this]{bankStatus_=bankJob_.result(); emit statsChanged();});
     const QString bandPath = QDir(configDirectory_).filePath("bandplan.json");
     if (QFileInfo::exists(bandPath)) {
@@ -69,7 +73,7 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     for (auto signal : {&AppController::sourceChanged, &AppController::devicesChanged, &AppController::tuningChanged,
                         &AppController::demodChanged, &AppController::audioChanged, &AppController::displayChanged})
         connect(this, signal, this, &AppController::settingsChanged);
-    config_.display.split_fraction = std::clamp(config_.display.split_fraction, 0.2, 0.8);
+    config_.display.split_fraction = std::clamp(config_.display.split_fraction,kMinSplitFraction,kMaxSplitFraction);
     if (config_.source.wav_path.empty())
         config_.source.wav_path = QDir(QCoreApplication::applicationDirPath()).filePath("demo/demo_nfm_240k.wav").toStdString();
     if (config_.recording_directory.empty())
@@ -80,6 +84,7 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     probeTimer_.setInterval(100);
     probeTimer_.setTimerType(Qt::PreciseTimer);
     connect(&probeTimer_, &QTimer::timeout, this, &AppController::pollProbes);
+    connect(this,&AppController::settingsChanged,this,&AppController::powerCalibrationChanged);
     connect(this, &AppController::settingsChanged, this, &AppController::updateProbeRouting);
     connect(this, &AppController::runningChanged, this, &AppController::updateProbeRouting);
     // Invalidate immediately even when a setting changes and is restored between meter ticks.
@@ -98,7 +103,9 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     saveTimer_.setSingleShot(true); saveTimer_.setInterval(700);
     connect(&saveTimer_, &QTimer::timeout, this, &AppController::saveNow);
     diagnosticsTimer_.setInterval(1000);
-    connect(&diagnosticsTimer_, &QTimer::timeout, this, &AppController::refreshDiagnostics); diagnosticsTimer_.start();
+    connect(&diagnosticsTimer_, &QTimer::timeout, this, [this] {
+        if (diagnosticsActive_ || logText_.isEmpty()) refreshDiagnostics();
+    }); diagnosticsTimer_.start();
     spectrumTimer_.setSingleShot(true); spectrumTimer_.setInterval(80);
     connect(&spectrumTimer_, &QTimer::timeout, this, &AppController::applySpectrumConfig);
     scanClock_.start();
@@ -108,6 +115,12 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     spdlog::info("SDRX {} initialized; config={}", version().toStdString(), configPath_.toStdString());
 }
 AppController::~AppController() {
+    cancelTriggerExport();
+    if (workspaceScan_) *workspaceScan_=true;
+    if (bandWrite_) {
+        auto expected=BandPlan::WriteState::Preparing;
+        bandWrite_->compare_exchange_strong(expected,BandPlan::WriteState::Cancelled);
+    }
     shuttingDown_.store(true);
     if(bankCancel_) *bankCancel_=true; bankJob_.waitForFinished();
     txCancel_ = true; trialCancel_ = true;
@@ -165,6 +178,7 @@ void AppController::setActiveVfo(int index) {
     if (scanning_) setScanning(false);
     if (pass_ && pass_->vfo != index) stopPassTracking();
     selectedVfo_ = index;
+    ++notchRevision_;
     emit settingsChanged();
     emit signalChanged();
 }
@@ -232,11 +246,21 @@ void AppController::setActiveBandwidth(double hz) {
 }
 int AppController::demodIndex() const { return static_cast<int>(demodModes().indexOf(qstr(config_.demod.mode))); }
 void AppController::refreshAudioOutputs() {
-    QVariantList outputs{QVariantMap{{"id", ""}, {"name", uiText("系统默认输出")}}};
-    for (const auto& endpoint : AudioOutput::playbackDevices())
-        outputs.append(QVariantMap{{"id", qstr(endpoint.id)}, {"name", qstr(endpoint.name)}});
-    audioOutputs_ = outputs;
-    emit audioOutputsChanged();
+    if (audioRefreshing_) return;
+    audioRefreshing_=true;
+    if (audioOutputs_.isEmpty()) {
+        audioOutputs_.append(QVariantMap{{"id",""},{"name",uiText("系统默认输出")}});
+        emit audioOutputsChanged();
+    }
+    auto watcher=new QFutureWatcher<std::vector<AudioOutput::Device>>(this);
+    connect(watcher,&QFutureWatcher<std::vector<AudioOutput::Device>>::finished,this,[this,watcher]{
+        watcher->deleteLater();audioRefreshing_=false;
+        QVariantList outputs{QVariantMap{{"id",""},{"name",uiText("系统默认输出")}}};
+        for (const auto& endpoint:watcher->result())
+            outputs.append(QVariantMap{{"id",qstr(endpoint.id)},{"name",qstr(endpoint.name)}});
+        audioOutputs_=outputs;emit audioOutputsChanged();
+    });
+    watcher->setFuture(QtConcurrent::run([]{return AudioOutput::playbackDevices();}));
 }
 QString AppController::audioDevice() const { return qstr(lastStats_.audioDevice); }
 QString AppController::audioError() const { return uiText(lastStats_.audioError.c_str()); }
@@ -257,7 +281,7 @@ QString AppController::rdsStatus() const {
     QStringList af;
     for (auto khz : rds.afKhz) af << QString::number(khz/1000.,'f',1);
     if (!af.empty()) parts << "AF " + af.join(", ") + " MHz";
-    if (rds.clockUtc) parts << "CT " + QDateTime::fromSecsSinceEpoch(*rds.clockUtc, Qt::UTC).toString(Qt::ISODate);
+    if (rds.clockUtc) parts << "CT " + QDateTime::fromSecsSinceEpoch(*rds.clockUtc, QTimeZone::UTC).toString(Qt::ISODate);
     for (const auto& [pi, net] : rds.networks)
         parts << QStringLiteral("EON %1 %2%3").arg(pi,4,16,QChar('0')).arg(qstr(net.ps), net.ta.value_or(false) ? " TA" : "");
     return parts.join(QStringLiteral(" · "));
@@ -279,13 +303,15 @@ void AppController::setFreeTuning(bool value) {
 }
 void AppController::loadConfig() {
     std::string warning; config_ = AppConfig::load(fsPath(configPath_), &warning);
-    initialWarning_ = uiText(warning.c_str()); if (!warning.empty()) spdlog::warn("{}", warning);
+    configWarning_ = warning; if (!warning.empty()) spdlog::warn("{}", warning);
 }
 void AppController::loadPlugins() {
-    pluginManager_.scanIsolated(fsPath(QDir(QCoreApplication::applicationDirPath()).filePath("plugins")));
+    pluginManager_.scanIsolated(fsPath(QDir(QCoreApplication::applicationDirPath()).filePath("plugins")),config_.disabledPlugins);
     pluginSummary_ = uiText(pluginManager_.summary().c_str());
 }
 void AppController::destroyEngine() {
+    cancelDual();
+    stopTrigger();
     rdsAf_ = {};
     if (ptt_ != Ptt::Idle) { releasePtt(); txJob_.waitForFinished(); }
     cancelDailyForSourceChange();
@@ -295,28 +321,32 @@ void AppController::destroyEngine() {
     if (overviewCancel_) *overviewCancel_=true;
     if (!overview_.isEmpty()) { overview_.clear(); emit overviewChanged(); }
     retryTimer_.stop(); reconnectWanted_=false; retryDelay_=1000;
-    replayEnabled_=false;
+    cancelReplayExport(); replayEnabled_=false;
     if (pass_) stopPassTracking();
     probeTimer_.stop();
     stopSnrLog();
     clearProbeReading();
     ++engineGeneration_;
+    density_.store({});
     if (engine_) { engine_->stop(); engine_.reset(); }
     frameCoalescer_.reset();
     if (spectrumItem_) spectrumItem_->clearHistory();
-    running_ = false; lastStats_ = {}; powerHistory_.clear(); historySamples_=0;
+    running_ = false; lastStats_ = {}; lastStats_.receiverId=receiverId_; powerHistory_.clear(); historySamples_=0;
     iqLimitTimer_.stop();
 }
 void AppController::createEngine() {
     destroyEngine(); lastReportedEngineError_.clear();
     playbackInputProcessing_ = {};
-    initialWarning_.clear();
+    sourceOpenError_.clear();
+    sigmfRecordedCenter_.reset();
+    ++notchRevision_;
     deviceCapabilities_ = {};
     deviceFrontend_ = {};
     try {
         std::unique_ptr<ISampleSource> source;
+        std::optional<double> recordedCenter;
         if (sourceIndex() == 1) {
-            source = createFileSource();
+            source = createFileSource(true, &recordedCenter);
         } else if (sourceIndex() == 3) {
             source = std::make_unique<RtlTcpSource>(config_.source.rtlTcp, centerFrequency());
             config_.source.center_frequency = source->info().centerFrequency;
@@ -337,6 +367,9 @@ void AppController::createEngine() {
                 settings.decimation = config_.source.decimation;
                 settings.centerFrequency = centerFrequency(); settings.gain = deviceGain();
                 settings.frequencyCorrection = devicePpm(); settings.automaticGain = hardwareAgc();
+                requestedCenterHz_=settings.centerFrequency;
+                requestedGainDb_=settings.gain;
+                requestedPpm_=settings.frequencyCorrection;
                 settings.directSampling = config_.source.direct_sampling; settings.rtlAgc = config_.source.rtl_agc;
                 settings.offsetTuning = config_.source.offset_tuning; settings.biasTee = config_.source.bias_tee;
                 settings.frequencyShift = config_.source.frequency_shift_enabled ? config_.source.frequency_shift_hz : 0.0;
@@ -379,7 +412,7 @@ void AppController::createEngine() {
         if (sourceIndex() < 2) config_.source.sample_rate = actualRate;
         if (!config_.source.streamDeterminesRate()) fitTuningToRate(actualRate);
         const auto spectrum = spectrumConfig();
-        engine_ = std::make_unique<ReceiverEngine>(std::move(source), spectrum, demodParamsFromConfig(), &pluginManager_);
+        engine_ = std::make_unique<ReceiverEngine>(std::move(source), spectrum, demodParamsFromConfig(), &pluginManager_, receiverId_);
         engine_->setBroadcast(feeds_);
         for (int id = -1; id < kMaxVfos; ++id) engine_->setAudioEffect(audioEffects_[id + 1], id);
         engine_->setAudioDevice(config_.audio.output_id);
@@ -397,11 +430,15 @@ void AppController::createEngine() {
         const auto generation = engineGeneration_;
         engine_->setFrameCallback([this, generation](SpectrumFrameLease frame) { postFrame(std::move(frame), generation); });
         applyDisplaySettings(); if (spectrumItem_) spectrumItem_->clearHistory();
-        if (sourceIndex()==1) launchOverview();
+        if (sourceIndex()==1) {
+            sigmfRecordedCenter_ = recordedCenter;
+            launchOverview();
+        }
     } catch (const std::exception& exception) {
-        const QString message = uiText("信号源打开失败：%1").arg(uiText(exception.what()));
-        initialWarning_ = message;
-        if (sourceIndex() == 2) { deviceStatus_ = {"信号源打开失败：%1", {uiText(exception.what())}}; emit devicesChanged(); }
+        const QString message = uiText("信号源打开失败：%1").arg(uiSourceError(exception.what()));
+        sourceOpenError_ = message;
+        engine_.reset();
+        if (sourceIndex() == 2) { deviceStatus_ = {"信号源打开失败：%1", {uiSourceError(exception.what())}}; emit devicesChanged(); }
         spdlog::error("{}", message.toStdString()); emit errorOccurred(message);
     }
     emit sourceChanged(); emit devicesChanged(); emit tuningChanged(); emit demodChanged(); emit displayChanged(); emit runningChanged(); emit recordingChanged();
@@ -452,7 +489,7 @@ void AppController::updateAudioRoutesAfterRemoval() {
     if (engine_) for (int id=1;id<kMaxVfos;++id) if (!config_.hasVfo(id)) engine_->setVfoOutput(id,{});
     if (engine_) engine_->setMonitorRoute(audioRoute(config_.audio.monitor_route));
 }
-bool AppController::applyChannel(int id, bool reportError) {
+bool AppController::applyChannel(int id, bool reportError, bool deferRoutes) {
     auto& c = config_.auxiliary(id);
     if (!c.enabled) {
         if (selectedVfo_ == id) selectedVfo_ = 0;
@@ -477,12 +514,14 @@ bool AppController::applyChannel(int id, bool reportError) {
     if (p.offsetHz < low || p.offsetHz > high) {
         if (reportError) emit errorOccurred(uiText("VFO %1 的整个通带须位于当前采样窗口内").arg(qstr(vfoName(id))));
         else {
-            engine_->enableChannel(id, false);
-            // Preserve C and later channels at their original RF while the front end tunes away.
-            if (id == 1) {
+            engine_->enableChannel(id, false, daily_.has_value());
+            // A temporary scheduled retune must not delete the operator's routes.
+            if (id == 1 && !daily_) {
                 c.enabled = false;
+                ++notchRevision_;
+                std::erase_if(config_.analysisInputs, [id](const auto& route) { return route.first == id || route.second == id; });
                 if (selectedVfo_ == 1) selectedVfo_ = 0;
-                updateAudioRoutesAfterRemoval();
+                if (!deferRoutes) updateAudioRoutesAfterRemoval();
             }
         }
         return false;
@@ -517,7 +556,7 @@ QVariantMap AppController::activeMeter() const {
             {"decoded", running_ && m.receiving && config_.audio.plugins_enabled ? qstr(pluginManager_.decoderText(activeVfo())) : QString{}}};
 }
 int AppController::addVfo() {
-    for (int id = 1; id < kMaxVfos; ++id) if (!config_.hasVfo(id) && !burstChannels_.contains(id) && id!=trunkVoice_) {
+    for (int id = 1; id < kMaxVfos; ++id) if (!config_.hasVfo(id) && id!=trunkVoice_) {
         if (id == 1) {
             if (!setSetting("secondary.enabled", true)) return -1;
         } else {
@@ -537,6 +576,7 @@ bool AppController::removeVfo(int id) {
     if (id == 1) return setSetting("secondary.enabled", false);
     if (engine_) engine_->removeChannel(id);
     clearChannelEffect(id);
+    ++notchRevision_;
     config_.extraVfos.erase(id); config_.ifSettings[id] = {};
     std::erase_if(config_.analysisInputs, [id](const auto& route) { return route.first == id || route.second == id; });
     if (selectedVfo_ == id) selectedVfo_ = 0;
@@ -547,6 +587,30 @@ bool AppController::applySecondaryFrequency(const QString& text) {
     double hz = 0.0;
     if (!parseFrequency(text, &hz)) { emit errorOccurred(uiText("VFO B 频率格式无效，可输入 100.05 MHz")); return false; }
     return setSetting("secondary.frequency", hz);
+}
+QVariantList AppController::visibleBandLabels(double left,double right,int budget) const {
+    if (!std::isfinite(right-left) || !(right>left) || budget<=0) return {};
+    budget=std::min(200,budget);
+    auto labels=bandPlan_.visible(left,right,budget);
+    if (labels.size()>=budget) return labels;
+    std::set<std::pair<double,double>> seen;
+    for (const auto& item:labels) {
+        const auto band=item.toMap();seen.emplace(band["start"].toDouble(),band["end"].toDouble());
+    }
+    auto add=[&](const QVariantList& rows,bool translate=false) {
+        for (const auto& item:rows) {
+            if (labels.size()>=budget) break;
+            auto band=item.toMap();
+            const double lo=band["start"].toDouble(),hi=band["end"].toDouble();
+            if (lo>=right || (band["marker"].toBool() ? hi<left : hi<=left) || !seen.emplace(lo,hi).second) continue;
+            if (translate) band["name"]=QCoreApplication::translate("SDRX",band["name"].toString().toUtf8().constData());
+            labels.append(band);
+        }
+    };
+    if (nearby_) add(nearby_->labels(left,right));
+    if (labels.size()<budget && broadcasts_.size()) add(broadcasts_.active(QDateTime::currentDateTimeUtc(),left,right));
+    add(BandPlan::referenceLabels(),true);
+    return labels;
 }
 QVariantList AppController::spectrumBandLabels() const {
     // Custom names and presets get the first label lanes. Keep the built-in
@@ -579,7 +643,46 @@ QString AppController::describeBand(double hz) const {
     }
     details.removeDuplicates(); return details.join("  /  ");
 }
+bool AppController::cancelBandTransfer() {
+    if (!bandWrite_) return true;
+    auto expected=BandPlan::WriteState::Preparing;
+    if (!bandWrite_->compare_exchange_strong(expected,BandPlan::WriteState::Cancelled)) return false;
+    bandWrite_.reset();emit bandTransferChanged();return true;
+}
+bool AppController::requestBandTransfer(const QUrl& url,bool importing) {
+    if (!url.isLocalFile() || !cancelBandTransfer()) return false;
+    using State=BandPlan::WriteState;
+    struct Result {BandPlan plan;QString error;};
+    auto token=bandWrite_=std::make_shared<std::atomic<State>>(State::Preparing);
+    auto job=new QFutureWatcher<Result>(this);
+    connect(job,&QFutureWatcher<Result>::finished,this,[this,job,token,importing] {
+        job->deleteLater();
+        if (bandWrite_!=token || token->load()==BandPlan::WriteState::Cancelled) return;
+        auto result=job->result();
+        bandWrite_.reset();
+        if (!result.error.isEmpty()) {
+            emit errorOccurred((importing ? uiText("频段表导入失败：%1") : uiText("频段表导出失败：%1")).arg(result.error));
+        } else if (importing) {
+            bandPlan_=std::move(result.plan);
+            bandPlanStatus_=bandPlan_.empty() ? UiStatus("使用内置常用频段参考") :
+                UiStatus("已导入 %1 个自定义频段",{QString::number(bandCount())});
+            emit bandPlanChanged();
+        }
+        emit bandTransferChanged();
+    });
+    const auto path=url.toLocalFile();
+    const auto target=importing ? QDir(configDirectory_).filePath("bandplan.json") : path;
+    job->setFuture(QtConcurrent::run([path,target,token,importing,plan=importing ? BandPlan{} : bandPlan_]() mutable {
+        Result result{std::move(plan),{}};
+        if (token->load()==State::Cancelled) return result;
+        if (importing && !result.plan.loadFile(path,&result.error)) return result;
+        if (token->load()!=State::Cancelled) result.plan.saveFile(target,&result.error,token.get());
+        return result;
+    }));
+    emit bandTransferChanged();return true;
+}
 bool AppController::importBandPlan(const QUrl& url) {
+    if (!cancelBandTransfer()) return false;
     if (!url.isLocalFile()) { emit errorOccurred(uiText("请选择本地 JSON 或 SDR# XML 频段表")); return false; }
     BandPlan imported; QString error;
     if (!imported.loadFile(url.toLocalFile(),&error) || !imported.saveFile(QDir(configDirectory_).filePath("bandplan.json"),&error)) {
@@ -597,6 +700,7 @@ bool AppController::exportBandPlan(const QUrl& url) {
     return true;
 }
 void AppController::clearBandPlan() {
+    if (!cancelBandTransfer()) return;
     BandPlan empty; QString error;
     if (!empty.saveFile(QDir(configDirectory_).filePath("bandplan.json"),&error)) { emit errorOccurred(uiText("频段表保存失败：%1").arg(error)); return; }
     bandPlan_.clear();
@@ -623,11 +727,9 @@ bool AppController::applyActivePreset(double frequency, const std::string& mode,
         ensureTuneVisible();
         emit settingsChanged();
     } else {
-        const auto previous = config_.demod;
-        config_.demod.mode = mode;
-        config_.demod.bandwidth_hz = width;
-        if (!tuneTo(frequency)) { config_.demod = previous; return false; }
-        applyDemodParams();
+        auto desired=config_.demod;
+        desired.mode=mode; desired.bandwidth_hz=width;
+        if (!tuneTo(frequency,&desired)) return false;
         emit demodChanged();
     }
     scheduleSave();
@@ -667,8 +769,12 @@ void AppController::rebuildSource() {
     if (wasRunning) start(); refreshStats(); scheduleSave();
 }
 void AppController::start() {
+    if (engine_) {
+        const auto* hw=dynamic_cast<const SoapySource*>(&engine_->source());
+        if (hw && !hw->isOpen()) destroyEngine();
+    }
     if (!engine_) createEngine();
-    if (!engine_) { emit errorOccurred(initialWarning_.isEmpty() ? deviceStatus() : initialWarning_); return; }
+    if (!engine_) { emit errorOccurred(sourceOpenError_.isEmpty() ? deviceStatus() : sourceOpenError_); return; }
     reconnectWanted_=networkSource() && config_.source.autoReconnect;
     if (engine_->running()) return;
     lastReportedEngineError_.clear();
@@ -678,6 +784,8 @@ void AppController::start() {
     emit runningChanged(); refreshStats();
 }
 void AppController::stop() {
+    stopTrigger();
+    density_.store({});
     if (const auto original = rdsAf_.cancel(tunedFrequency())) tuneTo(*original);
     cancelDailyForSourceChange();
     retryTimer_.stop(); reconnectWanted_=false; retryDelay_=1000; setScanning(false);
@@ -841,17 +949,52 @@ bool AppController::applySampleRate(const QString& text) {
 }
 void AppController::setCenterFrequency(double hz) {
     if (!std::isfinite(hz) || hz < 1.0 || hz >= 1.0e10 || std::abs(hz - centerFrequency()) < 0.5) return;
-    const auto previousGainBand = gainBandKey();
-    if (engine_ && !engine_->setCenterFrequency(hz)) { emit errorOccurred(uiText("中心频率设置失败：%1").arg(uiText(engine_->lastError().c_str()))); return; }
-    config_.source.center_frequency = sourceIndex() >= 2 && engine_ ? engine_->sourceInfo().centerFrequency : hz;
-    if (!daily_ && previousGainBand != gainBandKey()) restoreBandGain();
-    applyDemodParams();
-    if (spectrumItem_) spectrumItem_->clearHistory(); emit tuningChanged(); scheduleSave();
+    changeCenter(hz,std::nullopt,config_.demod);
 }
-bool AppController::tuneTo(double hz) {
+bool AppController::changeCenter(double hz,std::optional<double> target,const DemodConfig& desired) {
+    SoapyRetune request;
+    if (target) {
+        const auto [low,high]=tuningRange(tuningLimitRate(),desired.bandwidth_hz,desired.mode);
+        request.minimum=std::max(request.minimum,*target-high);
+        request.maximum=std::min(request.maximum,*target-low);
+    }
+    bool restoringGain=false;
+    if (!daily_ && sourceIndex()==2 && config_.source.remember_band_gain && deviceGainSupported() && !hardwareAgc()) {
+        request.gainForCenter=[&,previous=gainBandKey()](double actual)->std::optional<double>{
+            const auto key=gainBandKey(actual);
+            const auto it=config_.source.bandGains.find(key);
+            if (key==previous || it==config_.source.bandGains.end()) return {};
+            restoringGain=true;
+            return std::clamp(it->second,deviceGainMin(),deviceGainMax());
+        };
+    }
+    const bool hadSecondary=config_.secondary.enabled;
+    const auto commit=[&](double actual){
+        if (sourceIndex()==2) requestedCenterHz_=hz;
+        config_.source.center_frequency=actual;
+        config_.demod=desired;
+        if (target) config_.demod.offset_hz=*target-actual;
+        if (engine_) {
+            engine_->setDemodParams(demodParamsFromConfig());
+            for (int id=1;id<kMaxVfos;++id) if (config_.hasVfo(id)) applyChannel(id,false,true);
+        }
+    };
+    if (engine_) {
+        if (!engine_->setCenterFrequency(hz,request,commit)) { reportSourceFailure(); return false; }
+    } else commit(hz);
+    if (restoringGain) {
+        config_.source.frontend.gainStages.clear();
+        readBackDeviceSettings(); requestedGainDb_=deviceGain(); emit devicesChanged();
+    }
+    if (hadSecondary && !config_.secondary.enabled) { updateAudioRoutesAfterRemoval(); emit settingsChanged(); }
+    if (spectrumItem_) spectrumItem_->clearHistory();
+    emit tuningChanged(); scheduleSave(); return true;
+}
+bool AppController::tuneTo(double hz,const DemodConfig* preset) {
     if (!std::isfinite(hz) || hz < 1.0 || hz >= 1.0e10) { emit errorOccurred(uiText("频率必须介于 1 Hz 和 10 GHz 之间")); return false; }
     if ((sourceIndex() == 3 || sourceIndex() == 4) && hz > kRtlTcpMaxFrequency) { emit errorOccurred(uiText("频率超过当前协议的 32 位范围")); return false; }
-    const auto [low, high] = tuningRange(tuningLimitRate(), bandwidthHz(), config_.demod.mode);
+    const auto& desired=preset ? *preset : config_.demod;
+    const auto [low, high] = tuningRange(tuningLimitRate(), desired.bandwidth_hz, desired.mode);
     const double offset = hz - centerFrequency();
     if (offset < low || offset > high) {
         if (freeTuning() && engine_) {
@@ -860,16 +1003,14 @@ bool AppController::tuneTo(double hz) {
             double newOffset = std::clamp(sourceIndex() == 0 ? tunedOffset() : 0.0, low, high);
             if (hz - newOffset < 1.0 || hz - newOffset >= 1e10) newOffset = 0.0;
             const double newCenter = hz - newOffset;
-            setCenterFrequency(newCenter);
-            // Device tuning is allowed to quantize the LO. Compensate its
-            // actual readback with the NCO rather than rejecting a valid tune.
-            const double actualOffset = hz - centerFrequency();
-            if (actualOffset < low || actualOffset > high) return false;
-            setTunedOffset(actualOffset);
+            if (!changeCenter(newCenter,hz,desired)) return false;
         } else {
             emit errorOccurred(uiText("目标超出当前 IQ 覆盖范围（%1 至 %2）。文件可手动修改中心频率标定（不改变样本内容）；演示可开启自由调谐。")
                                .arg(formatFrequency(centerFrequency() + low), formatFrequency(centerFrequency() + high))); return false;
         }
+    } else if (preset) {
+        config_.demod=desired; config_.demod.offset_hz=offset;
+        applyDemodParams(); emit tuningChanged(); scheduleSave();
     } else setTunedOffset(offset);
     ensureTuneVisible(); return true;
 }
@@ -883,7 +1024,7 @@ void AppController::setTunedOffset(double hz) {
 void AppController::setFrequencyStep(double value) { if (!std::isfinite(value)) return; config_.frequency_step = std::clamp(value, 1.0, 1.0e8); emit tuningChanged(); scheduleSave(); }
 void AppController::setDemodIndex(int index) {
     if (index < 0 || index >= demodModes().size() || index == demodIndex()) return;
-    config_.demod.mode = demodModes()[index].toStdString(); config_.demod.bandwidth_hz = std::clamp(modeDefaultBandwidth(index), 100.0, maxBandwidthHz());
+    config_.demod.mode = demodModes()[index].toStdString(); config_.demod.bandwidth_hz = std::clamp(modeDefaultBandwidth(index), minimumBandwidth(config_.demod.mode,tuningLimitRate()), maxBandwidthHz());
     setTunedOffset(tunedOffset()); applyDemodParams(); emit demodChanged(); scheduleSave();
 }
 void AppController::selectMode(const QString& mode) { const int index = static_cast<int>(demodModes().indexOf(mode.toUpper())); if (index >= 0) setDemodIndex(index); }
@@ -966,7 +1107,7 @@ void AppController::setWaterfallRate(double value) {
     emit displayChanged();
     scheduleSave();
 }
-void AppController::setSplitFraction(double value) { if (!std::isfinite(value)) return; config_.display.split_fraction = std::clamp(value, 0.2, 0.8); applyDisplaySettings(); emit displayChanged(); scheduleSave(); }
+void AppController::setSplitFraction(double value) { if (!std::isfinite(value)) return; config_.display.split_fraction = std::clamp(value,kMinSplitFraction,kMaxSplitFraction); applyDisplaySettings(); emit displayChanged(); scheduleSave(); }
 void AppController::centerView() { setViewOffset(activeFrequency() - centerFrequency()); }
 void AppController::resetPeakHold() { if (spectrumItem_) spectrumItem_->resetPeakHold(); }
 void AppController::resetDisplayLevels() {
@@ -982,23 +1123,36 @@ void AppController::ensureTuneVisible() {
 void AppController::tuneAt(double fraction) { if (std::isfinite(fraction)) tuneActive(centerFrequency() + viewOffset() + (std::clamp(fraction, 0.0, 1.0) - 0.5) * sampleRate() / zoom()); }
 void AppController::nudgeTuning(double deltaHz) { if (std::isfinite(deltaHz)) tuneActive(activeFrequency() + deltaHz); }
 void AppController::resetTuning() { tuneActive(centerFrequency()); centerView(); }
-bool AppController::parseFrequency(const QString& text, double* hz) {
-    QString cleaned = text.trimmed(); cleaned.remove(','); cleaned.remove('_');
-    static const QRegularExpression expression(QStringLiteral(R"(^\s*([+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*(GHz|MHz|kHz|Hz)?\s*$)"), QRegularExpression::CaseInsensitiveOption);
-    const auto match = expression.match(cleaned); if (!match.hasMatch()) return false;
-    bool ok = false; double value = QLocale::c().toDouble(match.captured(1), &ok); if (!ok || !std::isfinite(value)) return false;
+bool AppController::parseFrequency(const QString& text, double* hz, Unitless units) {
+    // Validate the original separators first. A decimal comma such as "95,5"
+    // must never silently turn into a different RF frequency.
+    static const QRegularExpression expression(QStringLiteral(
+        R"(^\s*([+]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+(?:_[0-9]+)*)(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)\s*(GHz|MHz|kHz|Hz)?\s*$)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = expression.match(text);
+    if (!match.hasMatch()) return false;
+    QString number = match.captured(1);
+    number.remove(',').remove('_');
+    bool ok = false;
+    double value = QLocale::c().toDouble(number, &ok);
+    if (!ok || !std::isfinite(value)) return false;
     const QString unit = match.captured(2).toLower();
     if (unit == "ghz") value *= 1e9; else if (unit == "mhz") value *= 1e6; else if (unit == "khz") value *= 1e3;
-    else if (unit.isEmpty() && value < 10000.0) value *= 1e6;
+    else if (unit.isEmpty() && units == Unitless::Frequency && value < 10000.0) value *= 1e6;
     if (!std::isfinite(value) || value < 1.0 || value >= 1e10) return false;
     if (hz) *hz = value; return true;
+}
+QString AppController::frequencyPreview(const QString& text, bool step) const {
+    double hz = 0;
+    if (!parseFrequency(text, &hz, step ? Unitless::Hz : Unitless::Frequency)) return {};
+    return QString::number(hz, 'g', 14) + " Hz";
 }
 bool AppController::applyCenterFrequency(const QString& text) {
     double hz = 0.0; if (!parseFrequency(text, &hz)) { emit errorOccurred(uiText("频率格式无效。可输入 100.025 MHz、125 kHz 或 6000 Hz。")); return false; }
     setCenterFrequency(hz); return std::abs(centerFrequency() - hz) < 1.0;
 }
 bool AppController::applyTunedFrequency(const QString& text) {
-    double hz = 0.0; if (!parseFrequency(text, &hz)) { emit errorOccurred(uiText("频率格式无效。无单位的小数默认 MHz；也可明确填写 Hz / kHz / MHz。")); return false; }
+    double hz = 0.0; if (!parseFrequency(text, &hz)) { emit errorOccurred(uiText("频率格式无效。请用小数点，或明确填写 Hz / kHz / MHz / GHz。")); return false; }
     return tuneActive(hz);
 }
 QString AppController::formatFrequency(double hz) const {
@@ -1008,6 +1162,7 @@ QString AppController::formatFrequency(double hz) const {
     return QString::number(hz, 'f', 0) + " Hz";
 }
 void AppController::postFrame(SpectrumFrameLease frame, std::uint64_t generation) {
+    if (auto density=density_.load(std::memory_order_relaxed)) density->observe(*frame);
     if (shuttingDown_.load(std::memory_order_relaxed) || !frameCoalescer_.push(std::move(frame))) return;
     QMetaObject::invokeMethod(this, [this, generation]() {
         if (shuttingDown_.load() || generation != engineGeneration_) return;
@@ -1015,32 +1170,45 @@ void AppController::postFrame(SpectrumFrameLease frame, std::uint64_t generation
     }, Qt::QueuedConnection);
 }
 void AppController::handleFrame(const std::shared_ptr<const SpectrumFrame>& frame) {
-    if (burstArmed_) processBursts(*frame);
+    if ((frame->rfRevision && (!engine_ || frame->rfRevision!=engine_->rfRevision())) ||
+        frame->fftSize != config_.display.fft_size || frame->sampleRate != sampleRate()
+        || (frame->centerFrequency != 0.0 && std::abs(frame->centerFrequency - centerFrequency()) >= 0.5)) return;
     if (scanning_ && config_.scan.peakSkip && !frame->db.empty()) {
         const auto& bins = frame->instantaneousDb();
         std::array<float, 129> levels;
         for (std::size_t i = 0; i < levels.size(); ++i) levels[i] = bins[i * bins.size() / levels.size()];
-        auto middle = levels.begin() + levels.size() / 2;
-        std::nth_element(levels.begin(), middle, levels.end());
-        scanNoiseDb_ = *middle;
-        scanFrame_ = frame;
-        scanFrameAt_ = scanClock_.elapsed();
+        if (std::all_of(levels.begin(), levels.end(), [](float level) { return std::isfinite(level); })) {
+            auto middle = levels.begin() + levels.size() / 2;
+            std::nth_element(levels.begin(), middle, levels.end());
+            scanNoiseDb_ = *middle;
+            scanFrame_ = frame;
+            scanFrameAt_ = scanClock_.elapsed();
+        } else scanFrame_.reset();
     }
-    if (spectrumItem_ && frame->fftSize == config_.display.fft_size
-        && (frame->centerFrequency == 0.0 || std::abs(frame->centerFrequency - centerFrequency()) < 0.5)) {
-        spectrumItem_->pushFrame(frame);
-    }
+    if (spectrumItem_) spectrumItem_->pushFrame(frame);
 }
 void AppController::refreshStats() {
     const bool oldAudioRecording = recordingAudio(), oldIqRecording = recordingIq();
     const double previousRate = lastStats_.source.sampleRate;
     const bool previouslyReady = lastStats_.sourceReady;
+    const auto previousHold=lastStats_.calibrationHold,previousClip=lastStats_.adcOverload;
+    const auto previousReceiving=lastStats_.channels[activeVfo()].receiving;
     lastStats_ = engine_ ? engine_->stats() : EngineStats{};
+    lastStats_.receiverId=receiverId_;
+    const auto& effect=audioEffects_[effectRoute_+1];
+    const bool bypassed=effect && effect->bypassed();
+    if (bypassed!=lastEffectBypass_) {lastEffectBypass_=bypassed;emit audioEffectChanged();}
     updateRecordingTimers();
     const bool nowRunning = engine_ && engine_->running();
+    if (dual_) pollDual();
+    if (!nowRunning && trigger_ && trigger_->armed()) stopTrigger();
     if (followingP25()) pollTrunk();
     if (!nowRunning && bankCancel_) *bankCancel_=true;
-    if (burstArmed_ && (!nowRunning || std::abs(centerFrequency()-burstCenter_)>=.5)) clearBursts();
+    if (burstArmed_) {
+        const auto error=burstWorker_->status().error;
+        if (!nowRunning || scanning_ || std::abs(centerFrequency()-burstCenter_)>=.5 || !error.empty()) clearBursts();
+        if (!error.empty()) emit errorOccurred(uiText(error.c_str()));
+    }
     if (lastStats_.sourceReady && lastStats_.samplesRead) retryDelay_=1000;
     if (!nowRunning && reconnectWanted_ && !retryTimer_.isActive()) {
         retryTimer_.start(retryDelay_); retryDelay_=std::min(retryDelay_*2,30000);
@@ -1050,6 +1218,12 @@ void AppController::refreshStats() {
     syncFrontendFormat(previousRate, previouslyReady);
     if (running_) { pollAfc(); pollRdsAf(); }
     if (powerMeasurement_) updatePowerMeasurement();
+    else if (previousHold!=lastStats_.calibrationHold || previousClip!=lastStats_.adcOverload ||
+             previouslyReady!=lastStats_.sourceReady || previousReceiving!=lastStats_.channels[activeVfo()].receiving ||
+             (!config_.display.calibration.references().empty() && nextCurveCheck_<=QDateTime::currentSecsSinceEpoch())) {
+        nextCurveCheck_=QDateTime::currentSecsSinceEpoch()+1;
+        emit powerCalibrationChanged();
+    }
     if (historyVfo_!=activeVfo() || historyHz_!=activeFrequency() || historyMode_!=activeMode() ||
         historyBandwidth_!=activeBandwidth() || !receiveReady()) {
         powerHistory_.clear(); historySamples_=0; historyVfo_=activeVfo(); historyHz_=activeFrequency();
@@ -1063,7 +1237,7 @@ void AppController::refreshStats() {
         powerHistory_.append(QVariantMap{{"ms",t},{"db",meter.powerDb}});
     }
     signalDbfs_ = std::clamp(lastStats_.channelPowerDb, -180.0, 10.0);
-    const QString engineError = uiText(lastStats_.error.c_str()) + (lastStats_.recordingError.empty() ? QString{} : uiText("\n录制：") + uiText(lastStats_.recordingError.c_str()));
+    const QString engineError = uiSourceError(lastStats_.error.c_str()) + (lastStats_.recordingError.empty() ? QString{} : uiText("\n录制：") + uiText(lastStats_.recordingError.c_str()));
     if (!engineError.isEmpty() && engineError != lastReportedEngineError_) {
         lastReportedEngineError_ = engineError; emit errorOccurred(lastReportedEngineError_);
     }
@@ -1073,8 +1247,16 @@ void AppController::refreshStats() {
     emit statsChanged(); emit signalChanged();
     if (oldAudioRecording != recordingAudio() || oldIqRecording != recordingIq()) emit recordingChanged();
 }
+std::vector<PluginHealth> AppController::workerStats() const {
+    auto result=pluginManager_.health();
+    for (int id=-1;id<kMaxVfos;++id) if (const auto& effect=audioEffects_[id+1]) {
+        auto health=effect->health();
+        health.name=(id<0 ? std::string("VST3 Mix") : "VST3 VFO "+vfoName(id))+" · "+health.name;
+        result.push_back(std::move(health));
+    }
+    return result;
+}
 void AppController::refreshDiagnostics() {
-    if (!diagnosticsActive_ && !logText_.isEmpty()) return;
     pluginSummary_ = uiText(pluginManager_.summary().c_str());
     QStringList logs;
     for (const auto& entry : Log::recent(250)) logs << QStringLiteral("%1  %2  %3").arg(QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(entry.epochMs)).toString("HH:mm:ss.zzz"), levelTag(entry.level), qstr(entry.message));
@@ -1086,10 +1268,35 @@ void AppController::refreshDiagnostics() {
     lines << uiText("接收：%1 · %2 · 带宽 %3").arg(formatFrequency(tunedFrequency()), qstr(config_.demod.mode), formatFrequency(bandwidthHz()));
     lines << uiText("中心：%1 · 偏移 %2").arg(formatFrequency(centerFrequency()), formatFrequency(tunedOffset()));
     lines << uiText("音频：%1 · 缓冲 %2 ms · 欠载 %3").arg(audioDevice()).arg(audioBufferMs(), 0, 'f', 1).arg(lastStats_.audioUnderruns);
+    const auto latencyLine=[&](QString label,const LatencyStats& v) {
+        if (!v.samples) {lines << uiText("%1 · 暂无延迟样本").arg(label);return;}
+        lines << uiText("%1 · 最近 %2 次 / %3 秒 · P50 %4 · P95 %5 · P99 %6 · 峰值 %7 ms")
+            .arg(label).arg(v.samples).arg(v.spanMs*.001,0,'f',2)
+            .arg(v.p50Ms,0,'f',2).arg(v.p95Ms,0,'f',2).arg(v.p99Ms,0,'f',2).arg(v.maxMs,0,'f',2);
+    };
+    const auto monitorLine=[&](QString label,const MonitorStats& m) {
+        if (m.running || m.refills || m.callback.samples) {
+            lines << uiText("%1 监听 · 水位 %2 ms · 时钟校正 %3 ppm · 重填 %4 次 · 余量 %5 ms")
+                .arg(label).arg(m.bufferMs,0,'f',1).arg(m.correctionPpm,0,'f',1).arg(m.refills).arg(m.headroomMs,0,'f',1);
+            latencyLine(uiText("输入至%1回调").arg(label),m.callback);
+        }
+    };
+    monitorLine(uiText("主输出"),lastStats_.monitor);
+    for (int i=0;i<kMaxVfos;++i) monitorLine("VFO "+QString(QChar('A'+i)),lastStats_.vfoMonitors[i]);
     lines << uiText("混音对齐丢弃：%1 立体声帧 · 频谱队列丢弃：%2 IQ 样本").arg(lastStats_.mixDroppedFrames).arg(lastStats_.spectrumQueueDropped);
+    lines << uiText("设备溢出 %1 次（丢失样本数未知）").arg(lastStats_.sourceOverflows);
+    lines << uiText("输入边界 %1 次 · DSP 复位 %2 次 · 旧配置丢弃 %3 样本")
+        .arg(lastStats_.iqGapCount).arg(lastStats_.dspResets).arg(lastStats_.staleIq);
+    if (sourceId()=="remoteiq") {
+        const auto& loss=lastStats_.inputLoss;
+        lines << uiText("远端纠错恢复 %1 片 · 丢失 %2 帧（已知 %3 样本，另有 %4 帧长度未知） · 重启 %5 次 · 本地队列丢弃 %6 样本")
+            .arg(loss.repairedShards).arg(loss.lostFrames).arg(loss.lostFrameSamples).arg(loss.unknownFrames).arg(loss.restarts).arg(loss.queueDropped);
+    }
+    lines << uiText("频谱积压跳过 %1 个 FFT 窗口").arg(lastStats_.skippedFftWindows);
     lines << statsText_ << uiText("SIMD：%1 · CPU逻辑核 %2").arg(lastStats_.avx2 ? QStringLiteral("AVX2") : uiText("标量")).arg(QThread::idealThreadCount());
     if (lastStats_.bankChannels) lines << uiText("共享多相分信道：%1 路 VFO").arg(lastStats_.bankChannels);
-    lines << QStringLiteral("FFT · %1").arg(lastStats_.gpuFft ? "NVIDIA cuFFT" : "CPU PFFFT");
+    lines << QStringLiteral("FFT · %1").arg(!lastStats_.running ? uiText("接收未运行")
+        : lastStats_.gpuFft ? QStringLiteral("NVIDIA cuFFT") : QStringLiteral("CPU FFTW3f"));
     const bool fmMode = config_.demod.mode == "NFM" || config_.demod.mode == "WFM";
     const QString activeFm = !engine_ || !running_ ? uiText("接收未运行")
         : fmMode ? (lastStats_.avx2 ? QStringLiteral("AVX2") : FmDiscriminator::liquidAvailable() ? uiText("使用 liquid-dsp") : uiText("使用内置实现"))
@@ -1106,9 +1313,33 @@ void AppController::refreshDiagnostics() {
     lines << uiText("日志：%1").arg(logPath_) << uiText("录制目录：%1").arg(recordingDirectory());
     if (!lastStats_.error.empty()) lines << uiText("接收错误：%1").arg(uiText(lastStats_.error.c_str()));
     if (!lastStats_.audioError.empty()) lines << uiText("音频错误：%1").arg(audioError());
-    if (!initialWarning_.isEmpty()) lines << uiText("启动提示：%1").arg(initialWarning_);
-    lines << "" << uiText("运行指标");
-    for (const auto& [name, value] : Metrics::instance().snapshot()) lines << QStringLiteral("  %1 = %2").arg(qstr(name)).arg(value, 0, 'f', 2);
+    if (!configWarning_.empty()) lines << uiText("配置提示：%1").arg(configWarning());
+    if (!sourceWarning().isEmpty()) lines << sourceWarning();
+    if (!sourceOpenError_.isEmpty()) lines << sourceOpenError_;
+    const auto& s=lastStats_;
+    lines << "" << uiText("接收机 #%1 · 本次运行 %2 秒 · 累计读取 %3 个 IQ 样本").arg(receiverId_).arg(s.elapsedSeconds,0,'f',2).arg(s.samplesRead);
+    lines << uiText("当前缓冲余量 · 解调 %1 ms · 频谱 %2 ms").arg(s.dspHeadroomMs,0,'f',2).arg(s.spectrumHeadroomMs,0,'f',2);
+    lines << uiText("源锁等待峰值 · 控制 %1 ms · 读取 %2 ms").arg(s.sourceControlPeakMs,0,'f',3).arg(s.sourceReadWaitPeakMs,0,'f',3);
+    lines << uiText("IQ 写入队列 %1 字节 · 峰值 %2 字节 · 预录追赶 %3 ms · 丢弃 %4 帧")
+        .arg(s.iqProgress.queueBytes).arg(s.iqProgress.peakQueueBytes).arg(s.iqProgress.catchupMs,0,'f',2).arg(s.iqProgress.droppedFrames);
+    lines << uiText("本次累计丢弃 · 音频输出 %1 帧 · 音频录制 %2 帧").arg(s.audioDropped).arg(s.audioProgress.droppedFrames);
+    if (!s.lastLossReason.empty()) lines << uiText("最近一次丢失 · 第 %1 秒 · %2").arg(s.lastLossSeconds,0,'f',3).arg(qstr(s.lastLossReason));
+    if (const auto& t=s.tuning;t.network) {
+        auto ms=[](double value){return value<0 ? QStringLiteral("—") : QString::number(value,'f',2);};
+        lines << uiText("网络调谐 %1 · 往返 %2 ms · 稳定 %3 ms · 丢弃 %4 样本 · 长度未知 %5 包 · 重启 %6 次")
+            .arg(qstr(t.state()),ms(t.roundTripMs),ms(t.settleMs)).arg(t.discarded).arg(t.unknownPackets).arg(t.restarts);
+    }
+    latencyLine(uiText("窗满至频谱发布"),s.fftPublication);
+    latencyLine(uiText("窗满至画面提交"),s.presentation);
+    lines << uiText("本机 FFT 线程 %1 · 进程预算 %2 · 在用 %3 · 峰值 %4")
+        .arg(s.fftWorkers).arg(s.fftResources.budget).arg(s.fftResources.active).arg(s.fftResources.peak);
+    lines << uiText("进程内存 · 空闲频谱帧 %1 MiB · 回看 %2 MiB")
+        .arg(s.idleSpectrumBytes/1048576.,0,'f',1).arg(SpectrumItem::reviewStorageBytes()/1048576.,0,'f',1);
+    for (const auto& w:workerStats()) {
+        lines << uiText("%1 · 调用 %2 次 · 最近 %3 ms · 峰值 %4 ms · 超时 %5 · 旁路 %6 · 丢块 %7 · 故障 %8")
+            .arg(qstr(w.name)+(w.alive ? QString{}:uiText("（已退出）"))).arg(w.calls).arg(w.lastMs,0,'f',3)
+            .arg(w.peakMs,0,'f',3).arg(w.timeouts).arg(w.bypassed).arg(w.dropped).arg(w.faults);
+    }
     diagnosticsText_ = lines.join('\n'); emit diagnosticsChanged();
 }
 void AppController::setDiagnosticsActive(bool value) { diagnosticsActive_ = value; if (value) refreshDiagnostics(); }
@@ -1122,7 +1353,16 @@ void AppController::saveConfig() {
         persistent.demod.offset_hz=daily_->offset;
         persistent.display.view_offset_hz=daily_->view;
     }
-    if (!persistent.save(fsPath(configPath_), &error)) { spdlog::error("Config save failed: {}", error); emit errorOccurred(uiText("设置保存失败：%1").arg(uiText(error.c_str()))); }
+    bool conflict=false;
+    if (persistent.save(fsPath(configPath_), &error,&conflict)) config_.adoptFileRevision(persistent);
+    else {
+        if (conflict) {
+            configWarning_=error; config_.writable=false;
+            emit localizedModelsChanged(); emit settingsChanged();
+        }
+        spdlog::error("Config save failed: {}",error);
+        emit errorOccurred(uiText("设置保存失败：%1").arg(uiText(error.c_str())));
+    }
 }
 void AppController::saveNow() { saveTimer_.stop(); saveConfig(); }
 void AppController::copyDiagnostics() { refreshDiagnostics(); if (auto* clipboard = QGuiApplication::clipboard()) clipboard->setText(diagnosticsText_); }
@@ -1140,6 +1380,7 @@ void AppController::setScanning(bool value) {
     scanPolicy_.reset(scanClock_.elapsed());
     scanFrame_.reset();
     if (value) {
+        scanUndecided_=0;
         scanBaseMode_ = config_.demod.mode;
         scanBaseWidth_ = bandwidthHz();
         scanTimer_.start();
@@ -1160,9 +1401,7 @@ void AppController::setScanMode(int value) {
 }
 bool AppController::configureScanRange(const QString& start, const QString& end, const QString& step) {
     double startHz = 0.0, endHz = 0.0, stepHz = 0.0;
-    QString stepText = step.trimmed();
-    if (!stepText.contains(QRegularExpression("[a-zA-Z]"))) stepText += " Hz";
-    if (!parseFrequency(start, &startHz) || !parseFrequency(end, &endHz) || !parseFrequency(stepText, &stepHz)
+    if (!parseFrequency(start, &startHz) || !parseFrequency(end, &endHz) || !parseFrequency(step, &stepHz, Unitless::Hz)
         || startHz > endHz || stepHz < 1.0 || std::floor((endHz - startHz) / stepHz) >= 100000.0) {
         emit errorOccurred(uiText("扫描范围无效：起始频率须不大于结束频率，步进至少 1 Hz，扫描点不超过 100000 个")); return false;
     }
@@ -1200,9 +1439,7 @@ bool AppController::configureScanOptions(int dwellMs, int hangMs, bool peakSkip,
     for (const auto& entry : exclusions.split(QRegularExpression("[,，;；\n]"), Qt::SkipEmptyParts)) {
         if (entry.trimmed().isEmpty()) continue;
         double hz = 0;
-        auto text = entry.trimmed();
-        if (!text.contains(QRegularExpression("[a-zA-Z]"))) text += " Hz";
-        if (!parseFrequency(text, &hz) || frequencies.size() >= 1024 || !validReceiveFrequency(std::round(hz))) {
+        if (!parseFrequency(entry, &hz, Unitless::Hz) || frequencies.size() >= 1024 || !validReceiveFrequency(std::round(hz))) {
             emit errorOccurred(uiText("排除列表最多 1024 个频率，用逗号分隔，默认单位 Hz"));
             return false;
         }
@@ -1216,28 +1453,35 @@ bool AppController::configureScanOptions(int dwellMs, int hangMs, bool peakSkip,
 bool AppController::quietScanChannel(double hz, double width) const {
     if (!config_.scan.peakSkip || !scanFrame_ || scanClock_.elapsed() - scanFrameAt_ > 300) return false;
     const auto& frame = *scanFrame_;
-    if (frame.centerFrequency != centerFrequency() || frame.sampleRate != sampleRate() || frame.sampleRate <= 0) return false;
-    const auto& bins = frame.instantaneousDb();
-    const double hzPerBin = frame.sampleRate / bins.size();
-    const double centerBin = (hz - frame.centerFrequency) / hzPerBin + bins.size() / 2.0;
-    const double first = std::floor(centerBin - width / (2 * hzPerBin));
-    const double last = std::ceil(centerBin + width / (2 * hzPerBin));
-    if (first < 0 || last >= bins.size()) return false;
-    return std::none_of(bins.begin() + static_cast<std::size_t>(first), bins.begin() + static_cast<std::size_t>(last) + 1,
-                        [this](float level) { return level >= scanNoiseDb_ + 9; });
+    if (!engine_ || frame.rfRevision!=engine_->rfRevision() || frame.gapBefore || frame.timingUnknown ||
+        engine_->source().tuneStatus().pending || frame.centerFrequency != centerFrequency() || frame.sampleRate != sampleRate()
+        || frame.fftSize != config_.display.fft_size) return false;
+    return ScanPolicy::quietPassband(frame.peakInput(), frame.sampleRate, hz - frame.centerFrequency,
+                                     width, config_.demod.mode, scanNoiseDb_);
+}
+QString AppController::scanStatus() const {
+    if (!scanUndecided_) return scanStatus_.text();
+    return scanStatus_.text()+uiText(" · 未判定 %1 次，最近 %2").arg(scanUndecided_).arg(formatFrequency(scanUndecidedHz_));
 }
 void AppController::skipScan() { if (scanning_) advanceScan(); }
 void AppController::scanNext() {
     if (!scanning_) return;
     if (!engine_) return;
     const auto reading = engine_->scanReading();
-    if (reading.sequence == scanReading_ || std::abs(reading.tunedHz - tunedFrequency()) >= 0.5) return;
-    scanReading_ = reading.sequence;
-    if (scanPolicy_.shouldAdvance(scanClock_.elapsed(), reading.open, static_cast<qint64>(config_.scan.holdSeconds * 1000.0),
-                                  config_.scan.dwellMs, config_.scan.hangMs)) {
+    const bool fresh=reading.sequence && reading.sequence!=scanReading_ &&
+        std::abs(reading.tunedHz-tunedFrequency())<.5;
+    if (reading.sequence) scanReading_=reading.sequence;
+    const auto decision=scanPolicy_.observe(scanClock_.elapsed(),engine_->source().tuneStatus().pending,
+        fresh,reading.open,static_cast<qint64>(config_.scan.holdSeconds*1000.0),
+        config_.scan.dwellMs,config_.scan.hangMs);
+    if (decision==ScanPolicy::Decision::Unresolved) {
+        ++scanUndecided_;
+        scanUndecidedHz_=tunedFrequency();
+    }
+    if (decision==ScanPolicy::Decision::Advance || decision==ScanPolicy::Decision::Unresolved) {
         advanceScan(); return;
     }
-    if (scanPolicy_.holding()) {
+    if (decision==ScanPolicy::Decision::Holding) {
         const auto& e = reading.estimate;
         if (config_.scan.mode == 1 && config_.scan.autoMode && !scanClassified_ && reading.open && e.ready && e.confidence >= .70) {
             const char* mode = e.kind == SignalKind::Am ? "AM" : e.kind == SignalKind::Cw ? "CW" :

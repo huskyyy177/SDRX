@@ -1,3 +1,4 @@
+#include "Deployment.h"
 #include "audio/VstEffect.h"
 #include <catch2/catch_test_macros.hpp>
 #include <QTemporaryDir>
@@ -16,7 +17,7 @@ TEST_CASE("VST3 loading rejects a file without a plugin factory", "[workbench][v
 }
 TEST_CASE("Steinberg ADelay processes stereo impulses and applies parameter automation", "[workbench][vst]") {
     const char* fixture=std::getenv("SDRX_VST_ADELAY");
-    if (!fixture) SKIP("Set SDRX_VST_ADELAY to Steinberg's ADelay.vst3 bundle");
+    if (!fixture) FIXTURE_MISSING("Set SDRX_VST_ADELAY to Steinberg's ADelay.vst3 bundle");
     QString error;
     auto effect=VstEffect::load(std::filesystem::path(fixture),error);
     INFO(error.toStdString());

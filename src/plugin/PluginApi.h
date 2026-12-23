@@ -44,8 +44,10 @@ struct sdrx_audio_processor_desc {
     void (*process)(void* instance, float* samples, uint32_t frame_count);
 };
 
-// Read-only complex IF after channel filtering and IF processing. The pointer
-// is valid during the call. Each VFO has a separate decoder instance.
+// Read-only complex IF after filtering and IF processing, before audio BFO.
+// tuned_hz is the dial frequency. IF center is tuned_hz + bandwidth_hz/2
+// for USB, tuned_hz - bandwidth_hz/2 for LSB, and tuned_hz otherwise.
+// The pointer is valid during the call. Each VFO has a separate decoder instance.
 typedef struct sdrx_channel_block {
     uint32_t size;
     uint32_t channel_id;

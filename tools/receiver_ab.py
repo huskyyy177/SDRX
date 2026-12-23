@@ -13,14 +13,15 @@ def db(power):
 
 
 def compare(replay, source, output, rate, offset, mode='WFM', width=180000,
-            form='cu8', features=('bypass', 'echo'), reference=None):
+            form='cu8', features=('bypass', 'echo'), reference=None, exercise=False):
     output.mkdir(parents=True, exist_ok=True)
     results = []
     for feature in features:
         prefix = output / feature
         subprocess.run([str(replay), str(source), form, str(rate), str(offset), mode,
-                        str(width), feature, str(prefix)], check=True, stdout=subprocess.DEVNULL)
+                        str(width), feature, str(prefix)] + (["--exercise"] if exercise else []), check=True, stdout=subprocess.DEVNULL)
         blocks = np.atleast_1d(np.genfromtxt(str(prefix) + '.csv', delimiter=',', names=True))
+        all_blocks = blocks
         blocks = blocks[blocks['input_samples'] > rate * 0.5]
         audio = np.fromfile(str(prefix) + '.lr', '<f4').reshape(-1, 2)[24000:]
         if not len(blocks) or not len(audio):
@@ -29,6 +30,13 @@ def compare(replay, source, output, rate, offset, mode='WFM', width=180000,
         row = dict(feature=feature, level_dbfs=np.median(blocks['channel_dbfs']).item(),
                    audio_rms_dbfs=db(np.mean(mono ** 2)), samples=int(len(mono)))
         if mode == 'WFM':
+            if 'rds_groups' in blocks.dtype.names:
+                valid = all_blocks[all_blocks['rds_groups'] > 0]
+                row.update(rds_groups=int(valid['rds_groups'].max()) if len(valid) else 0,
+                           first_group_ms=1000 * float(valid['input_samples'][0])/rate if len(valid) else None,
+                           first_pi=int(valid['rds_pi'][0]) if len(valid) else None,
+                           rds_bad_blocks=int(all_blocks['rds_bad'].max()),
+                           empty_audio_blocks=int((blocks['audio_frames'] == 0).sum()))
             if_rate = blocks['if_rate'][0]
             mpx = np.fromfile(str(prefix) + '.mpx', '<f4')[int(0.5*if_rate):]
             nfft = min(32768, len(mpx))

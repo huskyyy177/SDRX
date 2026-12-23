@@ -115,7 +115,7 @@ void AudioConditioner::configure(const SignalConditionerParams& params) {
     next.noiseReductionStrength = std::clamp(finiteOr(next.noiseReductionStrength, 0.5), 0.0, 1.0);
     next.notchHz = std::clamp(finiteOr(next.notchHz, 1000.0), 50.0, std::min(15000.0, sampleRate_ * 0.45));
     next.notchWidthHz = std::clamp(finiteOr(next.notchWidthHz, 100.0), 10.0, std::min(2000.0, sampleRate_ * 0.45));
-    const bool resetSpectrum = next.noiseReduction != params_.noiseReduction;
+    const bool switched = next.noiseReduction != params_.noiseReduction;
     const bool resetNotch = next.notchEnabled != params_.notchEnabled ||
         next.notchHz != params_.notchHz || next.notchWidthHz != params_.notchWidthHz;
     if (next.impulseBlanker != params_.impulseBlanker) audioBlanker_.reset();
@@ -143,24 +143,37 @@ void AudioConditioner::configure(const SignalConditionerParams& params) {
     if (next.agcDecayMs != params_.agcDecayMs)
         release_ = static_cast<float>(-std::expm1(-1000.0 / (sampleRate_ * std::clamp(finiteOr(next.agcDecayMs, 500.0), 20.0, 5000.0))));
     params_ = next;
-    if (resetSpectrum) reset();
+    if (switched) {
+        if (!started_) {
+            resetSpectrum();
+            wet_=next.noiseReduction ? 1.f : 0.f;prime_=0;
+        } else if (next.noiseReduction && !wet_) {
+            // Play the undelayed signal until the first valid delayed frame.
+            // This must not reset the notch, AGC, filters or their gain history.
+            resetSpectrum();prime_=kFftSize;
+        } else if (!next.noiseReduction) prime_=0;
+    }
     if (resetNotch) {
         updateNotch();
         notchZ1_ = notchZ2_ = {};
     }
 }
 
-void AudioConditioner::reset() {
+void AudioConditioner::resetSpectrum() {
     for (auto& data : input_) data.fill(0.0f);
     for (auto& data : overlap_) data.fill(0.0f);
     powers_.fill(0.0f);
     noise_.fill(0.0f);
     gains_.fill(1.0f);
     priorCleanPower_.fill(0.0f);
-    notchZ1_ = notchZ2_ = {};
     cursor_ = 0;
     hopCount_ = 0;
     noiseInitialized_ = false;
+}
+void AudioConditioner::reset() {
+    resetSpectrum();
+    started_=false;prime_=0;wet_=params_.noiseReduction ? 1.f : 0.f;
+    notchZ1_=notchZ2_={};
     audioBlanker_.reset();
     filterDc_ = {};
     filterLow_ = {};
@@ -195,14 +208,18 @@ void AudioConditioner::process(float* samples, std::size_t frames, unsigned chan
         channels_ = channels;
         reset();
     }
+    if (frames) started_=true;
     if (params_.impulseBlanker) audioBlanker_.processAudio(samples, frames, channels_);
     for (std::size_t i = 0; i < frames; ++i) {
         auto* frame = samples + i*channels_;
+        const bool spectral=params_.noiseReduction || wet_>0;
+        if (prime_) --prime_;
+        else if (spectral) wet_=std::clamp(wet_+(params_.noiseReduction ? 1.f : -1.f)/kHopSize,0.f,1.f);
         auto input = [&](unsigned c) {
             float value = std::isfinite(frame[c]) ? frame[c] : 0.0f;
-            if (params_.noiseReduction) {
+            if (spectral) {
                 input_[c][cursor_] = value;
-                value = overlap_[c][cursor_];
+                value = wet_==1.f ? overlap_[c][cursor_] : std::lerp(value,overlap_[c][cursor_],wet_);
                 overlap_[c][cursor_] = 0.0f;
             }
             return value;
@@ -240,7 +257,7 @@ void AudioConditioner::process(float* samples, std::size_t frames, unsigned chan
         }
         frame[0] = static_cast<float>(value.first());
         if (channels_ == 2) frame[1] = static_cast<float>(value.second());
-        if (params_.noiseReduction) {
+        if (spectral) {
             cursor_ = (cursor_ + 1) % kFftSize;
             if (++hopCount_ == kHopSize) {
                 processSpectrum();

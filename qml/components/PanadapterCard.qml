@@ -20,6 +20,30 @@ Rectangle {
         if (index === 0) { markerA = hz; markerRowA = row } else { markerB = hz; markerRowB = row }
     }
     Connections { target: app; function onDisplayChanged() { if (!app.waterfallPaused) { root.markerRowA=NaN; root.markerRowB=NaN } } }
+    function rowInfo(y) {
+        const revision = spectrumItem.rowRevision
+        return spectrumItem.waterfallRow(y)
+    }
+    function ageLabel(y, digits) {
+        const row = rowInfo(y)
+        return row.valid && isFinite(row.age) ? "−" + row.age.toFixed(digits) + "s" : "—"
+    }
+    function cursorTime(y) {
+        if (!cursorVisible || spectrumFraction >= 1 || y < plot.height * spectrumFraction) return ""
+        const row = rowInfo(Math.min(1, (y / plot.height - spectrumFraction) / (1 - spectrumFraction)))
+        if (!row.valid) return ""
+        let label = isFinite(row.age) ? "−" + row.age.toFixed(4) + " s" : qsTranslate("SDRX", "时间未知")
+        if (row.repeat) label += " · " + qsTranslate("SDRX", "重复行")
+        if (row.merged > 0) label += " · " + qsTranslate("SDRX", "合并 %1 帧，取最强窗").arg(row.merged + 1)
+        if (row.gap || row.unknown) label += " · " + qsTranslate("SDRX", "采样或显示缺口")
+        return "  " + label
+    }
+    readonly property string markerTime: {
+        if (!measureMarkers || !app.waterfallPaused || !isFinite(markerRowA) || !isFinite(markerRowB)) return ""
+        const revision = spectrumItem.rowRevision
+        const dt = spectrumItem.rowDelta(markerRowA, markerRowB)
+        return "Δt " + (isFinite(dt) ? (dt * 1000).toFixed(3) + " ms" : qsTranslate("SDRX", "时间未知")) + "    "
+    }
     property int markerTarget: 0
     property int markerRevision: 0
     function markerPower(hz) { const revision=markerRevision; return spectrumItem.binPower(hz) }
@@ -43,21 +67,23 @@ Rectangle {
         if (!showBandPlan) return []
         var left = viewCenter - visibleSpan / 2
         var right = viewCenter + visibleSpan / 2
-        return app.spectrumBandLabels.filter(function(entry) { return (entry.marker ? Number(entry.end) >= left : Number(entry.end) > left) && Number(entry.start) < right })
+        const revision = app.bandRevision
+        return app.visibleBandLabels(left, right, Math.max(8, Math.min(200, Math.floor(plot.width / (12 * Theme.uiScale)))))
     }
     FontMetrics { id: bandFont; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize; font.weight: Font.DemiBold }
     // A short interval can be narrower than a character in the overview. Place its
     // name in a free lane, keeping the interval itself at its true coordinates.
     readonly property var bandLayout: {
         const left = viewCenter - visibleSpan / 2
-        const lastRight = [-Infinity, -Infinity]
-        return visibleBands.slice(0, 200).map(function(entry) {
+        const occupied = [[], []]
+        return visibleBands.map(function(entry) {
             const start = Math.max(0, (Number(entry.start) - left) / visibleSpan * plot.width)
             const end = Math.min(plot.width, (Number(entry.end) - left) / visibleSpan * plot.width)
             const w = Math.min(plot.width, 180 * Theme.uiScale, bandFont.advanceWidth(entry.name) + 16 * Theme.uiScale)
             const x = Math.max(0, Math.min(plot.width - w, (start + end - w) / 2))
-            const lane = lastRight.findIndex(last => x >= last + 3 * Theme.uiScale)
-            if (lane >= 0) lastRight[lane] = x + w
+            const gap = 3 * Theme.uiScale
+            const lane = occupied.findIndex(row => row.every(box => x >= box[1] + gap || x + w + gap <= box[0]))
+            if (lane >= 0) occupied[lane].push([x,x+w])
             return { entry: entry, start: start, end: end, nameX: x, nameWidth: w, lane: lane }
         })
     }
@@ -312,7 +338,7 @@ Rectangle {
                 onClicked: app.waterfallPaused = !app.waterfallPaused
             }
             FlatButton { visible: app.waterfallPaused; label: "◀"; compact: true; enabled: spectrumItem.reviewIndex + 1 < spectrumItem.reviewDepth; hint: qsTranslate("SDRX", "上一帧频谱"); onClicked: spectrumItem.stepReview(1) }
-            Text { visible: app.waterfallPaused && spectrumItem.reviewIndex > 0; color: Theme.text; text: "−" + spectrumItem.reviewAge.toFixed(3) + " s" }
+            Text { visible: app.waterfallPaused && spectrumItem.reviewIndex > 0; color: Theme.text; text: isFinite(spectrumItem.reviewAge) ? "−" + spectrumItem.reviewAge.toFixed(3) + " s" : qsTranslate("SDRX", "时间未知") }
             FlatButton { visible: app.waterfallPaused; label: "▶"; compact: true; enabled: spectrumItem.reviewIndex > 0; hint: qsTranslate("SDRX", "下一帧频谱"); onClicked: spectrumItem.stepReview(-1) }
             FlatButton {
                 label: "?"; compact: true; ghost: true
@@ -355,6 +381,7 @@ Rectangle {
         SpectrumItem {
             id: spectrumItem
             onPeakChanged: if (root.measureMarkers) ++root.markerRevision
+            onRowsCleared: { root.markerRowA = NaN; root.markerRowB = NaN }
             objectName: "receiverSpectrum"
             anchors.fill: parent
             colormap: app.colormap
@@ -421,20 +448,20 @@ Rectangle {
                 Text {
                     anchors.left: parent.left; anchors.leftMargin: 6
                     anchors.bottom: parent.top; anchors.bottomMargin: 2
-                    text: "−" + (spectrumItem.waterfallSeconds * (index + 1) / 5).toFixed(1) + " s"
+                    text: root.ageLabel((index + 1) / 5, 3)
                     color: "white"; style: Text.Outline; styleColor: "#101721"
                     font.family: Theme.fontMono; font.pixelSize: Theme.smallSize
                 }
             }
         }
         Item {
-            objectName: "livePeakMarker"
+            objectName: spectrumItem.reviewIndex > 0 ? "historyPeakMarker" : "livePeakMarker"
             readonly property real peakX: root.xOf(app.centerFrequency + spectrumItem.peakOffset)
             visible: root.markPeak && root.plotMode !== 2 && app.receiveReady && spectrumItem.hasPeak
                      && peakX >= 0 && peakX <= plot.width && spectrumItem.peakPower >= app.dbMin
             x: peakX
             y: Math.max(6, Math.min(1, (app.dbMax - spectrumItem.peakPower) / (app.dbMax - app.dbMin)) * plot.height * root.spectrumFraction - 4)
-            Rectangle { width: 8; height: 8; x: -4; y: -1; radius: 2; rotation: 45; color: root.markerInk; border.color: Theme.bg }
+            Rectangle { width: 8; height: 8; x: -4; y: -1; radius: 2; rotation: 45; color: spectrumItem.reviewIndex > 0 ? Theme.warning : root.markerInk; border.color: Theme.bg }
         }
         Repeater {
             model: root.bandLayout.length
@@ -443,7 +470,7 @@ Rectangle {
                 required property int index
                 readonly property var modelData: root.bandLayout[index] || { entry: {name: "", start: 0, end: 0, index: -1}, start: 0, end: 0, lane: -1, nameX: 0, nameWidth: 0 }
                 readonly property var entry: modelData.entry
-                readonly property bool selectable: Number(entry.index) >= 0 || !!entry.provider
+                readonly property bool selectable: modelData.lane >= 0 && (Number(entry.index) >= 0 || !!entry.provider)
                 x: entry.marker && modelData.lane >= 0 ? modelData.nameX : modelData.start
                 width: entry.marker && modelData.lane >= 0 ? modelData.nameWidth : Math.max(1, modelData.end - modelData.start)
                 objectName: "spectrumBandLabel" + index
@@ -470,7 +497,10 @@ Rectangle {
                 }
                 MouseArea {
                     id: bandHover
-                    anchors.fill: parent
+                    x: bandLabel.modelData.nameX - bandLabel.x
+                    width: bandLabel.modelData.nameWidth
+                    height: bandLabel.height
+                    enabled: bandLabel.modelData.lane >= 0
                     hoverEnabled: true
                     acceptedButtons: bandLabel.selectable ? Qt.LeftButton : Qt.NoButton
                     cursorShape: bandLabel.selectable ? Qt.PointingHandCursor : Qt.ArrowCursor
@@ -554,7 +584,7 @@ Rectangle {
         }
         Rectangle {
             visible: root.measureMarkers; anchors.horizontalCenter: parent.horizontalCenter; y:3; color:Theme.surface; radius:4; width:measureText.implicitWidth+12; height:measureText.implicitHeight+6
-            Text { id:measureText; anchors.centerIn:parent; color:Theme.text; font.family:Theme.fontMono; text:(isFinite(root.markerRowA) && isFinite(root.markerRowB) && spectrumItem.waterfallSeconds > 0 ? "Δt ≈ " + (Math.abs(root.markerRowA-root.markerRowB)*spectrumItem.waterfallSeconds*1000).toFixed(1) + " ms    " : "") + (isFinite(root.markerB) ? "Δf " + (root.markerB-root.markerA).toFixed(0) + " Hz    Δ " + (isFinite(root.dbB-root.dbA) ? (root.dbB-root.dbA).toFixed(1)+" dB" : "—") : (isFinite(root.markerA) ? qsTranslate("SDRX", "选择 M2") : qsTranslate("SDRX", "选择 M1"))) }
+            Text { id:measureText; anchors.centerIn:parent; color:Theme.text; font.family:Theme.fontMono; text:root.markerTime + (isFinite(root.markerB) ? "Δf " + (root.markerB-root.markerA).toFixed(0) + " Hz    Δ " + (isFinite(root.dbB-root.dbA) ? (root.dbB-root.dbA).toFixed(1)+" dB" : "—") : (isFinite(root.markerA) ? qsTranslate("SDRX", "选择 M2") : qsTranslate("SDRX", "选择 M1"))) }
         }
         Repeater {
             model: root.measureMarkers && app.waterfallPaused ? [root.markerRowA,root.markerRowB] : []
@@ -623,7 +653,7 @@ Rectangle {
                 if (panning) {
                     app.viewOffset = startOffset - movement * hzPerPixel
                 } else if (edge !== 0) {
-                    app.resizeActivePassband(Math.round((startBandwidth + edge * movement * hzPerPixel * widthScale) / 50) * 50)
+                    app.resizeActivePassband(Math.round((startBandwidth + edge * movement * hzPerPixel * widthScale) / app.bandwidthStepHz) * app.bandwidthStepHz)
                 } else {
                     const tunedDelta = Math.round(movement * hzPerPixel / app.frequencyStep) * app.frequencyStep
                     app.tuneInWindow(startFrequency + tunedDelta)
@@ -667,7 +697,7 @@ Rectangle {
                 onPositionChanged: (mouse) => {
                     if (pressed) {
                         var point = mapToItem(plot, mouse.x, mouse.y)
-                        app.splitFraction = Math.max(0.2, Math.min(0.8, point.y / plot.height))
+                        app.splitFraction = Math.max(app.minSplitFraction, Math.min(app.maxSplitFraction, point.y / plot.height))
                     }
                 }
             }
@@ -683,7 +713,7 @@ Rectangle {
                 readonly property real hz: root.hzAt(tuneArea.mouseX)
                 readonly property var band: root.cursorVisible ? (root.visibleBands.find(e => e.marker && Math.abs(root.xOf(e.start) - tuneArea.mouseX) <= 3)
                     || root.visibleBands.find(e => hz >= Number(e.start) && hz < Number(e.end))) : null
-                text: app.formatFrequency(hz) + (band ? " · " + band.name : "")
+                text: app.formatFrequency(hz) + (band ? " · " + band.name : "") + root.cursorTime(tuneArea.mouseY)
                       + (root.sampled(hz) ? "" : root.canRetuneOverview ? qsTranslate("SDRX", " · 未采样，双击调谐") : qsTranslate("SDRX", " · 未采样"))
                 color: Theme.text; font.family: Theme.fontMono; font.pixelSize: Theme.smallSize
             }
@@ -720,7 +750,8 @@ Rectangle {
         Text {
             anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 10
             visible: app.waterfallPaused
-            text: qsTranslate("SDRX", "瀑布已暂停")
+            text: qsTranslate("SDRX", "瀑布已暂停") + " · " + (spectrumItem.reviewIndex > 0
+                    ? qsTranslate("SDRX", "历史频谱与峰值") : qsTranslate("SDRX", "实时频谱与峰值"))
             color: Theme.textMuted; font.pixelSize: Theme.smallSize; opacity: 0.85
             Rectangle { anchors.fill: parent; anchors.margins: -4; color: Theme.bg; opacity: 0.9; z: -1; radius: 2 }
         }
@@ -752,8 +783,8 @@ Rectangle {
             required property int index
             x: plot.x + plot.width + 7
             y: plot.y + plot.height * root.spectrumFraction + (plot.height * (1 - root.spectrumFraction)) * index / 4 - height / 2
-            text: index === 0 ? qsTranslate("SDRX", "现在") : spectrumItem.waterfallSeconds > 0
-                ? "−" + (spectrumItem.waterfallSeconds * index / 4).toFixed(1) + "s" : "—"
+            text: index === 0 ? (app.waterfallPaused ? qsTranslate("SDRX","暂停点") : qsTranslate("SDRX", "现在"))
+                              : root.ageLabel(index / 4, 1)
             color: Theme.textMuted; font.family: Theme.fontMono; renderType: Text.NativeRendering; font.pixelSize: Theme.smallSize
         }
     }

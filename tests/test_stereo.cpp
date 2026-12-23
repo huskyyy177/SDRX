@@ -251,3 +251,34 @@ TEST_CASE("WFM deemphasis supports both broadcast time constants", "[dsp][stereo
     REQUIRE(amplitude75 / amplitude50 > 0.62);
     REQUIRE(amplitude75 / amplitude50 < 0.82);
 }
+
+TEST_CASE("Mono suspends the difference resampler and resumes at arbitrary fractional block phases", "[stereo][clock]") {
+    for (double rate:{192000.,240000.,250001.}) {
+        const auto signal=makeStereoMultiplex(rate,1.8,true,2.);
+        WfmStereoDecoder d(rate);
+        std::vector<float> output,collected;
+        std::size_t done=0,outFrames=0;
+        for (const bool stereo:{true,false,true,false,true}) {
+            const auto end=std::min(signal.size(),done+std::size_t(rate*.35)+17);
+            collected.clear();
+            while (done<end) {
+                const auto n=std::min<std::size_t>(487,end-done);
+                d.process(signal.data()+done,n,output,stereo,false);
+                done+=n;
+                outFrames+=output.size()/2;
+                collected.insert(collected.end(),output.begin(),output.end());
+            }
+            REQUIRE(d.locked());
+            REQUIRE(d.processingDifference()==stereo);
+            REQUIRE(std::abs(double(outFrames)-done*48000./rate)<1.01);
+            REQUIRE(std::all_of(collected.begin(),collected.end(),[](float f){return std::isfinite(f) && std::abs(f)<1.5f;}));
+            if (!stereo) {
+                for (auto i=collected.size()-400;i<collected.size();i+=2) CHECK(collected[i]==collected[i+1]);
+            } else {
+                CHECK(channelAmplitude(collected,0,1000.,13000)>.2);
+                CHECK(channelAmplitude(collected,1,2000.,13000)>.2);
+                CHECK(channelAmplitude(collected,1,1000.,13000)<.018);
+            }
+        }
+    }
+}

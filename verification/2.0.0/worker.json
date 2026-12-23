@@ -1,0 +1,15 @@
+{
+  "custom_mode": {
+    "frames": 47513,
+    "peak_hz": 179.8,
+    "rms": 0.045839923622687295
+  },
+  "isolated_workers": 5,
+  "builtin_after_worker_exit": {
+    "frames": 47513,
+    "peak_hz": 179.8,
+    "rms": 0.10127393891913915
+  },
+  "surviving_workers": 4,
+  "spectrum_frames_after_exit": 77
+}

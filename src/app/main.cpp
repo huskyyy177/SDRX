@@ -225,7 +225,9 @@ int main(int argc, char* argv[]) {
         } else {
             if (!smokeDirectory.isEmpty()) {
                 auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().front());
-                if (window) sdrx::scheduleUiSmoke(&controller, window, smokeDirectory);
+                if (window && arguments.contains("--measure-receivers"))
+                    sdrx::scheduleReceiverBench(controller,receivers,smokeDirectory);
+                else if (window) sdrx::scheduleUiSmoke(&controller, window, smokeDirectory);
             }
             exitCode = application.exec();
             if (!smokeDirectory.isEmpty() && hasQmlWarnings) exitCode = 2;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Types.h"
+#include "core/RecordingTimeline.h"
 #include "core/IqSampleFormat.h"
 #include <atomic>
 #include <chrono>
@@ -45,6 +46,9 @@ public:
     virtual std::optional<std::int64_t> lastReadTimeNs() const { return std::nullopt; }
     // Zero means no samples yet, or endOfStream(); negative means failure.
     virtual std::ptrdiff_t read(cf32* dst, std::size_t maxSamples) = 0;
+    virtual std::ptrdiff_t readBlock(cf32* dst,std::size_t maxSamples) { return read(dst,maxSamples); }
+    virtual bool playback() const { return false; }
+    virtual std::optional<RfBlockState> lastRecordedState() const {return {};}
     virtual bool start(std::string* error = nullptr) { (void)error; return true; }
     // Callable concurrently with read(). Must promptly release any blocking wait.
     virtual void requestStop() {}
@@ -59,6 +63,13 @@ public:
     // Queried concurrently with source I/O. Local synchronous sources are ready after start().
     virtual bool ready() const { return true; }
     virtual std::uint64_t droppedSamples() const { return 0; }
+    // nullopt selects legacy counter-based detection. An empty value means the
+    // current read is continuous even if the producer has already lost later IQ.
+    virtual std::optional<SampleGap> lastReadGap() const { return std::nullopt; }
+    virtual InputLoss inputLoss() const { return {}; }
+    virtual TuneStatus tuneStatus() const {return {};}
+    // Some drivers report a gap without revealing how many samples were lost.
+    virtual std::uint64_t overflowEvents() const { return 0; }
     virtual double frequencyCorrectionPpm() const { return 0.0; }
     virtual std::string lastError() const { return {}; }
     virtual bool setCenterFrequency(double hz) { (void)hz; return false; }
@@ -120,6 +131,11 @@ public:
     bool start(std::string* error = nullptr) override;
     void requestStop() override { pacer_.cancel(); }
     void rewind() override;
+    std::ptrdiff_t readBlock(cf32* dst,std::size_t maxSamples) override;
+    bool playback() const override { return true; }
+    std::optional<RfBlockState> lastRecordedState() const override {return replay_.state;}
+    std::optional<SampleGap> lastReadGap() const override {return replay_.gap;}
+    std::optional<std::int64_t> lastReadTimeNs() const override {return replay_.state ? replay_.state->deviceTimeNs : std::nullopt;}
     bool setPlaybackLoop(bool enabled) override { loop_ = enabled; return true; }
     bool seek(double seconds) override;
     double positionSeconds() const override;
@@ -131,6 +147,8 @@ public:
     const std::string& error() const { return error_; }
 private:
     bool parseHeader();
+    PlaybackEvents replay_;
+    bool seekFrame(std::uint64_t position);
     bool decode(const std::uint8_t* raw, std::size_t frames, cf32* dst);
     std::filesystem::path path_;
     SourceInfo info_;
@@ -143,6 +161,7 @@ private:
     std::uint64_t dataBytes_ = 0;
     std::uint64_t dataRemaining_ = 0;
     unsigned pair_ = 0;
+    RecordingTimeline timeline_;
     bool taggedIq_ = false;
     const IqSampleFormat* codec_ = nullptr;
     unsigned channels_ = 2;
@@ -166,6 +185,9 @@ struct RawIqSettings {
     std::uint64_t trailingBytes = 0;
     bool sdrangelContainer = false;
     unsigned channels = 1, channel = 0;
+    RecordingTimeline timeline;
+    std::optional<RecordedRfAnchor> legacyAnchor;
+    std::optional<std::int64_t> captureUtcNs;
 };
 
 // SDRangel FileRecord header (little endian, CRC-32 over the first 28 bytes).
@@ -179,6 +201,11 @@ public:
     bool start(std::string* error = nullptr) override;
     void requestStop() override { pacer_.cancel(); }
     void rewind() override;
+    std::ptrdiff_t readBlock(cf32* dst,std::size_t maxSamples) override;
+    bool playback() const override { return true; }
+    std::optional<RfBlockState> lastRecordedState() const override {return replay_.state;}
+    std::optional<SampleGap> lastReadGap() const override {return replay_.gap;}
+    std::optional<std::int64_t> lastReadTimeNs() const override {return replay_.state ? replay_.state->deviceTimeNs : std::nullopt;}
     bool setPlaybackLoop(bool enabled) override { loop_ = enabled; return true; }
     bool seek(double seconds) override;
     double positionSeconds() const override;
@@ -191,6 +218,8 @@ public:
     const RawIqSettings& settings() const { return settings_; }
 private:
     bool openFile();
+    PlaybackEvents replay_;
+    bool seekFrame(std::uint64_t position);
     bool decode(const std::uint8_t* raw, std::size_t frames, cf32* dst);
     std::filesystem::path path_;
     RawIqSettings settings_;

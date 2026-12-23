@@ -2,6 +2,8 @@
 #include "app/AppControllerUtils.h"
 #include "audio/VstEffect.h"
 #include <QDir>
+#include <QDirIterator>
+#include <QtConcurrentRun>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -53,11 +55,28 @@ bool AppController::setShortcut(const QString& action, const QString& text) {
     config_.shortcuts[action.toStdString()] = portable.toStdString();
     scheduleSave(); emit shortcutsChanged(); return true;
 }
-QStringList AppController::workspaceNames() const {
-    QStringList names;
-    const auto files = QDir(QDir(configDirectory_).filePath("workspaces")).entryList({"rx-*.toml"}, QDir::Files, QDir::Name);
-    for (const auto& file : files) names << file.mid(3, file.size() - 8);
-    return names;
+QStringList AppController::workspaceNames() const {return workspaceNames_;}
+void AppController::refreshWorkspaceNames() {
+    if (workspaceScan_) *workspaceScan_=true;
+    const auto token=workspaceScan_=std::make_shared<std::atomic_bool>(false);
+    auto* watcher=new QFutureWatcher<QStringList>(this);
+    connect(watcher,&QFutureWatcher<QStringList>::finished,this,[this,token,watcher]{
+        watcher->deleteLater();
+        if (workspaceScan_!=token || *token) return;
+        workspaceScan_.reset();
+        auto names=watcher->result();
+        if (workspaceNames_!=names) {workspaceNames_=std::move(names);emit workspacesChanged();}
+    });
+    watcher->setFuture(QtConcurrent::run([directory=configDirectory_,token] {
+        QStringList names;
+        QDirIterator files(QDir(directory).filePath("workspaces"),{"rx-*.toml"},QDir::Files|QDir::NoSymLinks);
+        while (!*token && files.hasNext()) {
+            files.next();const auto file=files.fileName();
+            const auto name=file.mid(3,file.size()-8);
+            if (!workspacePath(directory,name).isEmpty()) names<<name;
+        }
+        names.sort(Qt::CaseInsensitive);return names;
+    }));
 }
 bool AppController::saveWorkspace(const QString& name, const QVariantMap& layout, bool replace) {
     auto path = workspacePath(configDirectory_, name);
@@ -76,7 +95,8 @@ bool AppController::saveWorkspace(const QString& name, const QVariantMap& layout
         {"activeVfo", activeVfo()}, {"effects", effects}}).toJson(QJsonDocument::Compact).toStdString();
     std::string error;
     if (!snapshot.save(controller_detail::fsPath(path), &error)) { emit errorOccurred(QString::fromStdString(error)); return false; }
-    emit workspacesChanged(); return true;
+    if (!workspaceNames_.contains(name)) {workspaceNames_<<name;workspaceNames_.sort(Qt::CaseInsensitive);}
+    refreshWorkspaceNames();emit workspacesChanged();return true;
 }
 bool AppController::restoreWorkspace(const QString& name) {
     const auto path = workspacePath(configDirectory_, name);
@@ -113,6 +133,9 @@ bool AppController::restoreWorkspace(const QString& name) {
     const auto previous = config_;
     setScanning(false);
     destroyEngine();
+    next.adoptFileRevision(config_);
+    next.disabledPlugins=config_.disabledPlugins; // Installation policy belongs to this profile.
+    next.writable=config_.writable;
     config_ = std::move(next);
     selectedVfo_ = state["activeVfo"].toInt();
     if (selectedVfo_ < 0 || selectedVfo_ >= kMaxVfos || !config_.hasVfo(selectedVfo_)) selectedVfo_ = 0;

@@ -229,6 +229,16 @@ ApplicationWindow {
                         }
                         FlatButton { visible: app.scanning; label: qsTranslate("SDRX", "跳过"); compact: true; onClicked: app.skipScan() }
                     }
+                    Label {
+                        objectName: "sourceWarning"
+                        visible: text.length > 0
+                        Layout.fillWidth: true
+                        text: [app.configWarning, app.sourceWarning].filter(v => v.length > 0).join("\n")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.WordWrap
+                        color: Theme.warning
+                        font.pixelSize: Theme.smallSize
+                    }
                     RowLayout {
                         visible: app.sourceIndex === 1
                         Layout.fillWidth: true
@@ -376,8 +386,14 @@ ApplicationWindow {
                 InputField { id: scanStart; objectName: "scanStart"; Layout.fillWidth: true; placeholderText: qsTranslate("SDRX", "例如 99.9 MHz") }
                 Text { text: qsTranslate("SDRX", "结束频率"); color: Theme.textMuted; font.pixelSize: Theme.bodySize }
                 InputField { id: scanEnd; objectName: "scanEnd"; Layout.fillWidth: true; placeholderText: qsTranslate("SDRX", "例如 100.1 MHz") }
-                Text { text: qsTranslate("SDRX", "频率步进"); color: Theme.textMuted; font.pixelSize: Theme.bodySize }
+                Text { text: qsTranslate("SDRX", "步进（默认 Hz）"); color: Theme.textMuted; font.pixelSize: Theme.bodySize }
                 InputField { id: scanStep; objectName: "scanStep"; Layout.fillWidth: true; placeholderText: qsTranslate("SDRX", "例如 12.5 kHz") }
+                Text {
+                    Layout.columnSpan: 2; Layout.fillWidth: true; wrapMode: Text.WordWrap
+                    text: [app.frequencyPreview(scanStart.text,false), app.frequencyPreview(scanEnd.text,false),
+                           app.frequencyPreview(scanStep.text,true)].map(v => v || "—").join("  /  ")
+                    font.pixelSize: Theme.smallSize; color: Theme.textMuted
+                }
             }
             RowLayout {
                 Layout.fillWidth: true

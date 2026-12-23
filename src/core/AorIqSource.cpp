@@ -1,5 +1,5 @@
 #include "core/AorIqSource.h"
-#include "core/SpscRingBuffer.h"
+#include "core/IqQueue.h"
 
 #include <QCoreApplication>
 #include <QLibrary>
@@ -115,7 +115,7 @@ struct Driver {
 } // namespace
 
 struct AorIqSource::Impl {
-    SpscRingBuffer<cf32> queue{131072};
+    IqQueue queue{131072};
     std::mutex mutex;
     std::unique_ptr<Driver> driver;
     AorIqCapabilities capabilities;
@@ -153,6 +153,7 @@ struct AorIqSource::Impl {
             self.queue.write(block.data(), count);
             offset += count;
         }
+        self.queue.drop(requested-available);
         self.dropped.fetch_add(requested - available);
         self.lastIq.store(nowMillis());
         if (available) self.ready.store(true);
@@ -263,6 +264,7 @@ bool AorIqSource::setCenterFrequency(double hz) {
 }
 
 bool AorIqSource::ready() const { return impl_->ready.load() && !impl_->stopping.load(); }
+std::optional<SampleGap> AorIqSource::lastReadGap() const {return impl_->queue.lastGap();}
 std::uint64_t AorIqSource::droppedSamples() const { return impl_->dropped.load(); }
 std::string AorIqSource::lastError() const { return impl_->errorText(); }
 

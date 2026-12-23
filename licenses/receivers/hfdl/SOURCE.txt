@@ -1,0 +1,2 @@
+dumphfdl.exe
+https://github.com/z1000biker/dumphfdl/releases/tag/v1.7.0-windows3-airspyhf-timestamp

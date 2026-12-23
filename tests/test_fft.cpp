@@ -3,7 +3,9 @@
 #include "dsp/GpuFft.h"
 #include "dsp/ModulationTiming.h"
 #include "dsp/TimeLag.h"
+#include "ui/WaterfallTimeline.h"
 #include "dsp/SpectrumEngine.h"
+#include "dsp/SpectrumDensity.h"
 #include "dsp/SpectrumFrameCoalescer.h"
 #include "dsp/StreamKernels.h"
 
@@ -13,6 +15,8 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <future>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <vector>
@@ -106,6 +110,74 @@ TEST_CASE("Real FFT preserves DC Nyquist and one-sided complex amplitudes", "[ff
     REQUIRE_THROWS(RealFft(17));
 }
 
+TEST_CASE("FFT plans reject unsupported lengths before allocating workspace", "[fft]") {
+    for (int n : {0, 1, 3, 31, 33, 1023, kMaxFftSize + 1, kMaxFftSize * 2}) {
+        CAPTURE(n);
+        REQUIRE_THROWS_AS(Fft{std::size_t(n)}, std::invalid_argument);
+        REQUIRE_THROWS_AS(RealFft{std::size_t(n)}, std::invalid_argument);
+    }
+    REQUIRE_THROWS_AS(RealFft{16}, std::invalid_argument);
+}
+
+TEST_CASE("Real FFT reuses unaligned buffers without changing its inputs or guards", "[fft]") {
+    constexpr std::size_t n = 512;
+    RealFft fft(n);
+    alignas(64) std::array<float, n + 2> input{}, output{};
+    alignas(64) std::array<cf32, n / 2 + 3> bins{};
+    const cf32 guard{-7.f, 11.f};
+    for (float dc : {0.f, 0.25f, -0.75f}) {
+        input.fill(7.f);
+        output.fill(-42.f);
+        bins.fill(guard);
+        for (std::size_t i = 0; i < n; ++i)
+            input[i + 1] = dc + (i % 2 ? -.125f : .125f) + .5f * float(std::sin(kTwoPi * 7 * i / n));
+        const auto original = input;
+        fft.forward(input.data() + 1, bins.data() + 1);
+        REQUIRE(input == original);
+        REQUIRE(bins.front() == guard);
+        REQUIRE(bins.back() == guard);
+        REQUIRE(std::abs(bins[1] - cf32(dc * n)) < 1e-4f);
+        REQUIRE(std::abs(bins[8] - cf32(0, -.25f * n)) < 1e-4f);
+        REQUIRE(std::abs(bins[n / 2 + 1] - cf32(.125f * n)) < 1e-4f);
+        const auto saved = bins;
+        fft.inverse(bins.data() + 1, output.data() + 1);
+        REQUIRE(bins == saved);
+        REQUIRE(output.front() == -42.f);
+        REQUIRE(output.back() == -42.f);
+        for (std::size_t i = 1; i <= n; ++i) REQUIRE(std::abs(output[i] - input[i]) < 2e-6f);
+    }
+}
+
+TEST_CASE("Independent FFT plans can be created, executed and destroyed concurrently", "[fft]") {
+    std::vector<std::future<bool>> receivers;
+    for (unsigned id = 0; id < 6; ++id) {
+        receivers.emplace_back(std::async(std::launch::async, [id] {
+            for (unsigned pass = 0; pass < 12; ++pass) {
+                const std::size_t n = (pass + id) % 3 == 0 ? 65536 : 4096;
+                Fft fft(n);
+                RealFft audio(512);
+                std::vector<cf32> data(n + 1);
+                std::array<float, 512> x{}, y{};
+                std::array<cf32, 257> bins{};
+                for (unsigned offset = 0; offset <= 1; ++offset) {
+                    std::fill(data.begin(), data.end(), cf32{});
+                    const cf32 amplitude{float(id + 1), float(pass)};
+                    data[offset + n / 4] = amplitude;
+                    fft.forward(data.data() + offset);
+                    if (std::abs(data[offset + 1] - amplitude * cf32(0, -1)) > 1e-5f) return false;
+                    x[id + pass] = float(offset + 1);
+                    audio.forward(x.data(), bins.data());
+                    audio.inverse(bins.data(), y.data());
+                    for (std::size_t i = 0; i < x.size(); ++i)
+                        if (!(std::abs(y[i] - x[i]) < 2e-6f)) return false;
+                }
+            }
+            return true;
+        }));
+    }
+    for (auto& receiver : receivers) REQUIRE(receiver.get());
+}
+
 TEST_CASE("Vector spectrum uses the scalar floor, attack, decay and tail", "[fft][simd]") {
     constexpr std::size_t n=71;
     auto x = randomSignal(n, 42);
@@ -113,10 +185,38 @@ TEST_CASE("Vector spectrum uses the scalar floor, attack, decay and tail", "[fft
     x[0]={}; x[1]={2e21f,1e21f};
     for (bool smooth : {false,true}) for (bool raw : {false,true}) {
         std::vector<float> a(n,1e-22f), b(a), d(n), ref(n), r(n), rr(n);
-        detail::scalarStreams().spectrumDb(x.data(),a.data(),ref.data(),raw?rr.data():nullptr,n,1e-9,.31f,.91f,smooth);
-        detail::streamKernels().spectrumDb(x.data(),b.data(),d.data(),raw?r.data():nullptr,n,1e-9,.31f,.91f,smooth);
+        const auto expected = detail::scalarStreams().spectrumDb(x.data(),a.data(),ref.data(),raw?rr.data():nullptr,n,1e-9,.31f,.91f,smooth);
+        const auto peak = detail::streamKernels().spectrumDb(x.data(),b.data(),d.data(),raw?r.data():nullptr,n,1e-9,.31f,.91f,smooth);
+        REQUIRE(peak.bin == expected.bin);
+        REQUIRE(std::abs(peak.db - expected.db) < .0001f);
         for (std::size_t i=0;i<n;++i) { REQUIRE(std::abs(d[i]-ref[i])<.0001f); REQUIRE(std::abs(r[i]-rr[i])<.0001f); }
     }
+}
+
+TEST_CASE("Spectrum conversion matches the scalar logarithm and keeps the first tied peak", "[fft][simd]") {
+    constexpr std::size_t n = 32771;
+    std::vector<cf32> x(n);
+    std::vector<float> history(n), actual(n), raw(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const float amplitude = float(std::pow(10., -22. + 59. * i / n));
+        x[i] = {amplitude, -amplitude / 4};
+    }
+    auto peak = detail::streamKernels().spectrumDb(x.data(), history.data(), actual.data(), raw.data(), n, 1., 0, 0, false);
+    REQUIRE(peak.bin == n - 1);
+    REQUIRE(peak.db == actual.back());
+    double worst = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double expected = powerToDb(std::norm(std::complex<double>(x[i])));
+        if (!std::isfinite(actual[i]) || actual[i] != raw[i]) FAIL("Invalid spectrum at bin " << i);
+        worst = std::max(worst, std::abs(expected - actual[i]));
+    }
+    REQUIRE(worst < 5e-5);
+    std::fill(x.begin(), x.end(), cf32{});
+    x[3] = x[4] = x.back() = {1.f, 0.f};
+    peak = detail::streamKernels().spectrumDb(x.data(), history.data(), actual.data(), nullptr, n, 1., 0, 0, false);
+    REQUIRE(peak.bin == 3);
+    REQUIRE(peak.db == 0.f);
+    REQUIRE(actual[0] == -300.f);
 }
 
 TEST_CASE("Published spectra outlive their producer and never alias a recycled slot", "[fft][coalescer]") {
@@ -221,6 +321,71 @@ SpectrumFrameLease coalescerFrame(std::uint64_t sequence, std::vector<float> db,
 }
 }
 
+TEST_CASE("Waterfall timing follows true FFT centers through 4M padding, merges, rate changes and gaps","[fft][waterfall]") {
+    constexpr std::uint64_t size=1u<<22, rate=1024000;
+    WaterfallCadence cadence;
+    WaterfallHistory history;
+    SpectrumFrame frame;
+    frame.fftSize=size; frame.sampleRate=rate; frame.rfRevision=1; frame.timeEpoch=1;
+    frame.sampleEnd=size;
+    auto append=[&](double fps) {
+        auto w=cadence.add(frame,double(frame.sampleEnd)/rate,fps);
+        history.append(w); return w.count;
+    };
+    REQUIRE(append(30)==1);
+    frame.sampleStart+=size; frame.sampleEnd+=size;
+    const int count=append(30);
+    REQUIRE(count==122);
+    CHECK(history.at(0).window.start==size);
+    CHECK_FALSE(history.at(0).repeated);
+    CHECK(history.at(80./1024).repeated);
+    CHECK(history.delta(0,80./1024)==0.);
+    CHECK(std::abs(history.delta(0,count/1024.)-4.096)<1.e-10);
+    CHECK_FALSE(history.at(1).valid());
+    cadence.reset();
+    frame.sampleStart+=size; frame.sampleEnd+=size;
+    REQUIRE(append(0)==1);
+    CHECK(std::abs(history.delta(0,(count+1)/1024.)-8.192)<1.e-10);
+    ++frame.timeEpoch; ++frame.rfRevision; frame.timingUnknown=true; frame.gapBefore=true;
+    frame.sampleStart+=size; frame.sampleEnd+=size;
+    REQUIRE(append(0)==1);
+    CHECK(history.at(0).unknown);
+    CHECK(history.at(0).gap);
+    CHECK(std::isnan(history.delta(0,1./1024)));
+    CHECK(std::isnan(history.delta(-1,0)));
+    CHECK(std::isnan(history.delta(NAN,0)));
+
+    // Two pulses are separated by 250 ms. Each is followed by quiet input
+    // that the GUI coalesces. Timing must stay on the pulse, not the last FFT.
+    history.clear(); cadence.reset();
+    SpectrumFrameCoalescer coalescer;
+    auto pulse=[&](std::uint64_t i,float power) {
+        auto f=coalescerFrame(i,{-100,power,-100},rate,1024);
+        f->sampleStart=i*1024; f->sampleEnd=f->sampleStart+1024;
+        return f;
+    };
+    REQUIRE(coalescer.push(pulse(1,-10)));
+    REQUIRE_FALSE(coalescer.push(pulse(14,-90)));
+    auto a=coalescer.take();
+    REQUIRE(a->sampleStart==14*1024);
+    history.append(cadence.add(*a,.015,10));
+    REQUIRE(coalescer.push(pulse(251,-12)));
+    REQUIRE_FALSE(coalescer.push(pulse(296,-94)));
+    auto b=coalescer.take();
+    history.append(cadence.add(*b,.297,10));
+    CHECK(history.at(0).window.start==251*1024);
+    CHECK(history.at(0).merged==1);
+    CHECK(history.delta(0,2./1024)==.25);
+    CHECK(cadence.add(*pulse(301,-1),.302,10).count==0);
+    auto group=cadence.add(*pulse(322,-100),.323,10);
+    REQUIRE(group.count==1);
+    CHECK(group.row.window.start==301*1024);
+    CHECK(group.row.merged==1);
+    history.append({group.row,1024});
+    CHECK(history.at(1).repeated);
+    CHECK(history.delta(0,1)==0.);
+}
+
 TEST_CASE("UI frame coalescing keeps short pulses while retaining the latest trace", "[fft][coalescer]") {
     SpectrumFrameCoalescer coalescer;
     REQUIRE(coalescer.push(coalescerFrame(1, {-100, -15, -100})));
@@ -244,6 +409,41 @@ TEST_CASE("UI frame coalescing keeps short pulses while retaining the latest tra
     REQUIRE(coalescer.take()->peakInput() == std::vector<float>{-100, -100, -100});
 }
 
+TEST_CASE("First coalesced peak array reuses the retired instantaneous trace", "[fft][coalescer]") {
+    for (bool raw : {false, true}) {
+        SpectrumFrameCoalescer queue;
+        auto retired = coalescerFrame(1, {-80, -40, -85});
+        auto latest = coalescerFrame(2, {-70, -75, -90});
+        if (raw) {
+            retired->rawDb = {-95, -15, -90};
+            latest->rawDb = {-85, -70, -5};
+        }
+        const auto storage = retired->instantaneousDb().data();
+        const auto current = latest->instantaneousDb().data();
+        REQUIRE(queue.push(std::move(retired)));
+        REQUIRE_FALSE(queue.push(std::move(latest)));
+        const auto result = queue.take();
+        REQUIRE(result->maxDb.data() == storage);
+        REQUIRE(result->instantaneousDb().data() == current);
+        REQUIRE(result->db == std::vector<float>{-70, -75, -90});
+        if (raw) REQUIRE(result->maxDb == std::vector<float>{-85, -15, -5});
+        else REQUIRE(result->maxDb == std::vector<float>{-70, -40, -85});
+    }
+}
+
+TEST_CASE("Peak hold ignores nonfinite levels and recovers across vector tails", "[fft][coalescer][simd]") {
+    const auto nan = std::numeric_limits<float>::quiet_NaN();
+    const auto inf = std::numeric_limits<float>::infinity();
+    const std::array<float, 11> old{-1, nan, inf, -inf, -10, -3, -3, -4, -4, nan, -2};
+    const std::array<float, 11> next{-3, -2, -8, -3, -7, inf, nan, -inf, -2, -8, inf};
+    const std::array<float, 11> expected{-1, -2, -8, -3, -7, -3, -3, -4, -2, -8, -2};
+    for (const auto* kernels : {&detail::scalarStreams(), &detail::streamKernels()}) {
+        auto held = old;
+        kernels->mergePeaks(held.data(), next.data(), held.size());
+        REQUIRE(held == expected);
+    }
+}
+
 TEST_CASE("UI frame coalescing discards stale maxima on stream discontinuities", "[fft][coalescer]") {
     SpectrumFrameCoalescer coalescer;
     for (int change = 0; change < 3; ++change) {
@@ -262,12 +462,30 @@ TEST_CASE("UI frame coalescing discards stale maxima on stream discontinuities",
     REQUIRE(coalescer.push(coalescerFrame(1, {-100, -100, -100})));
     REQUIRE(coalescer.take()->peakInput() == std::vector<float>{-100, -100, -100});
 }
+
+TEST_CASE("A batch retains the peak reset boundary until a renderer consumes it", "[fft][coalescer]") {
+    SpectrumFrameCoalescer queue;
+    REQUIRE(queue.push(coalescerFrame(1, {-10, -15})));
+    auto next = coalescerFrame(2, {-80, -85});
+    next->resetPeaks = true;
+    REQUIRE_FALSE(queue.push(std::move(next)));
+    REQUIRE_FALSE(queue.push(coalescerFrame(3, {-100, -90})));
+    const auto batch = queue.take();
+    REQUIRE(batch->resetPeaks);
+    REQUIRE(batch->peakInput() == std::vector<float>{-80, -85});
+    REQUIRE(queue.push(coalescerFrame(4, {-100, -90})));
+    REQUIRE_FALSE(queue.take()->resetPeaks);
+}
 TEST_CASE("Maximum FFT resolves two carriers three bins apart", "[fft]") {
     constexpr std::size_t size = kMaxFftSize;
     constexpr double rate = 2400000.0;
     constexpr int firstBin = -12345;
     constexpr int secondBin = firstBin + 3;
-    SpectrumEngine engine(rate, {size, WindowType::Rectangular, 0.0f});
+    SpectrumConfig config{size, WindowType::Rectangular, 0.0f};
+    SECTION("FFTW on CPU") { config.gpuFft = false; }
+    SECTION("Automatic backend") { config.gpuFft = true; }
+    SpectrumEngine engine(rate, config);
+    if (!config.gpuFft) REQUIRE_FALSE(engine.usingGpu());
     std::array<cf32, 4096> input{};
     const auto stepA = std::polar(1.0, kTwoPi * firstBin / size);
     const auto stepB = std::polar(1.0, kTwoPi * secondBin / size);
@@ -378,6 +596,40 @@ TEST_CASE("An IQ gap discards the overlapping samples and spectral average", "[f
     REQUIRE(frames[0].sequence == 1);
 }
 
+TEST_CASE("Changing window or smoothing keeps acquired IQ and starts a fresh window average", "[fft][spectrum]") {
+    constexpr std::size_t size = 32768;
+    SpectrumConfig config{size, WindowType::Rectangular, .85f};
+    SpectrumEngine engine(1024000, config);
+    SpectrumFrameCoalescer queue;
+    const auto sink = [&](SpectrumFrameLease frame) { queue.push(std::move(frame)); };
+    std::vector<cf32> strong(size, {1.f, 0.f}), weak(size, {.01f, 0.f});
+    engine.processOwned(strong.data(), size, sink);
+    engine.processOwned(weak.data(), size - 2, sink);
+    config.smoothing = .9f;
+    config.decay = .95f;
+    config.separateWaterfall = true;
+    engine.updateDisplay(config);
+    engine.processOwned(weak.data(), 1, sink);
+    config.window = WindowType::Hann;
+    engine.updateDisplay(config);
+    engine.processOwned(weak.data(), 1, sink);
+    const auto frame = queue.take();
+    REQUIRE(frame->sequence == 2);
+    REQUIRE(frame->sampleEnd == 2 * size);
+    REQUIRE(std::abs(frame->peakDb + 40.f) < .001f);
+    REQUIRE(frame->maxDb.empty());
+    REQUIRE(engine.config() == config);
+    engine.processOwned(strong.data(), size, sink);
+    engine.discardPartial(2048);
+    engine.processOwned(weak.data(), size, sink);
+    const auto afterGap = queue.take();
+    REQUIRE(afterGap->sequence == 4);
+    REQUIRE(afterGap->maxDb.empty());
+    REQUIRE(std::abs(afterGap->peakDb + 40.f) < .001f);
+    config.fftSize *= 2;
+    REQUIRE_THROWS_AS(engine.updateDisplay(config), std::invalid_argument);
+}
+
 TEST_CASE("Main FFT defaults to disjoint windows and changes overlap without refilling", "[fft][spectrum]") {
     constexpr std::size_t size = 8192;
     const auto iq = randomSignal(size * 4, 52);
@@ -454,4 +706,90 @@ TEST_CASE("Oversampled phase transitions recover a fractional chip clock", "[tim
     REQUIRE(clock); REQUIRE(std::abs(*clock*samplesPerChip/rate-1)<.001);
     REQUIRE_FALSE(measurePhaseClock(noise,rate));
     std::fill(iq.begin(),iq.end(),cf32{1,0}); REQUIRE_FALSE(measurePhaseClock(iq,rate));
+}
+
+TEST_CASE("Prepared FFTW windows share a process budget and release it on close","[fft][budget]") {
+    const auto initial=Fft::resources();
+    constexpr std::size_t n=131072;
+    for (const unsigned count:{1u,2u,4u}) {
+        std::vector<std::unique_ptr<Fft>> clients;
+        for(unsigned i=0;i<count;++i) clients.push_back(std::make_unique<Fft>(n));
+        REQUIRE(Fft::resources().clients==initial.clients+count);
+        std::vector<std::future<bool>> runs;
+        for (auto& client:clients) runs.push_back(std::async(std::launch::async,[f=client.get(),limit=initial.budget,count]{
+            for(int k=0;k<12;++k) {
+                std::fill_n(f->input(),n,cf32{.5f,0});
+                const auto* data=f->executePrepared();
+                if(data[0]!=cf32(n*.5f,0) || std::abs(data[7])>1e-4f ||
+                   f->lastWorkers()>std::max(1u,limit/count)) return false;
+            }
+            return true;
+        }));
+        for(auto& future:runs) REQUIRE(future.get());
+        CHECK(Fft::resources().peak<=initial.budget);
+        CHECK(Fft::resources().active==0);
+    }
+    CHECK(Fft::resources().clients==initial.clients);
+}
+
+TEST_CASE("Spectrum density uses unmerged intervals for duty, mask and gap coverage","[density]") {
+    constexpr int n=1024;
+    SpectrumEngine fft(102400,{n,WindowType::Rectangular,.9f,-1,0,true,0,false});
+    SpectrumDensity d({0,20000,-15,-30,2});
+    std::vector<cf32> iq(n);
+    SpectrumFrame last;
+    for (int i=0;i<20;++i) {
+        std::fill(iq.begin(),iq.end(),cf32(i%4==0 ? .5f : .01f,0));
+        fft.process(iq.data(),n,[&](SpectrumFrame&& f){d.observe(f);last=std::move(f);});
+    }
+    d.observe(last);
+    auto s=d.snapshot();
+    REQUIRE(s.windows==20);
+    REQUIRE(s.busy==5*n);
+    REQUIRE(s.aboveMask==5*n);
+    REQUIRE(s.quantile(.5)==-40);
+    REQUIRE(s.quantile(.95)==-6);
+    REQUIRE(s.coverage()==1);
+    REQUIRE(s.enbw==100);
+    last.sampleStart+=n/2;last.sampleEnd+=n/2;
+    d.observe(last);
+    REQUIRE(d.snapshot().observed==20*n+n/2);
+    last.sampleStart+=2*n; last.sampleEnd+=2*n; last.mergedFrames=3;
+    d.observe(last);
+    REQUIRE(d.snapshot().windows==21);
+    last.mergedFrames=0;last.gapBefore=true;
+    d.observe(last);
+    REQUIRE(std::abs(d.snapshot().coverage()-21.5/22.5)<1e-8);
+    last.timeEpoch++;
+    d.observe(last);
+    REQUIRE(d.snapshot().observed==n);
+}
+TEST_CASE("Noise density integrates across FFT sizes and windows and resolves adjacent power","[density]") {
+    constexpr double rate=102400;
+    for (auto window:{WindowType::Rectangular,WindowType::Hann,WindowType::BlackmanHarris})
+    for (std::size_t n:{1024,4096}) {
+        SpectrumEngine fft(rate,{n,window,0,0,0,true,0,false});
+        SpectrumDensity d({0,rate,-20,-30,2});
+        std::mt19937 rng(145);
+        std::normal_distribution<float> noise(0,.1f);
+        std::vector<cf32> iq(n);
+        for (int i=0;i<48;++i) {
+            for (auto& x:iq) x={noise(rng),noise(rng)};
+            fft.process(iq.data(),n,[&](SpectrumFrame&& f){d.observe(f);});
+        }
+        auto s=d.snapshot();
+        REQUIRE(s.windows==48);
+        REQUIRE(std::abs(s.quantile(.50)-10*std::log10(.02))<.6);
+        REQUIRE(std::abs(s.powerDb-10*std::log10(rate)-10*std::log10(.02/rate))<1.4);
+        REQUIRE(s.enbw>=rate/n);
+        REQUIRE_FALSE(s.upperValid);
+        SpectrumDensity adjacent({0,12800,-40,-40,1});
+        for (std::size_t j=0;j<n;++j) iq[j]=cf32(.5f,0)+std::polar(.1f,float(j*2*std::numbers::pi/8));
+        fft.process(iq.data(),n,[&](SpectrumFrame&& f){adjacent.observe(f);});
+        s=adjacent.snapshot();
+        REQUIRE(s.upperValid);
+        REQUIRE(std::abs(s.upperDb+20)<.05);
+        REQUIRE(s.lowerDb < -75);
+        REQUIRE(std::abs(s.powerDb+6.02)<.05);
+    }
 }

@@ -19,15 +19,23 @@ std::shared_ptr<const std::vector<float>> coefficientTable(double cutoff, std::s
                                                         std::size_t phases) {
     static std::mutex mutex;
     static std::deque<CoefficientEntry> cache;
-    std::lock_guard lock(mutex);
-    for (auto it = cache.begin(); it != cache.end(); ++it) {
-        if (it->cutoff == cutoff && it->taps == taps && it->phases == phases) {
-            auto entry = *it;
-            cache.erase(it);
-            cache.push_front(entry);
-            return entry.values;
+    auto lookup=[&]() -> std::shared_ptr<const std::vector<float>> {
+        for (auto it = cache.begin(); it != cache.end(); ++it) {
+            if (it->cutoff == cutoff && it->taps == taps && it->phases == phases) {
+                auto entry = *it;
+                cache.erase(it);
+                cache.push_front(entry);
+                return entry.values;
+            }
         }
+        return {};
+    };
+    {
+        std::lock_guard lock(mutex);
+        if (auto hit=lookup()) return hit;
     }
+    // Building a fractional table can take much longer than a receiver block.
+    // Concurrent reconfiguration must not stall readers of unrelated tables.
     auto values = std::make_shared<std::vector<float>>((phases + 1) * taps);
     const auto window = makeWindow(taps, WindowType::BlackmanHarris);
     const double delay = static_cast<double>(taps - 1) * 0.5;
@@ -45,6 +53,8 @@ std::shared_ptr<const std::vector<float>> coefficientTable(double cutoff, std::s
         for (std::size_t tap = 0; tap < taps; ++tap)
             (*values)[phase * taps + tap] = static_cast<float>((*values)[phase * taps + tap] / sum);
     }
+    std::lock_guard lock(mutex);
+    if (auto hit=lookup()) return hit;
     cache.push_front({cutoff, taps, phases, values});
     if (cache.size() > 4) cache.pop_back();
     return values;
@@ -113,6 +123,18 @@ void RationalResampler::reset() {
     historyPosition_ = 0;
     inputCount_ = outputIndex_ = originalInputCount_ = deliveredOutputCount_ = 0;
     pendingOutput_.clear();
+}
+
+void RationalResampler::alignSilenceTo(const RationalResampler& other) {
+    if (this==&other) return;
+    if (inputRate_!=other.inputRate_ || outputRate_!=other.outputRate_ || bypass_!=other.bypass_ ||
+        stages_.size()!=other.stages_.size() || tapCount_!=other.tapCount_)
+        throw std::invalid_argument("Mismatched sample clocks");
+    reset();
+    for (std::size_t i=0;i<stages_.size();++i) stages_[i].phase=other.stages_[i].phase;
+    inputCount_=other.inputCount_; outputIndex_=other.outputIndex_;
+    originalInputCount_=other.originalInputCount_; deliveredOutputCount_=other.deliveredOutputCount_;
+    pendingOutput_.assign(other.pendingOutput_.size(),0.f);
 }
 
 void RationalResampler::processFractional(const float* input, std::size_t count, std::vector<float>& output) {

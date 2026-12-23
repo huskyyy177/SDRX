@@ -248,3 +248,20 @@ TEST_CASE("FM equalizer reduces envelope ripple of a delayed complex echo", "[co
     const auto relativeVariance=[&](double sum,double squares){return count*squares/(sum*sum)-1;};
     REQUIRE(relativeVariance(clean,cleanSq)<.4*relativeVariance(raw,rawSq));
 }
+
+TEST_CASE("Live noise reduction toggles preserve valid stereo through priming and bypass","[conditioner]") {
+    AudioConditioner filter;
+    SignalConditionerParams params;
+    params.noiseReductionStrength=0.;
+    std::array<float,74> audio;
+    for (int i=0;i<150;++i) {
+        params.noiseReduction=(i>=5 && i<9) || (i>=11 && i<56) || (i>=58 && i<105);
+        filter.configure(params);
+        for (std::size_t j=0;j<audio.size();j+=2) {audio[j]=.125f;audio[j+1]=-.25f;}
+        filter.process(audio.data(),audio.size()/2,2);
+        for (std::size_t j=0;j<audio.size();j+=2) {
+            REQUIRE(std::abs(audio[j]-.125f)<1e-5f);
+            REQUIRE(std::abs(audio[j+1]+.25f)<1e-5f);
+        }
+    }
+}

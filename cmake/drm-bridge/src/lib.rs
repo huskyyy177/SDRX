@@ -103,3 +103,6 @@ unsafe extern "C" fn sdrx_drm_tx_frame(p:*mut Station,out:*mut f32,capacity:i32)
     unsafe {ptr::copy_nonoverlapping(iq.as_ptr(),out,iq.len())};
     (iq.len()/2) as i32
 }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sdrx_codec_abi() -> u32 { 1 }

@@ -1,5 +1,6 @@
 #include "app/UiText.h"
 #include "app/AppController.h"
+#include <QTimeZone>
 #include "app/AppControllerUtils.h"
 #include "ui/SpectrumItem.h"
 #include "ui/Theme.h"
@@ -97,8 +98,10 @@ QVariantMap AppController::settings() const {
         {"recording.daily_seconds",config_.recording.daily_seconds},
         {"recording.pre_seconds",config_.recording.pre_seconds}, {"decoder.udp_port",config_.recording.udp_port},
         {"recording.daily_hz",config_.recording.daily_hz}, {"recording.daily_days",config_.recording.daily_days},
-        {"recording.once_start",config_.recording.once_start_ms ? QDateTime::fromMSecsSinceEpoch(config_.recording.once_start_ms,Qt::UTC).toString(Qt::ISODate) : QString{}},
-        {"recording.once_end",config_.recording.once_end_ms ? QDateTime::fromMSecsSinceEpoch(config_.recording.once_end_ms,Qt::UTC).toString(Qt::ISODate) : QString{}},
+        {"recording.jobs",recordingJobs()}, {"recording.overlap",scheduleOverlap()},
+        {"recording.once_hz",config_.recording.once_hz},
+        {"recording.once_start",config_.recording.once_start_ms ? QDateTime::fromMSecsSinceEpoch(config_.recording.once_start_ms,QTimeZone::UTC).toString(Qt::ISODate) : QString{}},
+        {"recording.once_end",config_.recording.once_end_ms ? QDateTime::fromMSecsSinceEpoch(config_.recording.once_end_ms,QTimeZone::UTC).toString(Qt::ISODate) : QString{}},
         {"recording.write_metadata", config_.recording.write_metadata},
         {"secondary.enabled", config_.secondary.enabled}, {"secondary.frequency", config_.secondary.frequency},
         {"secondary.mode", qstr(config_.secondary.mode)}, {"secondary.bandwidth_hz", config_.secondary.bandwidth_hz},
@@ -174,7 +177,7 @@ bool AppController::setSetting(const QString& key, const QVariant& value) {
     }
     if (key == "source.demo_free_tuning") { config_.source.demo_free_tuning = boolean(); emit tuningChanged(); scheduleSave(); return true; }
     if (key == "demod.mode") { if (!demodModes().contains(value.toString())) return invalid(); selectMode(value.toString()); return true; }
-    if (key == "demod.bandwidth_hz") { if (!within(100, maxBandwidthHz())) return invalid(); setBandwidthHz(number); return true; }
+    if (key == "demod.bandwidth_hz") { if (!within(minimumBandwidth(config_.demod.mode,tuningLimitRate()), maxBandwidthHz())) return invalid(); setBandwidthHz(number); return true; }
     if (key == "audio.volume") { if (!within(0,1)) return invalid(); setVolume(number); return true; }
     if (key == "audio.squelch_db") { if (!within(-140,0)) return invalid(); setSquelchDb(number); return true; }
     if (key == "audio.deemphasis") { setDeemphasis(boolean()); return true; }
@@ -203,7 +206,7 @@ bool AppController::setSetting(const QString& key, const QVariant& value) {
         setWaterfallRate(number);
         return true;
     }
-    if (key == "display.split_fraction") { if (!within(.2,.8)) return invalid(); setSplitFraction(number); return true; }
+    if (key == "display.split_fraction") { if (!within(kMinSplitFraction,kMaxSplitFraction)) return invalid(); setSplitFraction(number); return true; }
     if (key == "display.peak_hold") { setPeakHold(boolean()); return true; }
     if (key == "demod.cw_shift_hz") { if (!within(100,3000)) return invalid(); config_.demod.cw_shift_hz = number; }
     else if (key == "demod.multipath") config_.demod.multipath = boolean();
@@ -462,7 +465,7 @@ bool AppController::setSetting(const QString& key, const QVariant& value) {
         if (field == "enabled" && id == 1) c.enabled = boolean();
         else if (field == "frequency") { if (!within(1,9999999999.0)) return invalid(); c.frequency = number; }
         else if (field == "mode") { if (!demodModes().contains(value.toString())) return invalid(); c.mode = value.toString().toStdString(); }
-        else if (field == "bandwidth_hz") { if (!within(100,maxBandwidthHz())) return invalid(); c.bandwidth_hz = number; }
+        else if (field == "bandwidth_hz") { if (!within(minimumBandwidth(c.mode,tuningLimitRate()),maxBandwidthHz())) return invalid(); c.bandwidth_hz = number; }
         else if (field == "volume") { if (!within(0,1)) return invalid(); c.volume = number; }
         else if (field == "pan") { if (!within(-1,1)) return invalid(); c.pan = number; }
         else return invalid();
@@ -475,6 +478,7 @@ bool AppController::setSetting(const QString& key, const QVariant& value) {
                 c.frequency = centerFrequency()+std::clamp(tunedOffset(), low, high);
         }
         if (!applyChannel(id, true)) { c = previous; return false; }
+        if (previous.enabled != c.enabled) ++notchRevision_;
         if (previous.enabled && !c.enabled) {
             std::erase_if(config_.analysisInputs, [id](const auto& route) { return route.first == id || route.second == id; });
             clearChannelEffect(id); updateAudioRoutesAfterRemoval(); refreshStats(); }

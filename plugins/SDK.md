@@ -7,7 +7,7 @@ cmake -S sdk/monitor_tools -B plugin-build -A x64
 cmake --build plugin-build --config Release
 ```
 
-Close SDRX, copy the compiled DLLs from `plugin-build/bin/Release/plugins` into the application's `plugins` directory, and enable native plugins in Audio settings. Each DLL needs a unique plugin ID. On Windows all native ABI plug-ins share a helper process running under the user's account. A crash or a callback timeout bypasses that worker's processing. Built-in demodulation continues. Load plugins you trust. VST3 audio effects have their own in-process host.
+Close SDRX, copy the compiled DLLs from `plugin-build/bin/Release/plugins` to the application's `plugins` directory and enable native plugins in Audio settings. Each DLL needs a unique ID. In Diagnostics → Plugins, inspect architecture, ABI, dependencies, callback times and failures. Enable or disable each plugin there. Switch away from a custom demodulator before disabling its provider. On Windows each native DLL runs in a separate worker. VST3 processing also runs outside the main process. A crash or timeout bypasses the affected processing. Workers inherit the user's privileges. Only load trusted plugins.
 
 ## Implement a plugin
 
@@ -21,6 +21,8 @@ Export `sdrx_plugin_entry` with C linkage. Return static, size-tagged descriptor
 | `SDRX_CAP_DEMODULATOR` | Supply an `X-` mode ID followed by 1–13 uppercase ASCII letters or digits, a default bandwidth and `demodulate`. Fill one mono float per input frame at channel rate. The host gates and resamples to 48 kHz. The mode appears in the receiver selector and through the control API. |
 
 `envelope_demod` demonstrates `X-ENVELOPE`. `cw_decoder` reports Morse, `demo_agc` processes mixed audio, `burst_statistics` measures threshold crossings and duty, and `dtmf_monitor` confirms tone pairs in consecutive 40 ms discriminator windows. External tools can read local I/Q on Windows with `sdrx --iq-shm KEY` and `python tools/read_shared_iq.py KEY`, or use gRPC IQ/audio and loopback PCM UDP.
+
+The decoder sees the filtered IF before the audio beat frequency oscillator. The dial frequency is `tuned_hz`. For USB add half the bandwidth to the dial frequency to obtain the complex IF center. For LSB subtract half the bandwidth. CW uses the dial frequency itself. Do not compensate for the audio oscillator in the IF decoder.
 
 ## Legacy SDR# panels
 

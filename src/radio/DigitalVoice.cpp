@@ -28,8 +28,10 @@ void DigitalVoice::feed(std::span<const cf32> iq,std::vector<float>& speech,std:
     for(std::size_t first=0;first<base_.size();first+=input.size()) {
         auto n=std::min(input.size(),base_.size()-first);
         for(std::size_t i=0;i<n;++i)input[i]=short(std::clamp(base_[first+i]*10000.f,-32767.f,32767.f));
-        char status[80]{};int frames=api().decode(state_,input.data(),int(n),decodedSlots.data(),int(decodedSlots.size()/2),status,sizeof(status));label=status;
-        mono_.resize(frames);for(int i=0;i<frames;++i){int a=decodedSlots[2*i],b=decodedSlots[2*i+1];mono_[i]=float(a+b)/((a && b)?65536.f:32768.f);}
+        char status[80]{};int frames=api().decode(state_,input.data(),int(n),decodedSlots.data(),int(decodedSlots.size()/2),status,sizeof(status));
+        status[sizeof(status)-1]=0;
+        label=status;
+        mono_.resize(checkedOutput(frames,decodedSlots.size()/2));for(int i=0;i<frames;++i){int a=decodedSlots[2*i],b=decodedSlots[2*i+1];mono_[i]=float(a+b)/((a && b)?65536.f:32768.f);}
         voiceConverter_.process(mono_.data(),mono_.size(),resampled_);speech.insert(speech.end(),resampled_.begin(),resampled_.end());
     }
 }

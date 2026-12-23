@@ -1,7 +1,7 @@
 #pragma once
 #include "core/Types.h"
 #include "dsp/Resampler.h"
-#include <QFile>
+#include "radio/ReceiverBuffers.h"
 #include <array>
 #include <filesystem>
 #include <span>
@@ -15,11 +15,13 @@ class TerrestrialReceiver {
 public:
     TerrestrialReceiver(bool t2, int khz, double rate, const std::filesystem::path& path);
     ~TerrestrialReceiver();
+    void finish();
     void feed(std::span<const cf32> iq);
     uint64_t packets() const { return packets_; }
     std::string status() const;
 private:
-    QFile file_;
+    void push(const cf32* data,std::size_t count);
+    OrderedFileWriter file_;
     void* decoder_ = nullptr;
     uint64_t packets_ = 0;
     bool failed_ = false;

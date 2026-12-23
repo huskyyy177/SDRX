@@ -20,7 +20,8 @@ Dialog {
         Text { text: control.editCenter ? qsTranslate("SDRX", "采样中心") : qsTranslate("SDRX", "接收频率"); color: Theme.text; font.pixelSize: Theme.headingSize + 2; font.weight: Font.DemiBold }
         Text {
             Layout.fillWidth: true
-            text: control.editCenter && (app.sourceIndex === 1 || app.sourceId === "audio_iq") ? qsTranslate("SDRX", "这个操作只改变频率标定。") : qsTranslate("SDRX", "支持 Hz / kHz / MHz，无单位按 MHz。")
+            text: (control.editCenter && (app.sourceIndex === 1 || app.sourceId === "audio_iq") ? qsTranslate("SDRX", "这个操作只改变频率标定。") + " " : "")
+                  + qsTranslate("SDRX", "支持 Hz / kHz / MHz / GHz。无单位时，小于 10000 按 MHz，其余按 Hz。小数请用点。")
             color: Theme.textMuted; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap
         }
         InputField {
@@ -34,6 +35,14 @@ Dialog {
             selectionColor: Theme.accentSoft
             onAccepted: control.applyInput()
             onTextEdited: control.validationMessage = ""
+        }
+        Text {
+            objectName: "frequencyPreview"
+            Layout.fillWidth: true
+            readonly property string parsed: app.frequencyPreview(input.text, false)
+            text: parsed || qsTranslate("SDRX", "请检查数值、分组和单位")
+            color: parsed ? Theme.accent : Theme.warning
+            font.pixelSize: Theme.bodySize
         }
         Text { Layout.fillWidth: true; text: qsTranslate("SDRX", "中心 ") + app.formatFrequency(app.centerFrequency) + qsTranslate("SDRX", "  ·  偏移 ") + app.formatFrequency(app.tunedOffset); color: Theme.textMuted; font.pixelSize: Theme.smallSize; wrapMode: Text.WordWrap }
         Text { Layout.fillWidth: true; text: control.validationMessage; color: Theme.danger; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap; visible: text.length > 0 }

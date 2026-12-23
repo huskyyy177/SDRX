@@ -1,6 +1,7 @@
 #include "app/UiText.h"
 #include "app/AdifLog.h"
 #include "app/AppController.h"
+#include <QTimeZone>
 #include "app/AppControllerUtils.h"
 #include "radio/Navigation.h"
 #include "radio/Rotator.h"
@@ -22,9 +23,72 @@
 #include <QRegularExpression>
 #include <QtConcurrentRun>
 #include <utility>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#else
+#include <sys/stat.h>
+#endif
 
 namespace sdrx {
 using namespace controller_detail;
+// An authorization owns the exact channels displayed at confirmation. File
+// references are checked again before use and held read-only during Windows TX.
+struct AppController::RemotePttGrant {
+    struct Input {
+        std::filesystem::path path;
+        std::uint64_t device=0, id=0, size=0, modified=0, changed=0;
+        bool operator==(const Input&) const = default;
+    };
+    QVariantMap options;
+    std::vector<radio::TxChannel> channels;
+    std::vector<Input> files;
+    std::vector<std::shared_ptr<void>> locks;
+    QString source, paddle;
+    qint64 expiresUtc=0;
+    bool inspect(bool first, bool lockInputs) {
+        std::vector<Input> current;
+        std::string mic;
+        for (auto& channel : channels) {
+            if (channel.microphone) {
+                if (mic.empty()) mic=radio::defaultTxMicrophoneKey();
+                if (mic.empty() || (!first && channel.microphoneKey!=mic)) return false;
+                channel.microphoneKey=mic;
+            }
+            if (channel.input.empty()) continue;
+            std::error_code ec;
+            Input input;
+            input.path=std::filesystem::canonical(channel.input,ec);
+            if (ec || !std::filesystem::is_regular_file(input.path,ec)) return false;
+#ifdef Q_OS_WIN
+            HANDLE h=CreateFileW(input.path.c_str(),GENERIC_READ,
+                lockInputs ? FILE_SHARE_READ : FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+                nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+            if (h==INVALID_HANDLE_VALUE) return false;
+            std::shared_ptr<void> handle(h,[](void* file){CloseHandle(file);});
+            BY_HANDLE_FILE_INFORMATION info{};
+            FILE_BASIC_INFO basic{};
+            if (!GetFileInformationByHandle(h,&info) ||
+                !GetFileInformationByHandleEx(h,FileBasicInfo,&basic,sizeof(basic))) return false;
+            input.changed=std::uint64_t(basic.ChangeTime.QuadPart);
+            input.device=info.dwVolumeSerialNumber;
+            input.id=(std::uint64_t(info.nFileIndexHigh)<<32)|info.nFileIndexLow;
+            input.size=(std::uint64_t(info.nFileSizeHigh)<<32)|info.nFileSizeLow;
+            input.modified=(std::uint64_t(info.ftLastWriteTime.dwHighDateTime)<<32)|info.ftLastWriteTime.dwLowDateTime;
+            if (lockInputs) locks.push_back(std::move(handle));
+#else
+            struct stat info{};
+            if (::stat(input.path.c_str(),&info)!=0) return false;
+            input.device=info.st_dev; input.id=info.st_ino; input.size=info.st_size; input.changed=info.st_ctime;
+            input.modified=std::filesystem::last_write_time(input.path,ec).time_since_epoch().count();
+            if (ec) return false;
+#endif
+            if (lockInputs) channel.input=input.path;
+            current.push_back(std::move(input));
+        }
+        if (first) files=std::move(current);
+        return first || current==files;
+    }
+};
 QObject* AppController::rotator() const { return rotator_.get(); }
 QObject* AppController::aprsNetwork() const { return aprsNetwork_; }
 QObject* AppController::shuttle() const { return shuttle_; }
@@ -40,6 +104,7 @@ bool AppController::eventFilter(QObject* watched,QEvent* event) {
 }
 bool AppController::connectPaddle(const QString& port) {
     if (txBusy_) return false;
+    invalidatePtt();
     paddleTimer_.stop(); paddlePort_.close(); paddleName_.clear(); paddleContacts_->store(0);
     QString error;
     if (!port.isEmpty() && paddlePort_.open(port,9600,error)) { paddleName_=port; paddleTimer_.start(); }
@@ -47,6 +112,7 @@ bool AppController::connectPaddle(const QString& port) {
     emit txChanged(); return error.isEmpty();
 }
 void AppController::initializeWorkbench() {
+    connect(&remotePttTimer_,&QTimer::timeout,this,[this]{ checkRemotePtt(false); });
     paddleTimer_.setTimerType(Qt::PreciseTimer); paddleTimer_.setInterval(5);
     connect(&paddleTimer_, &QTimer::timeout, this,[this]{
         const int contacts=paddlePort_.paddleContacts();
@@ -203,7 +269,7 @@ void AppController::updatePassTracking() {
 }
 QVariantList AppController::rxModules() const {
     QVariantList list;
-    for (auto& m : radio::rxModules) if (radio::rxAvailable(m.kind)) list.append(QVariantMap{{"key",m.id},{"label",uiText(m.label)},{"minRate",m.minimumRate}});
+    for (auto& m : radio::rxModules) if (radio::rxAvailable(m.kind)) list.append(QVariantMap{{"key",m.id},{"label",uiText(m.label)},{"minRate",m.minimumRate},{"width",m.bandwidth}});
     return list;
 }
 QVariantList AppController::txModules() const {
@@ -232,6 +298,13 @@ QVariantList AppController::radioChannels() const {
     for (int id=0;id<kMaxVfos;++id) if (auto instance=engine_->nativeChannel(id)) {
         auto r=instance->reading(); QVariantList targets;
         auto m=std::find_if(std::begin(radio::rxModules),std::end(radio::rxModules),[&](auto& x){return x.kind==instance->kind;});
+        // The trunk follower is mounted by followTrunkSystem, never directly
+        // from the list of user-selectable receivers.
+        if (m == std::end(radio::rxModules)) {
+            static constexpr radio::RxModule trunk{radio::RxKind::Trunk, "trunk", "DSD-FME", 0, 0};
+            if (instance->kind != trunk.kind) continue;
+            m = &trunk;
+        }
         const auto now = QDateTime::currentMSecsSinceEpoch();
         for (const auto& t : r.targets) {
             if (now - t.receivedMs > 900000) continue;
@@ -255,9 +328,16 @@ QVariantList AppController::radioChannels() const {
         }
         QVariantList heard;
         for (auto it=r.heard.rbegin();it!=r.heard.rend();++it) heard.append(QVariantMap{{"text",qstr(it->text)},{"hz",it->hz},
-            {"utc",QDateTime::fromMSecsSinceEpoch(it->decodedUtcMs,Qt::UTC).toString(Qt::ISODate)}});
+            {"utc",it->captureUtcMs ? QDateTime::fromMSecsSinceEpoch(*it->captureUtcMs,QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString{}},
+            {"estimated",it->estimated},{"relativeMs",it->relativeMs},
+            {"deviceTimeNs",it->deviceTimeNs ? QString::number(*it->deviceTimeNs) : QString{}},
+            {"decodedUtc",QDateTime::fromMSecsSinceEpoch(it->decodedUtcMs,QTimeZone::UTC).toString(Qt::ISODateWithMs)}});
         rows.append(QVariantMap{{"heard",heard},{"id",id},{"name",qstr(vfoName(id))},{"key",m->id},{"label",uiText(m->label)},
             {"file",QUrl::fromLocalFile(QString::fromStdU16String(instance->outputPath().u16string()))},{"frequency",r.frequency},{"rate",r.rate},{"samples",double(r.samples)},{"frames",double(r.frames)},
+            {"rejected",r.rejected ? QVariant(double(*r.rejected)) : QVariant{}},
+            {"speechDelayMs",r.speechDelayMs},{"expiredSpeechFrames",double(r.expiredSpeechFrames)},
+            {"captureUtc",r.captureUtcMs ? QDateTime::fromMSecsSinceEpoch(*r.captureUtcMs,QTimeZone::UTC).toString(Qt::ISODateWithMs) : QString{}},
+            {"deviceTimeNs",r.deviceTimeNs ? QString::number(*r.deviceTimeNs) : QString{}},{"estimatedUtc",r.estimatedUtc},
             {"text",qstr(r.text)},{"status",uiText(r.status.c_str())},{"targets",targets},{"drift",r.offset}});
     }
     return rows;
@@ -286,9 +366,25 @@ bool AppController::mountReceiver(const QString& key,bool newChannel,double baud
     if (terrestrial && !radio::terrestrialWidth(m->kind==radio::RxKind::DvbT2,tvKhz)) {
         emit errorOccurred(uiText("不支持此电视频道带宽")); return false;
     }
-    const double required=terrestrial ? tvKhz*1250. : satelliteTv ? 2.*symbols : m->minimumRate;
+    const bool lora=m->kind==radio::RxKind::Lora;
+    const radio::ChirpSettings chirp{beacon.value("sf",7).toInt(),beacon.value("bw",125000).toInt(),
+        beacon.value("cr",1).toInt()};
+    if (lora && !chirp.valid()) {emit errorOccurred(uiText("不支持此 LoRa 参数组合"));return false;}
+    std::optional<std::pair<double,double>> surface;
+    if (m->kind==radio::RxKind::Aircraft && !beacon.isEmpty()) {
+        bool a=false,b=false;
+        const double lat=beacon.value("lat").toDouble(&a),lon=beacon.value("lon").toDouble(&b);
+        if (!a || !b || !(std::abs(lat)<=90 && std::abs(lon)<=180)) {
+            emit errorOccurred(uiText("请同时填写有效的参考纬度和经度"));return false;
+        }
+        surface={{lat,lon}};
+    }
+    const double required=lora ? 192000.*(chirp.bandwidth/125000) :
+        terrestrial ? tvKhz*1250. : satelliteTv ? 2.*symbols : m->minimumRate;
     if (sampleRatePending() || sampleRate()<required) { emit errorOccurred(uiText("此模块至少需要 %1 Sa/s 的有效输入").arg(required)); return false; }
-    if (!(baud>=30 && baud<=300) || !(shift>=50 && shift<=1000)) { emit errorOccurred(uiText("RTTY 支持 30–300 Bd、50–1000 Hz 频移")); return false; }
+    if (m->kind==radio::RxKind::Rtty) {
+        if (!(baud>=30 && baud<=300) || !(shift>=50 && shift<=1000)) { emit errorOccurred(uiText("RTTY 支持 30–300 Bd、50–1000 Hz 频移")); return false; }
+    } else { baud=45.45; shift=170; reverse=false; }
     std::optional<radio::VorSite> site;
     if (m->kind==radio::RxKind::Vor && !beacon.isEmpty()) {
         bool latOk=false,lonOk=false,decOk=false;
@@ -302,10 +398,16 @@ bool AppController::mountReceiver(const QString& key,bool newChannel,double baud
     }
     auto frequency=activeFrequency(); auto old=activeVfo();
     auto width=m->bandwidth>0 ? m->bandwidth : activeBandwidth();
+    if (lora) width=145000.*(chirp.bandwidth/125000);
     if (terrestrial) width=tvKhz*1000.;
     if (satelliteTv) width=symbols*1.4;
     if (m->kind==radio::RxKind::Rtty) width=std::max(width,shift+4*baud);
-    if (std::abs(frequency-centerFrequency())+width*.5>=sampleRate()*.5) { emit errorOccurred(uiText("完整的接收通带须位于当前采样窗口内")); return false; }
+    const auto mode=m->bandwidth>0 ? std::string("RAW") : activeModeName().toStdString();
+    if (m->kind==radio::RxKind::Afc && mode.starts_with("X-")) {
+        emit errorOccurred(uiText("AFC 仅支持内置解调模式，请先切换模式")); return false;
+    }
+    const auto [lo,hi]=tuningRange(sampleRate(),width,mode);
+    if (frequency-centerFrequency()<lo || frequency-centerFrequency()>hi) { emit errorOccurred(uiText("完整的接收通带须位于当前采样窗口内")); return false; }
     QString file;
     if (m->kind==radio::RxKind::File || terrestrial || satelliteTv || observation) {
         if (!QDir().mkpath(recordingDirectory())) { emit errorOccurred(uiText("无法创建 I/Q 录制目录")); return false; }
@@ -315,8 +417,11 @@ bool AppController::mountReceiver(const QString& key,bool newChannel,double baud
     if (!newChannel && engine_->nativeChannel(old)) { emit errorOccurred(uiText("当前 VFO 已挂载模块，请先卸载或选择新 VFO")); return false; }
     int id=newChannel ? addVfo() : old;
     if (id<0) return false;
-    auto mode=m->bandwidth>0 ? std::string("RAW") : demodModes().value(activeMode()).toStdString();
-    if (!applyActivePreset(frequency,mode,width) || !engine_->setNativeChannel(id,std::make_shared<radio::NativeChannel>(m->kind,baud,shift,reverse,fsPath(file),site,beacon.value("service").toString().trimmed().left(64).toStdString(),symbols,tvKhz,seconds))) {
+    auto module=std::make_shared<radio::NativeChannel>(m->kind,baud,shift,reverse,fsPath(file),site,
+        beacon.value("service").toString().trimmed().left(64).toStdString(),symbols,tvKhz,seconds);
+    if (lora) module->setChirp(chirp);
+    if (surface) module->setSurfaceReference(surface->first,surface->second);
+    if (!applyActivePreset(frequency,mode,width) || !engine_->setNativeChannel(id,module)) {
         if (newChannel) { removeVfo(id); setActiveVfo(old); }
         return false;
     }
@@ -362,7 +467,7 @@ QImage AppController::aptSnapshot(int id) const {
     const auto bytes = module->image(rows,&width,&firstMs);
     if (!rows) return {};
     auto image = QImage(bytes.data(),width,rows,width,QImage::Format_Grayscale8).copy();
-    if (sourceIndex()==2 && firstMs>0) image.setText("sdrx:first_line_utc", QDateTime::fromMSecsSinceEpoch(firstMs,Qt::UTC).toString(Qt::ISODateWithMs));
+    if (firstMs>0) image.setText("sdrx:first_line_utc", QDateTime::fromMSecsSinceEpoch(firstMs,QTimeZone::UTC).toString(Qt::ISODateWithMs));
     return image;
 }
 QString AppController::radioPicture(int id) const {
@@ -395,21 +500,30 @@ void AppController::pollAfc() {
     if (!engine_ || scanning_) return;
     for (int id=0;id<kMaxVfos;++id) {
         auto m=engine_->nativeChannel(id); if (!m || m->kind!=radio::RxKind::Afc) continue;
-        auto r=m->reading();
-        auto hz=id==0 ? tunedFrequency() : config_.auxiliary(id).frequency;
-        auto bw=id==0 ? bandwidthHz() : config_.auxiliary(id).bandwidth_hz;
-        if (r.frequency!=hz || r.samples<r.rate*.20 || r.power< -70 || std::abs(r.offset)<2 || std::abs(r.offset)>bw*.45) continue;
-        auto next=hz+std::round(std::clamp(r.offset*.6,-bw*.1,bw*.1));
-        if (std::abs(next-centerFrequency())+bw*.5>=sampleRate()*.5) continue;
+        if (!config_.hasVfo(id)) continue;
+        const auto r=m->reading();
+        const auto hz=id==0 ? tunedFrequency() : config_.auxiliary(id).frequency;
+        const auto bw=id==0 ? bandwidthHz() : config_.auxiliary(id).bandwidth_hz;
+        const auto& mode=id==0 ? config_.demod.mode : config_.auxiliary(id).mode;
+        // The estimator measures residual offset from the filtered IF, not the dial.
+        if (mode.starts_with("X-") || r.frequency!=hz+ifCenterShift(mode,bw) || !(r.rate>0) ||
+            r.samples<r.rate*.20 || !(r.power>=-70) || !(std::abs(r.offset)>=2 && std::abs(r.offset)<=bw*.45)) continue;
+        const auto next=hz+std::round(std::clamp(r.offset*.6,-bw*.1,bw*.1));
+        const auto [lo,hi]=tuningRange(sampleRate(),bw,mode);
+        if (!validReceiveFrequency(next) || next-centerFrequency()<lo || next-centerFrequency()>hi) continue;
         if (!id) setTunedOffset(next-centerFrequency());
-        else { config_.auxiliary(id).frequency=next; applyChannel(id,false); emit settingsChanged(); scheduleSave(); }
+        else {
+            config_.auxiliary(id).frequency=next;
+            if (!applyChannel(id,false)) { config_.auxiliary(id).frequency=hz; continue; }
+            emit settingsChanged(); scheduleSave();
+        }
     }
 }
 QVariantMap AppController::txState() const {
     QVariantList rows;
     for (auto& c : txChannels_) for (auto& m : radio::txModules) if (m.mode==c.mode) rows.append(QVariantMap{{"label",uiText(m.label)},{"offset",c.offset}});
     static constexpr const char* phases[]={"idle","armed","starting","keyed","stopping"};
-    return {{"channels",rows},{"paddlePort",paddleName_},{"busy",txBusy_},{"ptt",phases[static_cast<int>(ptt_)]},{"canArm",sourceIndex()!=2 || deviceCapabilities_.fullDuplexTx},{"remoteArmed",!remotePttOptions_.isEmpty()},{"status",txStatus_},{"file",lastTxFile_}};
+    return {{"channels",rows},{"paddlePort",paddleName_},{"busy",txBusy_},{"ptt",phases[static_cast<int>(ptt_)]},{"canArm",sourceIndex()!=2 || deviceCapabilities_.fullDuplexTx},{"remoteArmed",bool(remotePtt_)},{"status",txStatus_},{"file",lastTxFile_}};
 }
 bool AppController::addTxChannel(const QString& key,const QVariantMap& options) {
     if (txBusy_ || txChannels_.size()>=16) return false;
@@ -442,10 +556,11 @@ bool AppController::addTxChannel(const QString& key,const QVariantMap& options) 
         for (int y=0;y<image.height();++y) c.picture.insert(c.picture.end(),image.constScanLine(y),image.constScanLine(y)+image.width());
     }
     if (c.text.size()>512) { emit errorOccurred(uiText("电文最多 512 字节")); return false; }
+    invalidatePtt();
     txChannels_.push_back(std::move(c)); emit txChanged(); return true;
 }
 void AppController::removeTxChannel(int i) {
-    if (!txBusy_ && i>=0 && std::size_t(i)<txChannels_.size()) { txChannels_.erase(txChannels_.begin()+i); emit txChanged(); }
+    if (!txBusy_ && i>=0 && std::size_t(i)<txChannels_.size()) { invalidatePtt(); txChannels_.erase(txChannels_.begin()+i); emit txChanged(); }
 }
 bool AppController::runTransmitter(const QString& output,const QVariantMap& opts) {
     if (output=="hardware" || ptt_!=Ptt::Idle) return false;
@@ -454,27 +569,64 @@ bool AppController::runTransmitter(const QString& output,const QVariantMap& opts
 bool AppController::armPtt(bool enable) {
     if (!enable) { releasePtt(); return true; }
     if (txBusy_ || txChannels_.empty() || (engine_ && sourceIndex()==2 && !deviceCapabilities_.fullDuplexTx)) return false;
-    remotePttOptions_.clear();
+    remotePttTimer_.stop(); remotePtt_.reset();
     ptt_=Ptt::Armed; txStatus_=uiText("按住 PTT 发射"); emit txChanged(); return true;
 }
+void AppController::invalidatePtt() {
+    if (ptt_!=Ptt::Armed) return;
+    remotePttTimer_.stop(); remotePtt_.reset(); ptt_=Ptt::Idle;
+    txStatus_=uiText("发射设置或输入已变更，授权已撤销"); emit txChanged();
+}
 bool AppController::armRemotePtt(const QVariantMap& options) {
-    if (options.value("endpoint").toString().trimmed().isEmpty() || !armPtt(true)) return false;
-    remotePttOptions_ = options; emit txChanged(); return true;
+    invalidatePtt();
+    if (options.value("endpoint").toString().trimmed().isEmpty() || txBusy_ || txChannels_.empty()
+        || (engine_ && sourceIndex()==2 && !deviceCapabilities_.fullDuplexTx)) return false;
+    auto grant=std::make_shared<RemotePttGrant>();
+    grant->options=options;
+    if (!options.contains("frequency")) grant->options["frequency"]=centerFrequency();
+    grant->channels=txChannels_; grant->paddle=paddleName_; grant->source=sourceId();
+    if (!grant->inspect(true,false)) {
+        txStatus_=uiText("无法确认发射输入，请检查文件或麦克风"); emit txChanged(); return false;
+    }
+    constexpr int lifetime=30;
+    remotePttDeadline_=std::chrono::steady_clock::now()+std::chrono::seconds(lifetime);
+    grant->expiresUtc=QDateTime::currentMSecsSinceEpoch()+lifetime*1000;
+    remotePtt_=std::move(grant); ptt_=Ptt::Armed;
+    remotePttTimer_.start(1000);
+    return checkRemotePtt(false);
+}
+bool AppController::checkRemotePtt(bool lockInputs) {
+    if (ptt_!=Ptt::Armed || !remotePtt_) return false;
+    if (remotePtt_->source!=sourceId() || remotePtt_->paddle!=paddleName_ || !remotePtt_->inspect(false,lockInputs)) {
+        invalidatePtt(); return false;
+    }
+    const auto remaining=std::min<qint64>(remotePtt_->expiresUtc-QDateTime::currentMSecsSinceEpoch(),
+        std::chrono::duration_cast<std::chrono::milliseconds>(remotePttDeadline_-std::chrono::steady_clock::now()).count());
+    if (remaining<=0) {
+        remotePttTimer_.stop(); remotePtt_.reset(); ptt_=Ptt::Idle;
+        txStatus_=uiText("API 发射授权已过期，请重新确认"); emit txChanged(); return false;
+    }
+    if (!lockInputs) {
+        txStatus_=uiText("API 仅可触发一次，授权将在 %1 秒后过期").arg((remaining+999)/1000);
+        emit txChanged();
+    }
+    return true;
 }
 bool AppController::triggerRemotePtt() {
-    if (ptt_ != Ptt::Armed || remotePttOptions_.isEmpty()) return false;
-    const auto options = std::exchange(remotePttOptions_, {});
-    return pressPtt(options);
+    if (!checkRemotePtt(true)) return false;
+    remotePttTimer_.stop();
+    auto grant=std::exchange(remotePtt_,{});
+    if (beginTransmitter("hardware",grant->options,grant)) return true;
+    releasePtt(); return false;
 }
 bool AppController::pressPtt(const QVariantMap& opts) {
-    if (ptt_!=Ptt::Armed) return false;
-    remotePttOptions_.clear();
+    if (ptt_!=Ptt::Armed || remotePtt_) return false;
     if (beginTransmitter("hardware",opts)) return true;
     releasePtt(); return false;
 }
 void AppController::releasePtt() {
     setCwKey(false);
-    remotePttOptions_.clear();
+    remotePttTimer_.stop(); remotePtt_.reset();
     if (ptt_==Ptt::Idle || ptt_==Ptt::Stopping) return;
     if (ptt_==Ptt::Armed) { ptt_=Ptt::Idle; txStatus_=uiText("PTT 未启用"); }
     else { txCancel_=true; ptt_=Ptt::Stopping; txStatus_=uiText("正在关闭发射流"); }
@@ -484,9 +636,10 @@ void AppController::stopTransmitter() {
     if (ptt_!=Ptt::Idle) releasePtt();
     else if (txBusy_) txCancel_=true;
 }
-bool AppController::beginTransmitter(const QString& output,const QVariantMap& opts) {
-    if (txBusy_ || txChannels_.empty()) return false;
-    if (!paddlePort_.connected() && std::any_of(txChannels_.begin(),txChannels_.end(),[](const auto& ch){return bool(ch.paddle);})) {
+bool AppController::beginTransmitter(const QString& output,const QVariantMap& opts,std::shared_ptr<RemotePttGrant> grant) {
+    auto channels=grant ? std::move(grant->channels) : txChannels_;
+    if (txBusy_ || channels.empty()) return false;
+    if (!paddlePort_.connected() && std::any_of(channels.begin(),channels.end(),[](const auto& ch){return bool(ch.paddle);})) {
         emit errorOccurred(uiText("请先连接 USB 串口电键")); return false;
     }
     radio::OutputSpec s; s.rate=opts.value("rate",240000).toInt(); s.seconds=opts.value("seconds",5).toInt();
@@ -518,7 +671,7 @@ bool AppController::beginTransmitter(const QString& output,const QVariantMap& op
     setCwKey(false); txCancel_=false; txBusy_=true;
     txStatus_=s.type==radio::Output::Hardware ? uiText("正在打开发射流") : uiText("正在输出 I/Q");
     const auto generation=++txGeneration_;
-    txJob_.setFuture(QtConcurrent::run([this,channels=txChannels_,s,generation]() -> QString {
+    txJob_.setFuture(QtConcurrent::run([this,channels=std::move(channels),grant=std::move(grant),s,generation]() -> QString {
         try {
             radio::transmit(channels,s,txCancel_,[this,generation] {
                 QMetaObject::invokeMethod(this,[this,generation] {

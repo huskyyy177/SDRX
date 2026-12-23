@@ -30,16 +30,19 @@ public:
             present.push_back({hz,bins[best]});
         }
         std::sort(present.begin(),present.end(),[](auto a,auto b){return a.db>b.db;}); if(present.size()>128) present.resize(128);
-        std::erase_if(held_,[&](const Held& h){return time-h.seen>1.3;});
+        // Slow FFTs can take several seconds per frame. A gap in observations
+        // alone is not a falling edge: require at least one absent frame.
+        std::erase_if(held_,[&](const Held& h){return h.absent && time-h.seen>1.3;});
+        for (auto& h : held_) h.absent = true;
         for (auto p:present) {
             const auto match=std::find_if(held_.begin(),held_.end(),[&](auto& h){return std::abs(h.hz-p.hz)<std::max(step*3,width*.7);});
-            if (match!=held_.end()) { match->seen=time; continue; }
-            if (held_.size()>=256) break;
+            if (match!=held_.end()) { match->seen=time; match->absent=false; continue; }
+            if (held_.size()>=256) continue;
             held_.push_back({p.hz,time}); if (time-armedAt_>=.5) rising.push_back(p);
         }
     }
 private:
-    struct Held { double hz,seen; }; std::vector<Held> held_;
+    struct Held { double hz,seen; bool absent=false; }; std::vector<Held> held_;
     double center_=0,rate_=0,armedAt_=0; size_t size_=0;
 };
 }

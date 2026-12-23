@@ -22,6 +22,7 @@ public:
     bool setCenterFrequency(double hz) override;
     double frequencyCorrectionPpm() const override;
     bool ready() const override;
+    std::optional<SampleGap> lastReadGap() const override;
     std::uint64_t droppedSamples() const override;
     std::string lastError() const override;
 

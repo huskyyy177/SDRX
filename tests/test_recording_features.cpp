@@ -1,5 +1,6 @@
 #include "core/SampleSource.h"
 #include "core/WavRecorder.h"
+#include "app/SigMfImport.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -395,5 +396,203 @@ TEST_CASE("Compact IQ preserves pre-trigger frames, RF splits and SigMF datatype
                 REQUIRE(next.read(decoded, 1) == 1); REQUIRE(std::abs(decoded[0] - samples[2]) < .006);
             }
         }
+    }
+}
+
+TEST_CASE("Two source gaps survive preroll, mid-block splits and standalone WAV and SigMF replay","[recording][gaps]") {
+    for (const bool sigmf:{false,true}) {
+        RecordingFiles files;
+        RecordingOptions options;
+        options.recordRfBlocks=true; options.writeMetadata=sigmf; options.segmentBytes=8*8;
+        cf32 iq[16];
+        for (int i=0;i<16;++i) iq[i]={float(i)/16.f,-.25f};
+        RfBlockState a{100e6,3,{},100,1,1};
+        a.gainDb=12; a.processing.removeDc=true; options.iqProcessing=a.processing;
+        auto b=a; b.gap.add(Gap::RemoteFrame,5,1); b.sourceIndex=108;
+        b.gainDb=24; b.revision=2; b.sequence=2;
+        auto c=b; c.gap={}; c.gap.add(Gap::Device); c.sourceIndex=115;
+        c.indexExact=false; c.revision=3; c.sequence=3;
+        Preroll history; history.append(iq,3,48000,1,a);
+        WavRecorder writer;
+        REQUIRE(writer.start(files.path(sigmf ? "g.sigmf-data" : "g.wav"),48000,2,100e6,options,history.take()));
+        REQUIRE(writer.pushIq(iq+3,7,b)); REQUIRE(writer.pushIq(iq+10,6,c)); writer.stop();
+        REQUIRE(writer.lastError().empty()); CHECK(writer.bytesWritten()==128);
+        for (int part:{0,1}) {
+            std::unique_ptr<ISampleSource> source;
+            if (sigmf) {
+                SigMfMetadata metadata; QString error;
+                const auto path=files.path(part ? "g.part002.sigmf-meta" : "g.sigmf-meta");
+                REQUIRE(loadSigMfMetadata(QString::fromStdWString(path.wstring()),metadata,&error));
+                REQUIRE(metadata.settings.timeline.size()==2);
+                CHECK(metadata.settings.timeline.front().sessionFrame==part*8);
+                source=std::make_unique<RawIqSource>(metadata.dataPath,metadata.settings,false,false);
+            } else {
+                REQUIRE_FALSE(std::filesystem::exists(files.path("g.wav.json")));
+                const auto path=files.path(part ? "g.part002.wav" : "g.wav");
+                auto bytes=readFile(path);
+                REQUIRE(little(bytes,4,4)+8==bytes.size());
+                REQUIRE(bytes.find("sdre")!=std::string::npos);
+                source=std::make_unique<WavIqSource>(path,false,false);
+            }
+            REQUIRE(source->start());
+            cf32 out[16]{};
+            auto first=source->readBlock(out,16);
+            REQUIRE(first==(part ? 2 : 3)); CHECK_FALSE(source->lastReadGap().value());
+            auto state=source->lastRecordedState();
+            REQUIRE(state); CHECK(state->sourceIndex==(part ? 113 : 100));
+            CHECK(state->gainDb==(part ? 24 : 12)); CHECK(state->processing.removeDc);
+            REQUIRE(source->readBlock(out+first,16-first)==8-first);
+            auto gap=source->lastReadGap().value();
+            CHECK(gap.has(part ? Gap::Device : Gap::RemoteFrame));
+            CHECK(gap.samples==(part ? 0 : 5)); CHECK(gap.unknown==bool(part));
+            REQUIRE(source->lastRecordedState()->indexExact==!part);
+            for (int i=0;i<8;++i) CHECK(out[i]==iq[part*8+i]);
+            CHECK(source->readBlock(out,16)==0);
+            REQUIRE(source->seek(double(first+1)/48000));
+            REQUIRE(source->readBlock(out,16)==7-first); CHECK_FALSE(source->lastReadGap().value());
+            CHECK(source->lastRecordedState()->sourceIndex==(part ? 116 : 109));
+        }
+    }
+}
+TEST_CASE("A rejected writer tail never becomes an acquisition gap","[recording][gaps]") {
+    RecordingFiles files;
+    WavRecorder w; RecordingOptions o; o.recordRfBlocks=true;
+    cf32 one{.125f,-.5f};
+    REQUIRE(w.start(files.path("w.wav"),48000,2,90e6,o));
+    REQUIRE(w.pushIq(&one,1,{90e6,1,123456789012345LL,7}));
+    std::vector<cf32> tooLarge((16u<<20)/sizeof(cf32)+1);
+    REQUIRE_FALSE(w.pushIq(tooLarge.data(),tooLarge.size(),{90e6,1,{}})); w.stop();
+    const auto text=readFile(files.path("w.wav.json"));
+    const auto json=QJsonDocument::fromJson(QByteArray::fromStdString(text)).object();
+    const auto events=json["rf_events"].toArray();
+    REQUIRE(events.size()==2);
+    const auto last=events.last().toObject();
+    CHECK(last["core:sample_start"].toInteger()==1);
+    const auto rf=last["sdrx:rf"].toObject();
+    CHECK(rf["writer_dropped"].toInteger()==qint64(tooLarge.size())); CHECK(rf["gap_mask"].toInt()==0);
+    WavIqSource replay(files.path("w.wav"),false,false); cf32 out;
+    REQUIRE(replay.readBlock(&out,1)==1); CHECK(out==one); CHECK_FALSE(replay.lastReadGap().value());
+    CHECK(replay.lastReadTimeNs()==123456789012345LL);
+}
+
+TEST_CASE("Legacy RF anchors retain hardware time without inventing original sample positions","[recording][gaps]") {
+    RecordingFiles files;
+    constexpr std::int64_t clock=1700000000000000123LL;
+    const RfBlockState first{100e6,-3,clock};
+    std::array<cf32,32> iq{};
+    {
+        std::ofstream wav(files.path("old.wav"),std::ios::binary);
+        wav_detail::writeHeader(wav,1000000,2,100e6,sizeof(iq),true,{},WavEncoding::Float32,&first,120,7);
+        wav.write(reinterpret_cast<const char*>(iq.data()),sizeof(iq));
+        std::ofstream raw(files.path("old.sigmf-data"),std::ios::binary);
+        raw.write(reinterpret_cast<const char*>(iq.data()),sizeof(iq));
+        std::ofstream meta(files.path("old.sigmf-meta"));
+        meta<<R"({"global":{"core:version":"1.2.0","core:datatype":"cf32_le","core:sample_rate":1000000},
+            "captures":[{"core:sample_start":0,"core:frequency":100000000,"sdrx:device_time_ns":"1700000000000000123","sdrx:block_sample_offset":7}]})";
+    }
+    SigMfMetadata meta;
+    REQUIRE(loadSigMfMetadata(QString::fromStdWString(files.path("old.sigmf-meta").wstring()),meta));
+    WavIqSource wav(files.path("old.wav"),false,false);
+    RawIqSource raw(meta.dataPath,meta.settings,false,false);
+    for (auto* source:std::array<ISampleSource*,2>{&wav,&raw}) {
+        REQUIRE(source->readBlock(iq.data(),5)==5);
+        CHECK(source->lastReadTimeNs()==clock+7000);
+        REQUIRE(source->lastRecordedState());
+        CHECK_FALSE(source->lastRecordedState()->sourceIndex);
+        CHECK_FALSE(source->lastRecordedState()->indexExact);
+        REQUIRE(source->readBlock(iq.data(),5)==5);
+        CHECK(source->lastReadTimeNs()==clock+12000);
+    }
+    CHECK_FALSE(raw.info().recordedIqProcessing);
+    CHECK(wav.lastRecordedState()->ppm==-3.);
+    meta.captures.front().legacyAnchor.reset();
+    meta.captures.front().end=16*sizeof(cf32);
+    auto second=meta.captures.front();
+    second.start=16; second.begin=16*sizeof(cf32); second.end=32*sizeof(cf32);
+    meta.captures.push_back(second);
+    RfBlockState state=first;
+    state.sourceIndex=400; state.gap.add(Gap::NetworkPacket,4);
+    meta.timeline={{0,120,state}};
+    REQUIRE(meta.select(1,0));
+    REQUIRE(meta.settings.timeline.size()==1);
+    const auto& selected=meta.settings.timeline.front();
+    CHECK(selected.offset==0); CHECK(selected.sessionFrame==136);
+    CHECK(selected.rf.deviceTimeNs==clock+16000);
+    CHECK(selected.rf.sourceIndex==416);
+    CHECK_FALSE(selected.rf.gap);
+}
+
+TEST_CASE("An injected disk stall does not block IQ acquisition and the writer seals the last complete frame","[recording][slowdisk]") {
+    RecordingFiles files;
+    std::atomic<bool> entered=false,release=false;
+    const auto producer=std::this_thread::get_id();
+    std::atomic<bool> onProducer=false;
+    WavRecorder writer([&](std::size_t bytes) {
+        onProducer=std::this_thread::get_id()==producer;
+        entered=true;
+        const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+        while (!release && std::chrono::steady_clock::now()<until) std::this_thread::yield();
+        return std::min<std::size_t>(bytes,7*4+3); // three bytes of an incomplete CI16 frame
+    });
+    RecordingOptions options;options.encoding=WavEncoding::Pcm16;options.recordRfBlocks=true;
+    const auto path=files.path("interrupted.wav");
+    REQUIRE(writer.start(path,240000,2,90e6,options));
+    std::vector<cf32> block(4096,{.5f,-.75f});
+    REQUIRE(writer.pushIq(block.data(),block.size(),{90e6}));
+    auto until=std::chrono::steady_clock::now()+std::chrono::seconds(1);
+    while (!entered && std::chrono::steady_clock::now()<until) std::this_thread::yield();
+    REQUIRE(entered);CHECK_FALSE(onProducer);
+    for (int k=0;k<32;++k) REQUIRE(writer.pushIq(block.data(),block.size(),{90e6}));
+    CHECK(writer.progress().queueBytes==32*block.size()*sizeof(cf32));
+    writer.finish();release=true;writer.stop();
+    const auto progress=writer.progress();
+    CHECK(progress.droppedFrames==33*block.size()-7);
+    CHECK(progress.bytes==7*4);CHECK(progress.peakQueueBytes==32*block.size()*8);
+    CHECK(progress.queueBytes==0);
+    CHECK_FALSE(writer.lastError().empty());
+    WavIqSource source(path,false,false);REQUIRE(source.isOpen());
+    std::array<cf32,20> data{};
+    REQUIRE(source.readBlock(data.data(),data.size())==7);
+    CHECK(data.front()==block.front());CHECK(source.readBlock(data.data(),data.size())==0);
+    WavRecorder replacement;CHECK_FALSE(replacement.start(path,240000,2,90e6));
+}
+
+TEST_CASE("Preroll catch-up is timed and the live byte ring wraps independently of the output encoding","[recording][slowdisk]") {
+    RecordingFiles files;
+    RecordingOptions options;options.encoding=WavEncoding::Pcm8;options.recordRfBlocks=true;
+    Preroll prefix;
+    std::vector<cf32> block(65537,{-.25f,.5f});
+    RfBlockState clock{97e6,0,1000,0};clock.captureUtcNs=1750000000123456789LL;
+    prefix.append(block.data(),block.size(),1e6,2,clock);
+    std::atomic_bool first=true;
+    WavRecorder writer([&](std::size_t n) {
+        if (first.exchange(false)) std::this_thread::sleep_for(std::chrono::milliseconds(15));
+        return n;
+    });
+    const auto path=files.path("ring.sigmf-data");
+    REQUIRE(writer.start(path,1e6,2,97e6,options,prefix.take()));
+    for (int i=1;i<=41;++i) {
+        const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+        while (writer.progress().queueBytes>(4u<<20) && std::chrono::steady_clock::now()<until)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        REQUIRE(writer.pushIq(block.data(),block.size(),advanceRf(clock,i*block.size(),1e6)));
+    }
+    writer.stop();
+    INFO(writer.lastError());
+    CHECK(writer.lastError().empty());CHECK(writer.progress().droppedFrames==0);
+    CHECK(writer.progress().catchupMs>=10.);
+    CHECK(writer.progress().bytes==42*block.size()*2);
+    SigMfMetadata metadata;QString message;
+    REQUIRE(loadSigMfMetadata(QString::fromStdWString(files.path("ring.sigmf-meta").wstring()),metadata,&message));
+    CHECK(metadata.settings.captureUtcNs==clock.captureUtcNs);
+    REQUIRE(metadata.settings.timeline.size()==1);
+    CHECK(metadata.settings.timeline.front().rf.captureUtcNs==clock.captureUtcNs);
+    RawIqSource replay(path,metadata.settings,false,false);
+    REQUIRE(replay.start());
+    for (int i=0;i<42;++i) {
+        REQUIRE(replay.readBlock(block.data(),block.size())==std::ptrdiff_t(block.size()));
+        CHECK(block.front()==cf32((96.f-127.5f)/128.f,(192.f-127.5f)/128.f));CHECK(block.back()==block.front());
+        REQUIRE(replay.lastRecordedState());
+        CHECK(replay.lastRecordedState()->captureUtcNs==advanceRf(clock,i*block.size(),1e6).captureUtcNs);
     }
 }

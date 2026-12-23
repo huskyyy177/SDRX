@@ -67,6 +67,12 @@ public:
         return n;
     }
 
+    std::uint64_t consumed() const { return tail_.load(std::memory_order_acquire); }
+    std::uint64_t published() const { return head_.load(std::memory_order_acquire); }
+    std::size_t discardThrough(std::uint64_t limit) {
+        const auto tail=tail_.load(std::memory_order_relaxed);
+        return limit>tail ? discard(static_cast<std::size_t>(limit-tail)) : 0;
+    }
     // Like read(), only the consumer may advance the tail.
     std::size_t discard(std::size_t count) {
         const auto tail = tail_.load(std::memory_order_relaxed);
@@ -75,6 +81,18 @@ public:
         return n;
     }
 
+    // A consumer-only snapshot, valid until the consumer next advances tail.
+    // The producer cannot overwrite these elements before discard/read.
+    struct ReadWindow {
+        const T* data;
+        std::size_t start,mask,count;
+        const T& operator[](std::size_t i) const { return data[(start+i)&mask]; }
+    };
+    ReadWindow readWindow() const {
+        const auto tail=tail_.load(std::memory_order_relaxed);
+        return {buffer_.data(),std::size_t(tail)&mask_,mask_,
+                std::size_t(head_.load(std::memory_order_acquire)-tail)};
+    }
     std::size_t read(T* dst, std::size_t count) {
         const std::uint64_t tail = tail_.load(std::memory_order_relaxed);
         const std::uint64_t head = head_.load(std::memory_order_acquire);

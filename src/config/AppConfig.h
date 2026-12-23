@@ -13,6 +13,8 @@
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -112,7 +114,7 @@ struct DisplayConfig {
     int colormap = 0;
     double zoom = 0.0; // Zero follows the overview span. Positive values are relative to the IQ rate.
     double view_offset_hz = 0.0;
-    double split_fraction = 0.45;
+    double split_fraction = kDefaultSplitFraction;
     bool peak_hold = false;
     double waterfall_rate = 0.0; // Zero writes one row per incoming frame.
     std::string language = "zh_CN";
@@ -181,6 +183,13 @@ struct ScanConfig {
     std::set<std::int64_t> excludedHz;
 };
 
+// A bounded calendar ledger. Only the two explicitly selected IDs can run.
+struct RecordingTask {
+    std::string id, source, state, detail, file;
+    std::int64_t startMs=0, endMs=0, changedMs=0, startedMs=0;
+    double hz=0;
+    bool once=false, conflicted=false;
+};
 struct RecordingConfig {
     bool sigmf = false;
     int daily_minute = -1, daily_seconds = 1800;
@@ -189,6 +198,8 @@ struct RecordingConfig {
     std::string daily_last_date;
     std::int64_t once_start_ms=0, once_end_ms=0;
     double once_hz=0;
+    std::string daily_id, once_id, daily_source;
+    std::vector<RecordingTask> jobs;
     bool on_squelch = false;
     int audio_channels = 2;
     int audio_bits = 32;
@@ -235,6 +246,7 @@ struct AppConfig {
     RecordingConfig recording;
     ScanConfig scan;
     std::string workspaceState; // Extra layout and effect state in named snapshots.
+    std::vector<std::string> disabledPlugins;
     std::map<std::string, std::string> shortcuts;
     SecondaryVfoConfig secondary;
     std::map<int, SecondaryVfoConfig> extraVfos;
@@ -258,12 +270,19 @@ struct AppConfig {
     bool writable = true;
 
     static AppConfig load(const std::filesystem::path& path, std::string* warning);
-    bool save(const std::filesystem::path& path, std::string* error) const;
+    bool save(const std::filesystem::path& path, std::string* error, bool* conflict=nullptr) const;
+    // Saving a temporary copy must also advance the live profile's comparison point.
+    void adoptFileRevision(const AppConfig& from) { revision_=from.revision_; }
 
 private:
     void validate();
     // Preserve settings owned by extensions and later schema additions.
     std::string preserved_toml_;
+    struct Revision {
+        std::filesystem::path path;
+        std::optional<std::string> contents;
+    };
+    mutable std::shared_ptr<const Revision> revision_;
 };
 
 } // namespace sdrx

@@ -27,8 +27,11 @@ struct SigMfMetadata {
         std::uint64_t start = 0, header = 0, begin = 0, end = 0;
         std::optional<double> frequency;
         QString datetime;
+        std::optional<RecordedRfAnchor> legacyAnchor;
+        std::optional<std::int64_t> utcNs;
     };
     std::vector<Capture> captures;
+    RecordingTimeline timeline;
     bool continuous = true;
     std::uint64_t fileBytes = 0;
     bool select(int index, unsigned channel) {
@@ -40,6 +43,34 @@ struct SigMfMetadata {
             settings.trailingBytes = fileBytes - (index >= 0 ? capture.end : captures.back().end);
             hasCenterFrequency = capture.frequency.has_value();
             settings.centerFrequency = capture.frequency.value_or(0.0);
+            settings.legacyAnchor=capture.legacyAnchor;
+            settings.captureUtcNs=capture.utcNs;
+            if (!settings.captureUtcNs && continuous) {
+                for (const auto& stamped:captures) if (stamped.utcNs) {
+                    const double delta=(double(capture.start)-double(stamped.start))*1.e9/settings.sampleRate;
+                    if (std::abs(delta)<9.22e18 && std::abs(double(*stamped.utcNs)+delta)<9.22e18)
+                        settings.captureUtcNs=*stamped.utcNs+std::llround(delta);
+                    break;
+                }
+            }
+        }
+        settings.timeline.clear();
+        const auto start=index<0 ? 0 : captures[std::size_t(index)].start-sampleOffset;
+        const auto end=index<0 || std::size_t(index+1)>=captures.size()
+            ? std::numeric_limits<std::uint64_t>::max() : captures[std::size_t(index+1)].start-sampleOffset;
+        // A selected capture can begin in the middle of a continuous RF
+        // state. Rebase that state without duplicating its original gap.
+        if (continuous && start && !settings.legacyAnchor) {
+            const auto next=std::lower_bound(timeline.begin(),timeline.end(),start,
+                [](const RecordingEvent& e,std::uint64_t n){return e.offset<n;});
+            if (next!=timeline.begin() && (next==timeline.end() || next->offset!=start)) {
+                const auto& previous=*std::prev(next);
+                const auto distance=start-previous.offset;
+                settings.timeline.push_back({0,previous.sessionFrame+distance,advanceRf(previous.rf,distance,settings.sampleRate)});
+            }
+        }
+        for (auto event:timeline) if (event.offset>=start && event.offset<end) {
+            event.offset-=start; settings.timeline.push_back(std::move(event));
         }
         settings.channel = channel;
         return true;
@@ -170,6 +201,7 @@ inline bool loadSigMfMetadata(const QString& metadataPath, SigMfMetadata& result
         if (first) initialGlobalDelta = delta;
         else if (delta != initialGlobalDelta)
             parsed.continuous = false;
+        std::optional<std::int64_t> utcNs;
         if (capture.contains("core:datetime")) {
             static const QRegularExpression timestampPattern(
                 QStringLiteral("^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2})(?:\\.(\\d+))?Z$"));
@@ -179,6 +211,9 @@ inline bool loadSigMfMetadata(const QString& metadataPath, SigMfMetadata& result
                 return fail(uiText("SigMF datetime 必须是有效的 UTC 时间戳"));
             const auto seconds = QDateTime::fromString(match.captured(1) + 'Z', Qt::ISODate);
             if (!seconds.isValid()) return fail(uiText("SigMF datetime 日期或时间无效"));
+            if (std::abs(seconds.toSecsSinceEpoch())<=9223372035LL) {
+                utcNs=seconds.toSecsSinceEpoch()*1000000000LL+match.captured(2).left(9).leftJustified(9,'0').toLongLong();
+            }
             const double fraction = match.captured(2).isEmpty() ? 0.0 : (QStringLiteral("0.") + match.captured(2)).toDouble();
             if (haveTimestamp) {
                 // Subtract integer seconds before converting, retaining sub-ms
@@ -208,6 +243,15 @@ inline bool loadSigMfMetadata(const QString& metadataPath, SigMfMetadata& result
         } else if (hasFrequency != parsed.hasCenterFrequency || frequency != parsed.settings.centerFrequency)
             parsed.continuous = false;
         parsed.captures.push_back({start, headerBytes, 0, 0, hasFrequency ? std::optional<double>(frequency) : std::nullopt, capture.value("core:datetime").toString()});
+        parsed.captures.back().utcNs=utcNs;
+        if (capture.contains("sdrx:device_time_ns")) {
+            bool valid=false;
+            RecordedRfAnchor anchor;
+            anchor.deviceTimeNs=capture.value("sdrx:device_time_ns").toString().toLongLong(&valid);
+            if (valid && (!capture.contains("sdrx:block_sample_offset") ||
+                     uintValue(capture.value("sdrx:block_sample_offset"),anchor.blockOffset)))
+                parsed.captures.back().legacyAnchor=anchor;
+        }
         previousStart = start; first = false;
     }
     const auto fileSize = static_cast<std::uint64_t>(datasetInfo.size());
@@ -230,6 +274,11 @@ inline bool loadSigMfMetadata(const QString& metadataPath, SigMfMetadata& result
         }
         cursor = capture.end;
     }
+    const auto& last=parsed.captures.back();
+    const auto frames=last.start-parsed.sampleOffset+(last.end-last.begin)/bytesPerFrame;
+    const auto eventBytes=QJsonDocument(root["annotations"].toArray()).toJson(QJsonDocument::Compact);
+    if (!decodeTimeline(std::string_view(eventBytes.constData(),std::size_t(eventBytes.size())),parsed.timeline,parsed.sampleOffset,frames))
+        return fail(uiText("SigMF 的 SDRX 事件时间线无效"));
     parsed.fileBytes = fileSize;
     if (!parsed.select(-1, 0)) return fail(uiText("SigMF capture 无效"));
 #ifdef _WIN32

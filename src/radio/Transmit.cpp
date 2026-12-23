@@ -14,7 +14,7 @@
 #include "radio/M17Modem.h"
 #include "radio/AngelVoice.h"
 #include "core/SampleSource.h"
-#include <miniaudio.h>
+#include "audio/AudioDeviceIdentity.h"
 #include "core/SpscRingBuffer.h"
 #include <algorithm>
 #include <array>
@@ -23,6 +23,28 @@
 #include <stdexcept>
 
 namespace sdrx::radio {
+namespace {
+struct TxCaptureContext {
+    ma_context context{};
+    ma_device_id id{};
+    const bool initialized=ma_context_init(nullptr,0,nullptr,&context)==MA_SUCCESS;
+    ~TxCaptureContext() { if (initialized) ma_context_uninit(&context); }
+    std::string selectDefault() {
+        ma_device_info* devices=nullptr;
+        ma_uint32 count=0;
+        if (initialized && ma_context_get_devices(&context,nullptr,nullptr,&devices,&count)==MA_SUCCESS)
+            for (ma_uint32 i=0;i<count;++i) if (devices[i].isDefault) {
+                id=devices[i].id;
+                return audioEndpointKey(context.backend,id);
+            }
+        return {};
+    }
+};
+}
+std::string defaultTxMicrophoneKey() {
+    TxCaptureContext capture;
+    return capture.selectDefault();
+}
 namespace {
 Bytes morse(std::string_view text) {
     static constexpr std::string_view codes[] = {".-","-...","-.-.","-..",".","..-.","--.","....","..",".---","-.-",".-..","--","-.","---",".--.","--.-",".-.","...","-","..-","...-",".--","-..-","-.--","--..","-----",".----","..---","...--","....-",".....","-....","--...","---..","----."};
@@ -59,6 +81,7 @@ Bytes chips15(std::string_view psduHex) {
     return out;
 }
 class Microphone {
+    std::unique_ptr<TxCaptureContext> pinned_;
     ma_device device_{};
     SpscRingBuffer<float> ring_{8192};
     std::array<float,256> block_{};
@@ -66,14 +89,26 @@ class Microphone {
     const std::atomic<bool>* cancel_;
     TxMixer::Clock::time_point deadline_;
 public:
-    Microphone(const std::atomic<bool>* cancel,TxMixer::Clock::time_point deadline) : cancel_(cancel),deadline_(deadline) {
+    Microphone(const std::atomic<bool>* cancel,TxMixer::Clock::time_point deadline,const std::string& expected) : cancel_(cancel),deadline_(deadline) {
         auto config=ma_device_config_init(ma_device_type_capture);
         config.capture.channels=1; config.capture.format=ma_format_f32; config.sampleRate=48000;
         config.pUserData=this;
         config.dataCallback=[](ma_device* device,void*,const void* in,ma_uint32 count) {
             if (in) static_cast<Microphone*>(device->pUserData)->ring_.write(static_cast<const float*>(in),count);
         };
-        if (ma_device_init(nullptr,&config,&device_)!=MA_SUCCESS) throw std::runtime_error("无法打开系统默认麦克风");
+        // Explicit selection prevents a default-device change from silently
+        // rerouting an already authorized stream to a different microphone.
+        if (!expected.empty()) {
+            pinned_=std::make_unique<TxCaptureContext>();
+            if (pinned_->selectDefault()!=expected) throw std::runtime_error("默认麦克风已变更，请重新授权");
+            config.capture.pDeviceID=&pinned_->id;
+        }
+        if (ma_device_init(pinned_ ? &pinned_->context : nullptr,&config,&device_)!=MA_SUCCESS)
+            throw std::runtime_error("无法打开系统默认麦克风");
+        if (!expected.empty() && audioEndpointKey(device_.pContext->backend,device_.capture.id)!=expected) {
+            ma_device_uninit(&device_);
+            throw std::runtime_error("默认麦克风已变更，请重新授权");
+        }
         if (ma_device_start(&device_)!=MA_SUCCESS) { ma_device_uninit(&device_); throw std::runtime_error("麦克风启动失败"); }
     }
     ~Microphone() { ma_device_uninit(&device_); }
@@ -182,7 +217,7 @@ struct TxMixer::Voice {
         }
         if (c.microphone && !analog) throw std::invalid_argument("麦克风输入需要模拟话音模式");
         if (analog && (c.microphone || !c.input.empty())) {
-            if (c.microphone) mic=std::make_unique<Microphone>(stop,limit);
+            if (c.microphone) mic=std::make_unique<Microphone>(stop,limit,c.microphoneKey);
             else audio=std::make_unique<AudioFile>(c.input);
             width=16000;
             for (int i=0;i<127;++i) {
@@ -253,6 +288,8 @@ struct TxMixer::Voice {
                 const auto got=network->read(cache.data()+done,cache.size()-done);
                 if (got<0) throw std::runtime_error(network->lastError());
                 if (!got) { std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue; }
+                if (network->lastReadGap().value_or(SampleGap{}))
+                    throw std::runtime_error("网络基带输入不连续，已停止输出");
                 const double center=c.mode==TxMode::RemoteInput ? network->lastReadCenterFrequency() : 1.;
                 if (streamCenter && streamCenter!=center) throw std::runtime_error("远端中心频率已改变，已停止输出");
                 streamCenter=center; done+=size_t(got);

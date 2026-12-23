@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <exception>
+#include <fstream>
+#include <QFileInfo>
 #include <cmath>
 #include <string>
 #include <string_view>
@@ -19,6 +21,25 @@
 
 namespace sdrx {
 namespace {
+
+std::vector<std::filesystem::path> pluginPaths(const std::filesystem::path& directory) {
+    if (std::error_code ec; std::filesystem::is_regular_file(directory,ec)) return {directory};
+    std::error_code error;
+    std::vector<std::filesystem::path> candidates;
+    for (std::filesystem::directory_iterator it(directory, error), end; it != end; it.increment(error)) {
+        if (error) {
+            break;
+        }
+        const auto& path = it->path();
+        const auto ext=QFileInfo(path).suffix().toLower();
+        if (ext=="dll" || ext=="so" || ext=="dylib") {
+            candidates.push_back(path);
+        }
+    }
+    std::sort(candidates.begin(), candidates.end());
+
+    return candidates;
+}
 
 void* loadPluginLibrary(const std::filesystem::path& path) {
 #if defined(_WIN32)
@@ -94,18 +115,82 @@ PluginManager::~PluginManager() {
     unloadAll();
 }
 
-std::size_t PluginManager::scanIsolated(const std::filesystem::path& directory) {
+void PluginManager::swapIsolated(PluginManager& next) {
+    std::scoped_lock lock(mutex_,next.mutex_);
+    if (!next.isolated_ || !isolated_) return;
+    workers_.swap(next.workers_);
+    observers_.swap(next.observers_);
+    failedLoads_.swap(next.failedLoads_);
+    modes_.swap(next.modes_);
+    inventory_.swap(next.inventory_);
+    std::swap(hasIf_,next.hasIf_);
+}
+
+#if defined(_WIN32)
+namespace {
+bool compatibleDll(const std::filesystem::path& path) {
+    std::ifstream file(path,std::ios::binary);
+    IMAGE_DOS_HEADER dos{};
+    if (!file.read(reinterpret_cast<char*>(&dos),sizeof(dos)) ||
+        dos.e_magic!=IMAGE_DOS_SIGNATURE || dos.e_lfanew<0) return false;
+    file.seekg(dos.e_lfanew);
+    DWORD signature{};
+    IMAGE_FILE_HEADER header{};
+    return file.read(reinterpret_cast<char*>(&signature),sizeof(signature)) && signature==IMAGE_NT_SIGNATURE &&
+        file.read(reinterpret_cast<char*>(&header),sizeof(header)) &&
+        (header.Characteristics & IMAGE_FILE_DLL) && header.Machine==IMAGE_FILE_MACHINE_AMD64;
+}
+}
+#endif
+std::size_t PluginManager::scanIsolated(const std::filesystem::path& directory,const std::vector<std::string>& disabled) {
 #ifdef _WIN32
     std::lock_guard lock(mutex_);
     unloadAll();
-    worker_ = std::make_unique<PluginWorker>();
-    if (!worker_->start(QString::fromStdWString(directory.wstring()))) {
-        spdlog::warn("Plugin helper unavailable"); return 0;
+    isolated_=true;
+    std::size_t loaded=0;
+    for (const auto& path:pluginPaths(directory)) {
+        const auto name=QString::fromStdWString(std::filesystem::absolute(path).wstring());
+        const auto file=QFileInfo(name).fileName();
+        auto& item=inventory_.emplace_back();
+        item.file=file.toStdString();
+        item.enabled=std::none_of(disabled.begin(),disabled.end(),[&](const auto& f){
+            return file.compare(QString::fromStdString(f),Qt::CaseInsensitive)==0;
+        });
+        if (!compatibleDll(path)) {
+            item.state="architecture";
+            if (item.enabled) failedLoads_.push_back(item.file);
+            continue;
+        }
+        if (!item.enabled) {item.state="disabled";continue;}
+        auto worker=std::make_unique<PluginWorker>();
+        if (!worker->start(name) || !worker->pluginCount) {
+            item.state=worker->summary=="abi" ? "abi" : worker->summary=="dependency" ? "dependency":"load";
+            failedLoads_.push_back(item.file);continue;
+        }
+        item.state="ready";
+        item.description=worker->summary;
+        item.capabilities=worker->capabilities;
+        for (const auto& m:worker->modes) item.modes.push_back(m.first);
+        loaded+=worker->pluginCount;
+        hasIf_|=(worker->capabilities & SDRX_CAP_IF_PROCESSOR)!=0;
+        for (const auto& item:worker->modes) {
+            if (modes_.size()<32 && std::none_of(modes_.begin(),modes_.end(),[&](const auto& m){return m.id==item.first;}))
+                modes_.push_back({item.first,item.second});
+        }
+        const bool decoder=worker->capabilities & SDRX_CAP_CHANNEL_DECODER;
+        const bool effect=worker->capabilities & (SDRX_CAP_AUDIO_PROCESSOR|SDRX_CAP_IF_PROCESSOR|SDRX_CAP_DEMODULATOR);
+        if (decoder) {
+            // A DLL implementing both APIs gets a dedicated observer process
+            // so its read-only decoder can never own a real-time request slot.
+            auto observer=effect ? std::make_unique<PluginWorker>() : std::move(worker);
+            if (effect && !observer->start(name)) {failedLoads_.push_back(item.file+" (decoder)");item.state="observer";}
+            else {observer->startObserver();observers_.push_back(std::move(observer));}
+        }
+        if (effect) workers_.push_back(std::move(worker));
     }
-    hasIf_=(worker_->capabilities & SDRX_CAP_IF_PROCESSOR)!=0;
-    for (const auto& item:worker_->modes) modes_.push_back({item.first,item.second});
-    return worker_->pluginCount;
+    return loaded;
 #else
+    (void)disabled;
     return scan(directory);
 #endif
 }
@@ -113,28 +198,18 @@ std::size_t PluginManager::scan(const std::filesystem::path& directory) {
     std::lock_guard lock(mutex_);
     unloadAll();
 
-    std::error_code error;
-    std::vector<std::filesystem::path> candidates;
-    for (std::filesystem::directory_iterator it(directory, error), end; it != end; it.increment(error)) {
-        if (error) {
-            break;
-        }
-        const auto& path = it->path();
-        if (path.extension() == ".dll" || path.extension() == ".so" || path.extension() == ".dylib") {
-            candidates.push_back(path);
-        }
-    }
-    std::sort(candidates.begin(), candidates.end());
-
+    const auto candidates=pluginPaths(directory);
     for (const auto& path : candidates) {
         void* handle = loadPluginLibrary(path);
         if (handle == nullptr) {
+            scanError_="dependency";
             spdlog::warn("Plugin load failed: {}", path.string());
             continue;
         }
 
         auto entry = reinterpret_cast<sdrx_plugin_entry_fn>(findPluginSymbol(handle, "sdrx_plugin_entry"));
         if (entry == nullptr) {
+            scanError_="abi";
             spdlog::warn("Plugin has no sdrx_plugin_entry: {}", path.string());
             freePluginLibrary(handle);
             continue;
@@ -156,6 +231,7 @@ std::size_t PluginManager::scan(const std::filesystem::path& directory) {
                            && (desc->capabilities & (SDRX_CAP_AUDIO_PROCESSOR | SDRX_CAP_CHANNEL_DECODER | SDRX_CAP_DEMODULATOR | SDRX_CAP_IF_PROCESSOR)) != 0 && desc->vtable != nullptr
                            && desc->vtable->size >= offsetof(sdrx_plugin_vtable, channel_decoder);
         if (!valid) {
+            scanError_="abi";
             spdlog::warn("Plugin rejected by capability/ABI negotiation: {}", path.string());
             freePluginLibrary(handle);
             continue;
@@ -251,7 +327,11 @@ bool PluginManager::processAudio(float* samples, std::size_t frames, bool skipDe
     if (samples == nullptr || frames == 0) return false;
     bool processed = false;
     std::lock_guard lock(mutex_);
-    if (worker_) return worker_->audio(samples, frames, skipDemoAgc);
+    if (isolated_) {
+        for (const auto& worker:workers_) if (worker->capabilities & SDRX_CAP_AUDIO_PROCESSOR)
+            processed|=worker->audio(samples,frames,skipDemoAgc);
+        return processed;
+    }
     for (Processor& processor : processors_) {
         if (processor.failed || processor.instance == nullptr || processor.desc == nullptr || processor.desc->process == nullptr) {
             continue;
@@ -267,17 +347,23 @@ bool PluginManager::processAudio(float* samples, std::size_t frames, bool skipDe
             processor.desc->process(processor.instance, samples, static_cast<std::uint32_t>(frames));
         } catch (...) {
             spdlog::warn("Plugin audio processor threw: {}", processor.name);
-            processor.failed = true;
+            processor.failed = true;faulted_=true;
         }
     }
     return processed;
 }
 
 std::vector<PluginManager::Mode> PluginManager::modes() const { return modes_; }
-bool PluginManager::processDsp(const sdrx_channel_block& block,float* iq,float* mono) {
+bool PluginManager::processDsp(const sdrx_channel_block& block,float* iq,float* mono,bool filters) {
     if (!block.frame_count || block.channel_id>=kMaxVfos || !iq) return false;
     std::lock_guard lock(mutex_);
-    if (worker_) return worker_->dsp(block,iq,mono);
+    if (isolated_) {
+        if (filters) for (const auto& worker:workers_)
+            if (worker->capabilities & SDRX_CAP_IF_PROCESSOR) worker->dsp(block,iq,nullptr);
+        if (mono && block.mode) for (const auto& worker:workers_) for (const auto& mode:worker->modes)
+            if (mode.first==block.mode) return worker->dsp(block,iq,mono);
+        return false;
+    }
     auto invoke=[&](Stage& stage,bool demod){
         auto& state=stage.state[block.channel_id];
         if (!state) state=stage.desc->create(&hostApi_);
@@ -286,7 +372,7 @@ bool PluginManager::processDsp(const sdrx_channel_block& block,float* iq,float* 
         else stage.desc->process_if(state,&block,iq);
         return true;
     };
-    for (auto& stage:stages_) if (stage.filter) invoke(stage,false);
+    if (filters) for (auto& stage:stages_) if (stage.filter) invoke(stage,false);
     if (mono && block.mode) for (auto& stage:stages_) if (stage.id==block.mode) return invoke(stage,true);
     return false;
 }
@@ -305,14 +391,18 @@ void PluginManager::clearDecoderChannel(int id) {
 void PluginManager::resetChannel(int id) {
     if (!validVfo(id)) return;
     std::lock_guard lock(mutex_);
-    if (worker_) { worker_->reset(id); workerText_[id].clear(); return; }
+    if (isolated_) {
+        for (auto& w:workers_) if (w->capabilities & (SDRX_CAP_IF_PROCESSOR|SDRX_CAP_DEMODULATOR)) w->reset(id);
+        for (auto& w:observers_) w->reset(id);
+        return;
+    }
     clearDecoderChannel(id);
 }
 void PluginManager::processChannel(const sdrx_channel_block& block) {
     if (block.channel_id >= kMaxVfos || !block.frame_count || !block.interleaved_iq) return;
     const auto id = block.channel_id;
     std::lock_guard lock(mutex_);
-    if (worker_) { workerText_[id] = worker_->channel(block); return; }
+    if (isolated_) {for (auto& worker:observers_) worker->observe(block);return;}
     for (auto& decoder : decoders_) {
         if (decoder.failed[id] || (decoder.desc->mode && std::string_view(decoder.desc->mode) != block.mode)) continue;
         try {
@@ -324,13 +414,16 @@ void PluginManager::processChannel(const sdrx_channel_block& block) {
                 text[sizeof(text)-1] = 0;
                 decoder.text[id] = text;
             }
-        } catch (...) { decoder.failed[id] = true; spdlog::warn("Plugin decoder failed on VFO {}", vfoName(id)); }
+        } catch (...) { faulted_=true;decoder.failed[id] = true; spdlog::warn("Plugin decoder failed on VFO {}", vfoName(id)); }
     }
 }
 std::string PluginManager::decoderText(int id) const {
     std::lock_guard lock(mutex_);
-    if (worker_) return validVfo(id) && worker_->alive() ? workerText_[id] : std::string{};
     std::string result;
+    if (isolated_ && validVfo(id)) for (const auto& worker:observers_) {
+        auto text=worker->decoderText(id);
+        if (!text.empty()) {if (!result.empty()) result+='\n';result+=text;}
+    }
     if (validVfo(id)) for (const auto& decoder : decoders_) if (!decoder.text[id].empty()) {
         if (!result.empty()) result += '\n';
         result += decoder.text[id];
@@ -338,14 +431,18 @@ std::string PluginManager::decoderText(int id) const {
     return result;
 }
 void PluginManager::reset() {
-    { std::lock_guard lock(mutex_); if (worker_) { worker_->reset(-2); workerText_ = {}; return; } }
+    { std::lock_guard lock(mutex_); if (isolated_) {
+        for (auto& w:workers_) w->reset(-2);
+        for (auto& w:observers_) w->reset(-2);
+        return;
+    } }
     resetAudio();
     std::lock_guard lock(mutex_);
     for (int id = 0; id < kMaxVfos; ++id) clearDecoderChannel(id);
 }
 void PluginManager::resetAudio() {
     std::lock_guard lock(mutex_);
-    if (worker_) { worker_->reset(-1); return; }
+    if (isolated_) {for (auto& w:workers_) if (w->capabilities & SDRX_CAP_AUDIO_PROCESSOR) w->reset(-1); return;}
     for (Processor& processor : processors_) {
         processor.failed = false;
         processor.needsReset = false;
@@ -359,10 +456,29 @@ void PluginManager::resetAudio() {
     }
 }
 
+std::vector<PluginHealth> PluginManager::health() const {
+    std::lock_guard lock(mutex_);
+    std::vector<PluginHealth> out;
+    for (const auto& w:workers_) out.push_back(w->health());
+    for (const auto& w:observers_) out.push_back(w->health());
+    for (const auto& name:failedLoads_) out.push_back({name,0,0,0,0,1});
+    return out;
+}
 std::string PluginManager::summary() const {
     std::lock_guard lock(mutex_);
-    if (worker_) return worker_->alive() ? worker_->summary : "插件辅助进程已退出，处理已旁路";
     std::string result;
+    const auto describe=[&](const auto& worker) {
+        auto stats=worker->health();
+        if (!result.empty()) result+='\n';
+        result+=stats.name;
+        if (!stats.alive) result+=" · 已退出，处理已旁路";
+        if (stats.timeouts || stats.bypassed || stats.dropped || stats.faults)
+            result+=" · 超时 "+std::to_string(stats.timeouts)+" · 旁路 "+std::to_string(stats.bypassed)
+                +" · 丢块 "+std::to_string(stats.dropped)+" · 故障 "+std::to_string(stats.faults);
+    };
+    for (const auto& w:workers_) describe(w);
+    for (const auto& w:observers_) describe(w);
+    for (const auto& name:failedLoads_) result+=name+" · 加载失败，已旁路\n";
     for (const PluginInfo& info : infos_) {
         if (!result.empty()) {
             result += '\n';
@@ -376,7 +492,7 @@ std::string PluginManager::summary() const {
 }
 
 void PluginManager::unloadAll() {
-    worker_.reset(); workerText_ = {};
+    observers_.clear();workers_.clear();failedLoads_.clear();inventory_.clear();scanError_.clear();isolated_=faulted_=false;
     for (int id = 0; id < kMaxVfos; ++id) clearDecoderChannel(id);
     decoders_.clear(); stages_.clear(); modes_.clear(); hasIf_=false;
     for (Processor& processor : processors_) {

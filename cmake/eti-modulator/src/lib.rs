@@ -162,3 +162,6 @@ unsafe extern "C" fn sdrx_eti_read(p:*mut Encoder,dest:*mut Iq,count:usize)->i32
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn sdrx_eti_free(p:*mut Encoder) { if !p.is_null() { drop(unsafe{Box::from_raw(p)}); } }
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sdrx_codec_abi() -> u32 { 1 }

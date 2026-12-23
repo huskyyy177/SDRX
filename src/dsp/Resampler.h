@@ -14,6 +14,9 @@ class RationalResampler {
 public:
     RationalResampler(double inputRate, double outputRate, double cutoffHz = 0.0);
     void reset();
+    // Start a muted branch at the exact output phase of an identically
+    // configured companion, without copying any of its signal history.
+    void alignSilenceTo(const RationalResampler& other);
     void process(const float* input, std::size_t count, std::vector<float>& output);
     bool bypass() const { return bypass_; }
     double inputRate() const { return inputRate_; }

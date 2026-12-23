@@ -1,3 +1,4 @@
+#include "Deployment.h"
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 #include "radio/NativeChannel.h"
@@ -88,7 +89,7 @@ TEST_CASE("ILS reports signed modulation difference; fax recovers the grey ramp"
 
 TEST_CASE("ACARS demodulates an independent four-channel AM capture", "[acars]") {
     const char* path=std::getenv("SDRX_ACARS_CAPTURE");
-    if (!path) SKIP("Set SDRX_ACARS_CAPTURE to the four-channel test.wav from acarsdec");
+    if (!path) FIXTURE_MISSING("Set SDRX_ACARS_CAPTURE to the four-channel test.wav from acarsdec");
     QFile f(QString::fromLocal8Bit(path)); REQUIRE(f.open(QIODevice::ReadOnly));
     const auto data=f.readAll(); auto pos=data.indexOf("data",36); REQUIRE(pos>=36);
     std::string text;
@@ -108,7 +109,7 @@ TEST_CASE("ACARS demodulates an independent four-channel AM capture", "[acars]")
 
 TEST_CASE("FLEX and POCSAG deliver messages from discriminator recordings on separate VFOs", "[pager]") {
     const char* folder=std::getenv("SDRX_PAGER_FIXTURES");
-    if (!folder) SKIP("Set SDRX_PAGER_FIXTURES to the directory of gen-ng discriminator fixtures");
+    if (!folder) FIXTURE_MISSING("Set SDRX_PAGER_FIXTURES to the directory of gen-ng discriminator fixtures");
     for (auto [kind,name,text] : {std::tuple{RxKind::Pocsag,"poc.raw","SDRX PAGE"}, {RxKind::Flex,"flex.raw","FLEX BENCH"}}) {
         CAPTURE(name);
         REQUIRE(rxAvailable(kind));
@@ -158,7 +159,7 @@ TEST_CASE("NAVTEX preserves CCIR-476 shift and repairs a damaged direct copy", "
 
 TEST_CASE("HFDL delivers the captured 600 bit/s aircraft packet through the live Windows transport", "[hfdl]") {
     const char* path=std::getenv("SDRX_HFDL_CAPTURE");
-    if (!path) SKIP("Set SDRX_HFDL_CAPTURE to the 12 kSa/s CF32 recording centered at 13351 kHz");
+    if (!path) FIXTURE_MISSING("Set SDRX_HFDL_CAPTURE to the 12 kSa/s CF32 recording centered at 13351 kHz");
     REQUIRE(rxAvailable(RxKind::Hfdl));
     NativeChannel rx(RxKind::Hfdl);
     std::vector<cf32> silence(12000);
@@ -193,7 +194,7 @@ void checkCalibrationTone(const std::vector<float>& heard) {
 }
 
 TEST_CASE("NXDN48 and NXDN96 recover the 1031 Hz calibration audio on their VFO", "[nxdnvoice]") {
-    if (!StreamDecoder::available(StreamMode::Nxdn48)) SKIP("Install the optional DSD-FME receiver");
+    if (!StreamDecoder::available(StreamMode::Nxdn48)) BUNDLED_MISSING("Install the optional DSD-FME receiver");
     QFile fixture(QStringLiteral(SDRX_TEST_DATA_DIR "/nxdn-cal-1031.bin"));
     REQUIRE(fixture.open(QIODevice::ReadOnly));
     const auto frames = fixture.readAll();
@@ -238,7 +239,7 @@ TEST_CASE("NXDN48 and NXDN96 recover the 1031 Hz calibration audio on their VFO"
 }
 
 TEST_CASE("P25 Phase 1 recovers the OP25 clear 1011 Hz IMBE test tone through live discriminator input", "[p25voice]") {
-    if (!rxAvailable(RxKind::P25p1)) SKIP("Install the P25 voice backend");
+    if (!rxAvailable(RxKind::P25p1)) BUNDLED_MISSING("Install the P25 voice backend");
     QFile file(QStringLiteral(SDRX_TEST_DATA_DIR "/p25-phase1-tone.bin")); REQUIRE(file.open(QIODevice::ReadOnly));
     const auto packed=file.readAll();
     NativeChannel rx(RxKind::P25p1);
@@ -269,7 +270,7 @@ TEST_CASE("P25 Phase 1 recovers the OP25 clear 1011 Hz IMBE test tone through li
 }
 
 TEST_CASE("P25 Phase 2 recovers a clear 1031 Hz slot from independent complex baseband", "[p25voice][p25p2]") {
-    if (!rxAvailable(RxKind::P25p2)) SKIP("Install the P25 voice backend");
+    if (!rxAvailable(RxKind::P25p2)) BUNDLED_MISSING("Install the P25 voice backend");
     QFile fixture(QStringLiteral(SDRX_TEST_DATA_DIR "/p25-phase2-1031.ci8"));
     REQUIRE(fixture.open(QIODevice::ReadOnly));
     const auto data = fixture.readAll();
@@ -303,7 +304,7 @@ TEST_CASE("P25 Phase 2 recovers a clear 1031 Hz slot from independent complex ba
 
 TEST_CASE("DroneID burst meter distinguishes paired pilots in independent aircraft recordings from noise", "[droneburst]") {
     const char* directory=std::getenv("SDRX_DRONE_BURSTS");
-    if (!directory) SKIP("Set SDRX_DRONE_BURSTS to the two 50 MSa/s CF32 captures from the DroneSecurity sample set");
+    if (!directory) FIXTURE_MISSING("Set SDRX_DRONE_BURSTS to the two 50 MSa/s CF32 captures from the DroneSecurity sample set");
     struct Fixture { const char* name; double offset; unsigned minimum; };
     for(const auto& f : {Fixture{"mavic_air_2",-12470000,2},Fixture{"mini2_sm",9610000,4}}) {
         CAPTURE(f.name);
@@ -332,7 +333,7 @@ TEST_CASE("DroneID burst meter distinguishes paired pilots in independent aircra
 
 TEST_CASE("VDL Mode 2 delivers both AVLC frames from the upstream 1.05 MSa/s recording", "[vdl2]") {
     const char* path=std::getenv("SDRX_VDL2_CAPTURE");
-    if (!path) SKIP("Set SDRX_VDL2_CAPTURE to dumpvdl2 test/vdl2_model_16b_1050kHz.wav");
+    if (!path) FIXTURE_MISSING("Set SDRX_VDL2_CAPTURE to dumpvdl2 test/vdl2_model_16b_1050kHz.wav");
     REQUIRE(rxAvailable(RxKind::Vdl2));
     QFile file(QString::fromLocal8Bit(path)); REQUIRE(file.open(QIODevice::ReadOnly));
     const QByteArray riff=file.readAll(); const auto start=riff.indexOf("data",36)+8;
@@ -358,7 +359,7 @@ TEST_CASE("VDL Mode 2 delivers both AVLC frames from the upstream 1.05 MSa/s rec
 }
 
 TEST_CASE("Angel61 receives WB tier 3 cells from the reference encoder", "[angel61][interop]") {
-    if (!AngelVoice::available()) SKIP("Opus voice runtime");
+    if (!AngelVoice::available()) BUNDLED_MISSING("Opus voice runtime");
     QFile f(QStringLiteral(SDRX_TEST_DATA_DIR "/angel61-wb-cells.bin")); REQUIRE(f.open(QIODevice::ReadOnly));
     const QByteArray cells=f.readAll(); REQUIRE(cells.size()==3072);
     const float levels[]={-3/std::sqrt(10.f),-1/std::sqrt(2.f),-1/std::sqrt(10.f),1/std::sqrt(10.f),1/std::sqrt(2.f),3/std::sqrt(10.f)};
@@ -379,7 +380,7 @@ TEST_CASE("Angel61 receives WB tier 3 cells from the reference encoder", "[angel
 }
 
 TEST_CASE("Angel61 WB receives the Opus tone after a frame cut and carrier offset", "[angel61]") {
-    if (!AngelVoice::available()) SKIP("Opus voice runtime");
+    if (!AngelVoice::available()) BUNDLED_MISSING("Opus voice runtime");
     TxChannel channel;channel.mode=TxMode::Angel61;channel.tone=770;
     TxMixer tx(std::span(&channel,1),96000);
     NativeChannel rx(RxKind::Angel61);

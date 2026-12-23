@@ -1,6 +1,5 @@
 """Check native demodulator audio and helper-process failure recovery using the shipped executable."""
 import argparse
-import hashlib
 import json
 import struct
 import subprocess
@@ -43,7 +42,7 @@ def main():
     parser.add_argument('report', type=Path)
     args = parser.parse_args()
     exe = args.executable.resolve()
-    report = {'sha256': hashlib.sha256(exe.read_bytes()).hexdigest()}
+    report = {}
     with tempfile.TemporaryDirectory(prefix='sdrx-worker-') as tmp:
         root = Path(tmp)
         (root / 'config.toml').write_text(f"""schema_version=3
@@ -97,11 +96,16 @@ pre_seconds=0
                     report['custom_mode'] = record('X-ENVELOPE')
                     before = int(cmd()['spectrumFrames'])
                     workers = [p for p in psutil.Process(child.pid).children() if Path(p.exe()) == exe and '--plugin-worker' in p.cmdline() and p.cmdline()[-1] == str(child.pid)]
-                    assert len(workers) == 1
-                    workers[0].terminate()
-                    workers[0].wait(timeout=4)
+                    assert len(workers) >= 2, "Expected a separate helper for each plugin"
+                    target, = [p for p in workers if Path(p.cmdline()[2]).stem == 'envelope_demod']
+                    survivors = [p for p in workers if p.pid != target.pid]
+                    report['isolated_workers'] = len(workers)
+                    target.terminate()
+                    target.wait(timeout=4)
                     report['builtin_after_worker_exit'] = record('AM')
                     after = int(cmd()['spectrumFrames'])
+                    assert all(p.is_running() for p in survivors)
+                    report['surviving_workers'] = len(survivors)
                     assert after > before
                     report['spectrum_frames_after_exit'] = after - before
                     cmd('setReceiving', enabled=False)

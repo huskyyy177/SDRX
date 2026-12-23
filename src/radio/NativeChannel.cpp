@@ -41,15 +41,18 @@ NativeChannel::NativeChannel(RxKind mode, double baud, double shift, bool revers
 void NativeChannel::resetFormat() {
     p25_.reset();
     angel_.reset(); m17_.reset(); digital_.reset(); dv_.reset(); speech_.clear(); speechQueue_.clear(); voiceReady_=false;
-    fsk_.reset(); aircraft_.reset(); sonde_.reset(); vor_.reset(); lora_.reset(); broadcast_.reset(); ft8_.reset(); atv_.reset();
+    fsk_.reset(); aircraft_.reset(); sonde_.reset(); vor_.reset(); lora_.reset(); atv_.reset();
+    auto& cleanup=ReceiverCleanup::shared();
+    cleanup.retire(ft8_);cleanup.retire(broadcast_);
+    sampleCount_=expiredSpeechFrames_=0;firstClock_={};finished_=failed_=false;
     droneBurstCount_=0; droneBursts_.reset(); stream_.reset(); acars_.reset(); clock_.reset(); psk31_.reset(); ils_.reset(); weatherFax_.reset();
     previous_={}; carrier_={1,0}; envelope_={}; pixelPhase_=pixelEnergy_=0; pixelCount_=0;
     pixels_.clear(); aptLocked_=false;
-    if (observatory_) { observatory_.reset(); fileClosed_=true; }
-    if (video_ || terrestrial_) {video_.reset(); terrestrial_.reset(); fileClosed_=true;}
-    if (recorder_) { recorder_->stop(); recorder_.reset(); fileClosed_=true; }
+    if (observatory_) { cleanup.retire(observatory_); fileClosed_=true; }
+    if (video_ || terrestrial_) {video_.reset(); cleanup.retire(terrestrial_); fileClosed_=true;}
+    if (recorder_) { cleanup.retire(recorder_); fileClosed_=true; }
     std::lock_guard lock(mutex_);
-    reading_={}; rows_.clear(); aptRowTimes_.clear(); tvPicture_.clear();
+    grants_.clear();reading_={};reading_.grantSequence=grants_.sequence(); rows_.clear(); aptRowTimes_.clear(); tvPicture_.clear();
     reading_.status=fileClosed_ ? "录制已结束，文件已保存" : "等待信道 I/Q";
 }
 void NativeChannel::discontinuity() { resetFormat(); rate_=0; }
@@ -78,7 +81,12 @@ void NativeChannel::record(Message message) {
     if (kind==RxKind::Ft8 && message.audioOffsetHz) {
         using namespace std::chrono;
         if (reading_.heard.size()==32) reading_.heard.pop_front();
-        reading_.heard.push_back({message.text,frequency_+*message.audioOffsetHz,duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()});
+        auto offset=message.receptionMs.value_or(0);
+        auto clock=advanceRf(firstClock_,offset,1000.);
+        HeardFt8 event{message.text,frequency_+*message.audioOffsetHz,duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count()};
+        if (clock.captureUtcNs) event.captureUtcMs=*clock.captureUtcNs/1000000;
+        event.deviceTimeNs=clock.deviceTimeNs;event.relativeMs=offset;event.estimated=clock.estimatedUtc;
+        reading_.heard.push_back(std::move(event));
     }
     ++reading_.frames;
     if (kind != RxKind::Rtty && kind != RxKind::Psk31 && !reading_.text.empty()) reading_.text+='\n';
@@ -114,13 +122,13 @@ void NativeChannel::record(Message message) {
         }
     }
 }
-void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth) {
-    if (iq.empty() || fileClosed_) return;
+void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth,const RfBlockState& clock) {
+    if (iq.empty() || fileClosed_ || finished_) return;
     // Keep the decoder's channel plan, slot and home frequency through its own rigctl retunes.
     if (kind==RxKind::Trunk && stream_ && rate==rate_ && width_==bandwidth) frequency_=frequency;
     if (rate!=rate_ || frequency!=frequency_ || width_!=bandwidth) {
         resetFormat(); if (fileClosed_) return;
-        rate_=rate; frequency_=frequency; width_=bandwidth;
+        rate_=rate; frequency_=frequency; width_=bandwidth;firstClock_=clock;
         if(kind==RxKind::P25cc) p25_=std::make_unique<P25Control>(rate);
         if (kind==RxKind::Rtty || kind==RxKind::Packet || kind==RxKind::Ais)
             fsk_=std::make_unique<FskReceiver>(kind==RxKind::Packet ? FskMode::Packet : kind==RxKind::Ais ? FskMode::Ais : FskMode::Rtty, rate, baud_, shift_, reverse_);
@@ -150,12 +158,12 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
         if (kind==RxKind::Ft8) ft8_=std::make_unique<Ft8Receiver>(rate);
         if (kind==RxKind::Dab || kind==RxKind::Drm)
             broadcast_=std::make_unique<BroadcastReceiver>(kind==RxKind::Dab?Broadcast::Dab:Broadcast::Drm,rate,service_);
-        if (kind==RxKind::Lora) lora_=std::make_unique<ChirpReader>(rate);
+        if (kind==RxKind::Lora) lora_=std::make_unique<ChirpReader>(rate,chirp_);
         if (kind==RxKind::Rs41) sonde_=std::make_unique<SondeReceiver>(rate);
         if (kind==RxKind::Vor) vor_=std::make_unique<VorReceiver>(rate);
         if (kind==RxKind::DroneBurst) droneBursts_=std::make_unique<DroneBurstMeter>(rate);
         if (kind==RxKind::Acars) acars_=std::make_unique<AcarsReceiver>(rate);
-        if (kind==RxKind::Aircraft) aircraft_=std::make_unique<AircraftReceiver>();
+        if (kind==RxKind::Aircraft) aircraft_=std::make_unique<AircraftReceiver>(surfaceReference_);
         if (kind==RxKind::Apt) rotation_=std::polar(1.,-kTwoPi*2400/rate);
         if (kind==RxKind::File) {
             recorder_=std::make_unique<WavRecorder>();
@@ -167,26 +175,27 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
         reading_.status=kind==RxKind::File ? "正在写入信道 I/Q" : "接收中";
         reading_.frequency=frequency; reading_.rate=rate;
     }
+    sampleCount_+=iq.size();
     if (angel_) {
         const auto count=angel_->receive(iq,speech_);
         if (count) {
-            speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+            expiredSpeechFrames_+=appendSpeech(speechQueue_,speech_);
             std::lock_guard lock(mutex_);reading_.frames+=count;reading_.status="Angel61 WB · Opus 48 kHz";
         }
     }
     if (m17_) {
-        std::string status; auto frames=m17_->receive(iq,speech_,status); speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        std::string status; auto frames=m17_->receive(iq,speech_,status); expiredSpeechFrames_+=appendSpeech(speechQueue_,speech_);
         std::lock_guard lock(mutex_); if(!status.empty())reading_.status=status; reading_.frames+=frames;
     }
     if (digital_) {
         std::string status; digital_->feed(iq,speech_,status);
-        speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        expiredSpeechFrames_+=appendSpeech(speechQueue_,speech_);
         std::lock_guard lock(mutex_);
         if (!status.empty() && status.find_first_not_of(" ")!=status.npos) reading_.status=status;
         if (!speech_.empty()) ++reading_.frames;
     }
     if (dv_) {
-        dv_->receive(iq,speech_); speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        dv_->receive(iq,speech_); expiredSpeechFrames_+=appendSpeech(speechQueue_,speech_);
         std::lock_guard lock(mutex_); reading_.status=dv_->locked()?"FreeDV 已同步":"搜索 FreeDV 帧";
         if (!speech_.empty() && dv_->locked()) ++reading_.frames;
     }
@@ -218,14 +227,15 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
     });
     const auto report=[this](Message m){ record(std::move(m)); };
     if(p25_) p25_->feed(iq,[this](VoiceGrant grant){
-        std::lock_guard lock(mutex_); reading_.grant=grant; ++reading_.grantSequence; ++reading_.frames;
+        std::lock_guard lock(mutex_); grants_.push(grant);reading_.grantSequence=grants_.sequence(); ++reading_.frames;
         reading_.text="TG "+std::to_string(grant.group)+" · "+std::to_string(std::llround(grant.hz))+" Hz";
     });
     if (stream_) {
         std::string status;
         stream_->feed(iq,report,speech_,status);
-        if (!speech_.empty()) speechQueue_.insert(speechQueue_.end(),speech_.begin(),speech_.end());
+        if (!speech_.empty()) expiredSpeechFrames_+=appendSpeech(speechQueue_,speech_);
         std::lock_guard lock(mutex_); reading_.status=std::move(status);
+        reading_.frequency=frequency_; // A trunk retune keeps the stream decoder alive.
     }
     if (droneBursts_) {
         if(const auto count=droneBursts_->feed(iq,report)) {
@@ -249,6 +259,10 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
     if (sonde_) sonde_->feed(iq,[&](Message m){record(std::move(m));});
     if (vor_) vor_->feed(iq,[&](Message m){record(std::move(m));});
     if (aircraft_) aircraft_->feed(iq,rate,[&](Message m){record(std::move(m));});
+    if (aircraft_ || lora_) {
+        std::lock_guard lock(mutex_);
+        reading_.rejected=aircraft_ ? aircraft_->rejected() : lora_->rejected();
+    }
     if (kind==RxKind::Apt) apt(iq);
     if (recorder_ && !recorder_->push(iq.data(),iq.size())) {
         std::lock_guard lock(mutex_); reading_.status=recorder_->lastError(); fileClosed_=true; return;
@@ -260,7 +274,70 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
         offset=std::arg(sum)*rate/kTwoPi; power=10*std::log10(std::max(1e-18,power/iq.size()));
     }
     std::lock_guard lock(mutex_); reading_.samples+=iq.size();
+    reading_.deviceTimeNs=clock.deviceTimeNs;reading_.estimatedUtc=clock.estimatedUtc;
+    if (clock.captureUtcNs) reading_.captureUtcMs=*clock.captureUtcNs/1000000;
+    if (observatory_) if (auto e=observatory_->error(); !e.empty()) reading_.status="记录失败 · "+e;
+    updateSpeechStats();
     if (kind==RxKind::Afc) { double a=-std::expm1(-double(iq.size())/rate*4.); reading_.offset+=a*(offset-reading_.offset); reading_.power=power; }
+}
+void NativeChannel::updateSpeechStats() {
+    reading_.expiredSpeechFrames=expiredSpeechFrames_+(stream_?stream_->expiredFrames():0)+(broadcast_?broadcast_->dropped():0);
+    reading_.speechDelayMs=double(broadcast_ ? broadcast_->buffered() : speechQueue_.size())/48.;
+}
+void NativeChannel::finish(std::stop_token stop) {
+    if (finished_) return;
+    finished_=true;
+    const auto report=[this](Message m){record(std::move(m));};
+    if (ft8_) ft8_->finish(report);
+    if (stream_) {
+        std::string status;
+        stream_->finish(report,speech_,status,stop);
+        expiredSpeechFrames_+=appendSpeech(speechQueue_,speech_);
+        std::lock_guard lock(mutex_);reading_.status=std::move(status);updateSpeechStats();
+    }
+    if (video_) {
+        auto state=video_->finish(stop);
+        std::lock_guard lock(mutex_);reading_.frames=state.packets;reading_.status=state.status;
+        if (state.dropped) reading_.status+=" · 丢弃 I/Q 样本 "+std::to_string(state.dropped);
+    }
+    if (terrestrial_) {
+        terrestrial_->finish();
+        std::lock_guard lock(mutex_);reading_.frames=terrestrial_->packets();reading_.status=terrestrial_->status();
+    }
+    if (observatory_) {
+        observatory_->finish();
+        if (auto e=observatory_->error(); !e.empty()) {std::lock_guard lock(mutex_);reading_.status="记录失败 · "+e;}
+    }
+    if (recorder_) {
+        recorder_->stop();
+        std::lock_guard lock(mutex_);
+        reading_.status=recorder_->lastError().empty()?"录制已结束，文件已保存":recorder_->lastError();
+    }
+}
+void NativeChannel::fail(std::string reason) {
+    failed_=true;
+    cancel();
+    speechQueue_.clear();
+    std::lock_guard lock(mutex_);
+    reading_.speechDelayMs=0;
+    reading_.status="解码器已停用 · "+std::move(reason);
+}
+void NativeChannel::cancel() {
+    if (finished_) return;
+    finished_=true;
+    stream_.reset();video_.reset();
+    // Explicit stop guarantees that a mounted IQ file can be reopened on return.
+    if (recorder_) {
+        fileClosed_=true;recorder_->stop();
+        std::lock_guard lock(mutex_);
+        reading_.status=recorder_->lastError().empty()?"录制已结束，文件已保存":recorder_->lastError();
+        recorder_.reset();
+    }
+    if (kind==RxKind::DvbS || kind==RxKind::DvbS2) fileClosed_=true;
+    auto& cleanup=ReceiverCleanup::shared();
+    cleanup.retire(ft8_);cleanup.retire(broadcast_);
+    if (terrestrial_ || observatory_) fileClosed_=true;
+    cleanup.retire(terrestrial_);cleanup.retire(observatory_);
 }
 bool NativeChannel::renderSpeech(std::vector<float>& stereo) {
     if(kind==RxKind::P25cc) {std::fill(stereo.begin(),stereo.end(),0.f);return true;}
@@ -284,7 +361,7 @@ void NativeChannel::apt(std::span<const cf32> iq) {
         pixelPhase_-=1; pixels_.push_back(float(pixelEnergy_/pixelCount_)); pixelEnergy_=0; pixelCount_=0;
     }
     // Find the seven four-word sync-A cycles, then follow the 0.5 s line clock.
-    const auto endMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const auto stamp=advanceRf(firstClock_,sampleCount_,rate_).captureUtcNs;
     while (pixels_.size()>=4160) {
         int best=0; double score=0;
         int stop=aptLocked_ ? 17 : 2080;
@@ -301,7 +378,7 @@ void NativeChannel::apt(std::span<const cf32> iq) {
         std::sort(sorted.begin(),sorted.end()); float lo=sorted[20], hi=std::max(lo+1e-8f,sorted[2058]);
         Bytes row(2080);
         for (unsigned i=0;i<2080;++i) row[i]=std::uint8_t(std::clamp((first[i]-lo)/(hi-lo),0.f,1.f)*255);
-        const auto rowCenterMs=endMs-std::llround((double(pixels_.size())-best-1040)*1000/4160.);
+        const auto rowCenterMs=stamp ? *stamp/1000000-std::llround((double(pixels_.size())+pixelPhase_-best-1040)*1000/4160.) : 0;
         {
             std::lock_guard lock(mutex_);
             if (reacquired) { rows_.clear(); aptRowTimes_.clear(); }

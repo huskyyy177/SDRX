@@ -72,7 +72,7 @@ RadioInput::~RadioInput(){stop();}
 SourceInfo RadioInput::streamInfo()const{auto s=initial_;s.sampleRate=rate_;s.centerFrequency=center_;return s;}
 void RadioInput::resetQueueLocked() {
     queue_.reset();
-    interpolation_.clear();
+    interpolation_.clear(); queuedGap_={};
     primed_ = false;
     cursor_ = 0;
     clockRatio_ = 1;
@@ -89,7 +89,7 @@ bool RadioInput::setCenterFrequency(double hz) {
 }
 bool RadioInput::start(std::string* error){
     stop(); if(settings_.port<1 || settings_.port>65535 || settings_.host.empty() || initial_.sampleRate<1000 || initial_.sampleRate>100e6){if(error)*error="网络 I/Q 参数无效";return false;}
-    {std::lock_guard lock(mutex_);error_.clear();resetQueueLocked();}
+    {std::lock_guard lock(mutex_);error_.clear();losses_={};resetQueueLocked();}
     pacer_.reset(); rate_=initial_.sampleRate;stop_=false;ready_=false;failed_=false;dropped_=0;
     worker_.reset(QThread::create([this]{try{if(kind_==Input::Kiwi)receiveKiwi();else receiveUdp();}catch(const std::exception& e){if(!stop_){std::lock_guard lock(mutex_);error_=e.what();failed_=true;ready_=false;}}}));worker_->start();return true;
 }
@@ -100,41 +100,59 @@ std::ptrdiff_t RadioInput::read(cf32* out,std::size_t count) {
     if (kind_ != Input::Remote) {
         std::lock_guard lock(mutex_);
         const auto n = queue_.read(out, count);
-        if (n) readCenter_ = center_.load();
+        if (n) {readCenter_ = center_.load();lastGap_=queue_.lastGap();}
         return std::ptrdiff_t(n);
     }
+    if (!count) return 0;
     double rate;
     {
         std::lock_guard lock(mutex_);
-        rate = rate_.load();
-        const auto target = std::clamp<std::size_t>(std::size_t(rate*.10), remoteFrameSamples*2, queue_.capacity()/2);
-        const auto fill = queue_.readAvailable();
+        rate=rate_.load();
+        const auto target=std::clamp<std::size_t>(std::size_t(rate*.10),remoteFrameSamples*2,queue_.capacity()/2);
+        const auto fill=queue_.readAvailable();
         if (!primed_) {
-            if (fill < target) return 0;
+            if (fill<target && queue_.untilGap()==fill) return 0;
             pacer_.reset(); primed_=true;
         }
-        // Slow buffer-fill PLL follows the producer's sample clock while the
-        // local audio clock consumes a fixed nominal rate. Bursts only affect jitter depth.
-        double wanted=1+std::clamp((double(fill)-target)/target*.002,-.003,.003);
-        clockRatio_ += -std::expm1(-double(count)/rate)*(wanted-clockRatio_);
-        auto need=std::size_t(std::floor(cursor_ + count*clockRatio_))+2;
+        // Consume a mark only after the previous interpolation tail drained.
+        // A discontinuous sample must never be the right tap of the old run.
+        if (fill && !queue_.untilGap() && interpolation_.empty()) {
+            interpolation_.resize(1); queue_.read(interpolation_.data(),1);
+            queuedGap_=queue_.lastGap();
+            cursor_=0; clockRatio_=1;
+        }
+        const auto continuous=queue_.untilGap();
+        const bool atBoundary=continuous<queue_.readAvailable();
+        const auto available=interpolation_.size()+continuous;
+        const double wanted=1+std::clamp((double(fill)-target)/target*.002,-.003,.003);
+        clockRatio_+=-std::expm1(-double(count)/rate)*(wanted-clockRatio_);
+        auto need=std::size_t(std::floor(cursor_+count*clockRatio_))+2;
+        if (available<need) {
+            if (!atBoundary || !available) {primed_=false;return 0;}
+            count=std::min(count,std::size_t(std::ceil((available-cursor_)/clockRatio_)));
+            need=available;
+        }
         const auto kept=interpolation_.size();
         if (need>kept) {
-            if (fill < need-kept) {primed_=false;return 0;}
             interpolation_.resize(need); queue_.read(interpolation_.data()+kept,need-kept);
         }
-        for(std::size_t i=0;i<count;++i) {
-            auto first=std::size_t(cursor_); out[i]=interpolation_[first]+float(cursor_-first)*(interpolation_[first+1]-interpolation_[first]);
+        for (std::size_t i=0;i<count;++i) {
+            const auto first=std::min(std::size_t(cursor_),interpolation_.size()-1);
+            const auto second=std::min(first+1,interpolation_.size()-1);
+            out[i]=interpolation_[first]+float(cursor_-first)*(interpolation_[second]-interpolation_[first]);
             cursor_+=clockRatio_;
         }
-        auto used=std::size_t(cursor_); interpolation_.erase(interpolation_.begin(),interpolation_.begin()+used); cursor_-=used;
-        readCenter_ = center_.load();
+        const auto used=std::min(std::size_t(cursor_),interpolation_.size());
+        interpolation_.erase(interpolation_.begin(),interpolation_.begin()+used);
+        cursor_=interpolation_.empty() ? 0 : cursor_-used;
+        readCenter_=center_.load(); lastGap_=std::exchange(queuedGap_,{});
     }
     return pacer_.wait(count,rate,paceReads_) ? std::ptrdiff_t(count) : 0;
 }
 void RadioInput::publishLocked(std::span<const cf32> iq) {
-    dropped_ += iq.size() - queue_.write(iq.data(), iq.size());
-    ready_ = true;
+    const auto skipped=iq.size()-queue_.write(iq.data(),iq.size());
+    losses_.queueDropped+=skipped; dropped_+=skipped;
+    ready_=true;
 }
 void RadioInput::receiveUdp(){
     QUdpSocket socket;QHostAddress addr;if(!addr.setAddress(QString::fromStdString(settings_.host)) || !socket.bind(addr,quint16(settings_.port)))fail(socket.errorString());
@@ -146,8 +164,13 @@ void RadioInput::receiveUdp(){
             std::lock_guard lock(mutex_);
             if (ready_ && rate != rate_) throw std::runtime_error("远端 I/Q 采样率已改变，请重连以重新标定");
             if (hz != center_) resetQueueLocked();
-            rate_ = rate;
-            center_ = hz;
+            rate_=rate; center_=hz;
+            const auto gap=remote.lastGap();
+            queue_.mark(gap);
+            dropped_+=gap.samples;
+            losses_.repairedShards=remote.repaired; losses_.lostFrames=remote.lost;
+            losses_.lostFrameSamples=remote.lostSamples; losses_.unknownFrames=remote.unknownFrames;
+            losses_.restarts=remote.restarts;
             publishLocked(iq);
         });continue;}
         if(n%8)continue;block.resize(n/8);bool valid=true;for(std::size_t i=0;i<block.size();++i){auto* p=data.constData()+8*i;float a=std::bit_cast<float>(qFromLittleEndian<quint32>(p)),b=std::bit_cast<float>(qFromLittleEndian<quint32>(p+4));if(!std::isfinite(a)||!std::isfinite(b)){valid=false;break;}block[i]={a,b};}if (valid) { std::lock_guard lock(mutex_); publishLocked(block); }
@@ -207,7 +230,15 @@ void RadioInput::receiveKiwi() {
                 if (*tuned == center_) {
                     if (previousSequence) {
                         const auto distance = sequence - *previousSequence;
-                        if (distance > 1 && distance < 10000) dropped_ += (distance-1)*iq.size();
+                        if (distance==0 || distance>=0x80000000u) continue;
+                        if (distance>1) {
+                            SampleGap gap;
+                            if (distance<10000) {
+                                const auto skipped=(distance-1)*iq.size();
+                                dropped_+=skipped; gap.add(Gap::NetworkPacket,skipped,distance-1);
+                            } else gap.add(Gap::SenderRestart);
+                            queue_.mark(gap);
+                        }
                     }
                     previousSequence = sequence;
                     publishLocked(iq);

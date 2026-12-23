@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import SDRX 1.0
 
@@ -219,6 +220,26 @@ ColumnLayout {
                 FieldLabel {text:qsTranslate("SDRX","相干消干扰参考 RX")}
                 SelectField {enabled:root.stopped; readonly property var choices:[-1].concat(Array.from({length:root.panel.rxChannels||0},(_,i)=>i).filter(i=>i!==root.panel.rxChannel));model:choices.map(i=>i<0?qsTranslate("SDRX","关闭"):String(i)); currentIndex:choices.indexOf(root.panel.referenceChannel);onActivated:app.setHardwareInput("referenceChannel",choices[index])}
             }
+            ColumnLayout {
+                visible: root.panel.rxChannels>1 && root.panel.referenceChannel>=0
+                Layout.fillWidth: true
+                FileDialog {
+                    id: dualFile
+                    fileMode: FileDialog.SaveFile; defaultSuffix: "sigmf-data"
+                    nameFilters: ["SigMF (*.sigmf-data)"]
+                    onAccepted: app.captureDual(selectedFile)
+                }
+                FlatButton {
+                    compact: true
+                    label: app.dualStatus.active ? qsTranslate("SDRX","取消采集") : qsTranslate("SDRX","同步采集并标定两路 RX")
+                    enabled: app.dualStatus.active || (app.receiveReady && !app.dualStatus.saving)
+                    onClicked: app.dualStatus.active ? app.cancelDual() : dualFile.open()
+                }
+                FieldLabel {
+                    Layout.fillWidth: true; wrapMode: Text.Wrap
+                    text: app.dualStatus.message || qsTranslate("SDRX","使用共用时钟的宽带分路信号，保存抵消前的 65,536 对双通道 IQ。")
+                }
+            }
             RowLayout {visible:!!root.panel.ppsEpoch; Layout.fillWidth:true
                 InputField {id:ppsEpoch;Layout.fillWidth:true;placeholderText:qsTranslate("SDRX","下一 PPS 沿纪元 (ns)");enabled:root.stopped}
                 FlatButton {label:qsTranslate("SDRX","设时");enabled:root.stopped && /^-?\d{1,19}$/.test(ppsEpoch.text);onClicked:app.setHardwareInput("ppsEpoch",ppsEpoch.text)}
@@ -336,13 +357,16 @@ ColumnLayout {
                     Layout.fillWidth: true
                     enabled: root.canEditGain && !app.recordingIq
                     label: stage.name || ""
-                    from: stage.min ?? 0
-                    to: stage.max ?? 1
-                    stepSize: stage.step > 0 ? stage.step : 0
-                    value: stage.value ?? 0
-                    valueText: root.airspy ? Math.round(value) + qsTranslate("SDRX", " 档") : value.toFixed(1) + " dB"
+                    readonly property var levels: stage.steps || []
+                    readonly property int selected: levels.indexOf(stage.value)
+                    readonly property bool discrete: selected >= 0 && levels.length > 1
+                    from: discrete ? 0 : (stage.min ?? 0)
+                    to: discrete ? levels.length - 1 : (stage.max ?? 1)
+                    stepSize: discrete ? 1 : Math.max(stage.step || 0, 0)
+                    value: discrete ? selected : (stage.value ?? 0)
+                    valueText: root.airspy ? Math.round(value) + qsTranslate("SDRX", " 档") : Number(stage.value ?? 0).toFixed(1) + " dB"
                     commitOnRelease: true
-                    onMoved: app.applyDeviceGainStage(stage.name, value)
+                    onMoved: value => app.applyDeviceGainStage(stage.name, discrete ? levels[Math.round(value)] : value)
                 }
             }
         }

@@ -83,6 +83,65 @@ struct KiwiPeer {
 };
 }
 
+TEST_CASE("Queued losses belong only to the next accepted IQ and never split a good run early","[network][gaps]") {
+    IqQueue q(8);
+    std::array<cf32,16> a{},b{},out{};
+    a.fill({1,0}); b.fill({-1,0});
+    REQUIRE(q.write(a.data(),11)==8);
+    REQUIRE(q.read(out.data(),3)==3); REQUIRE_FALSE(q.lastGap());
+    REQUIRE(q.write(b.data(),6)==3);
+    REQUIRE(q.read(out.data(),9)==5); CHECK_FALSE(q.lastGap());
+    CHECK(out[4].real()==1);
+    REQUIRE(q.read(out.data(),8)==3);
+    CHECK(q.lastGap().has(Gap::LocalQueue)); CHECK(q.lastGap().samples==3); CHECK(out[0].real()==-1);
+    SampleGap restart; restart.add(Gap::SenderRestart); q.mark(restart);
+    REQUIRE(q.write(a.data(),4)==4); REQUIRE(q.read(out.data(),2)==2);
+    CHECK(q.lastGap().unknown); CHECK(q.lastGap().samples==3); CHECK(q.lastGap().has(Gap::SenderRestart));
+    REQUIRE(q.read(out.data(),3)==2); CHECK_FALSE(q.lastGap());
+}
+TEST_CASE("FEC reordering, delayed frames, missing frames and sender epochs are distinct","[network][gaps]") {
+    std::vector<cf32> iq(remoteFrameSamples,{.25f,0});
+    RemoteDecoder d;
+    std::vector<SampleGap> gaps;
+    auto accept=[&](auto,double,double){gaps.push_back(d.lastGap());};
+    auto feed=[&](int seq,int drop=0,double hz=100e6) {
+        auto packets=encodeRemote(iq,quint16(seq),240000,hz,2);
+        for (const auto& p:packets) if (p[2]==0 || p[2]>drop) d.push(p,accept);
+    };
+    feed(65534); feed(0); feed(65535,2); feed(65535);
+    REQUIRE(gaps.size()==3); CHECK(d.repaired==2); CHECK(d.lost==0);
+    feed(1,3); feed(2); feed(3); feed(4); feed(1);
+    REQUIRE(gaps.size()==6); CHECK(d.lost==1); CHECK(d.lostSamples==remoteFrameSamples);
+    CHECK(gaps[3].has(Gap::RemoteFrame)); CHECK(gaps[3].samples==remoteFrameSamples); CHECK_FALSE(gaps[4]);
+    feed(6,0,101e6); feed(7,0,101e6); feed(8,0,101e6);
+    REQUIRE(gaps.size()==9); CHECK(gaps[6].has(Gap::Retune)); CHECK(gaps[6].unknown);
+    CHECK(d.unknownFrames==1); CHECK(d.lost==2);
+    feed(0,0,101e6);
+    REQUIRE(gaps.size()==10); CHECK(gaps.back().has(Gap::SenderRestart)); CHECK(d.restarts==1);
+    feed(1,0,101e6); CHECK_FALSE(gaps.back());
+}
+TEST_CASE("Loss across a remote sequence wrap does not restart the sender","[network][gaps]") {
+    RemoteDecoder decoder;
+    const std::vector<cf32> iq(remoteFrameSamples,{.125f,.25f});
+    std::vector<SampleGap> gaps;
+    const auto send=[&](quint16 seq) {
+        const auto packets=encodeRemote(iq,seq,240000,100e6,0);
+        for (const auto& packet:packets)
+            decoder.push(packet,[&](auto,double,double){gaps.push_back(decoder.lastGap());});
+    };
+    // Three missing frames span the reorder window. Frame zero is a normal
+    // rollover, even though its timestamp is newer and its sequence is low.
+    send(65532); send(0); send(1); send(2);
+    REQUIRE(gaps.size()==4);
+    CHECK(decoder.restarts==0);
+    CHECK(decoder.lost==3);
+    CHECK(decoder.lostSamples==3*remoteFrameSamples);
+    CHECK(gaps[1].has(Gap::RemoteFrame));
+    CHECK(gaps[1].frames==3);
+    CHECK_FALSE(gaps[1].unknown);
+    CHECK_FALSE(gaps[2]);
+    CHECK_FALSE(gaps[3]);
+}
 TEST_CASE("Network I/Q keeps negotiated frequency with the samples across a retune", "[workbench][network]") {
     int argc = 1;
     char name[] = "radio-input";
@@ -115,6 +174,35 @@ TEST_CASE("Network I/Q keeps negotiated frequency with the samples across a retu
         REQUIRE(rx.read(block.data(), block.size()) == 8);
         CHECK(block[0] == cf32(-.5f, 0));
         CHECK(rx.lastReadCenterFrequency() == 7300000);
+        rx.stop();
+    }
+    SECTION("Remote interpolation stops before missing IQ, then resumes on an exact mark") {
+        QUdpSocket sender,reserve;
+        REQUIRE(reserve.bind(QHostAddress::LocalHost,0));
+        const auto port=reserve.localPort(); reserve.close();
+        RadioInput rx(Input::Remote,InputSettings{"127.0.0.1",port,48000},100e6,false);
+        REQUIRE(rx.start(nullptr)); QThread::msleep(40);
+        for (int seq:{0,1,3,4,5,6}) {
+            std::vector<cf32> iq(remoteFrameSamples,cf32(seq<2 ? .5f : -.5f,0));
+            for (const auto& p:encodeRemote(iq,seq,48000,100e6,4)) {
+                if (seq==1 && p[2]==12) continue;
+                REQUIRE(sender.writeDatagram(reinterpret_cast<const char*>(p.data()),512,QHostAddress::LocalHost,port)==512);
+                if ((p[2]&15)==15) QThread::msleep(1);
+            }
+        }
+        REQUIRE(until([&]{return rx.inputLoss().lostFrames>=1;}));
+        std::array<cf32,777> out{};
+        bool changed=false;
+        for (int reads=0;reads<100 && !changed;++reads) {
+            auto n=rx.read(out.data(),out.size()); REQUIRE(n>0);
+            const auto gap=rx.lastReadGap().value();
+            if (gap) {
+                CHECK(gap.has(Gap::RemoteFrame)); CHECK(gap.samples==remoteFrameSamples); changed=true;
+            }
+            REQUIRE(std::all_of(out.begin(),out.begin()+n,[&](cf32 v){return v.real()==(changed ? -.5f : .5f);}));
+        }
+        CHECK(changed); CHECK(rx.droppedSamples()==remoteFrameSamples);
+        CHECK(rx.inputLoss().repairedShards==1); CHECK(rx.inputLoss().queueDropped==0);
         rx.stop();
     }
     SECTION("Remote metadata labels the FFT and ends a recording when its sender retunes") {

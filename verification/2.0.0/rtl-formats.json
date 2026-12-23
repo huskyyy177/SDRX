@@ -1,0 +1,132 @@
+{
+  "recordings": [
+    {
+      "format": "sigmf",
+      "bits": 32,
+      "frames": 917504,
+      "data_bytes": 7340032,
+      "rate": 2048000,
+      "rms": 0.04025351701968779,
+      "source_index": 1572864,
+      "rf_events": 1,
+      "rf_revision": 1,
+      "index_exact": true,
+      "hardware_gain_db": 29
+    },
+    {
+      "format": "sigmf",
+      "bits": 16,
+      "frames": 1044480,
+      "data_bytes": 4177920,
+      "rate": 2048000,
+      "rms": 0.040336756063194,
+      "source_index": 2494464,
+      "rf_events": 1,
+      "rf_revision": 1,
+      "index_exact": true,
+      "hardware_gain_db": 29
+    },
+    {
+      "format": "sigmf",
+      "bits": 8,
+      "frames": 917504,
+      "data_bytes": 1835008,
+      "rate": 2048000,
+      "rms": 0.04044114809974636,
+      "source_index": 3538944,
+      "rf_events": 1,
+      "rf_revision": 1,
+      "index_exact": true,
+      "hardware_gain_db": 29
+    },
+    {
+      "format": "wav",
+      "bits": 32,
+      "frames": 917504,
+      "data_bytes": 7340032,
+      "rate": 2048000,
+      "rms": 0.04120438315212403,
+      "source_index": 4456448,
+      "rf_events": 1,
+      "rf_revision": 1,
+      "index_exact": true,
+      "hardware_gain_db": 29
+    },
+    {
+      "format": "wav",
+      "bits": 16,
+      "frames": 1044480,
+      "data_bytes": 4177920,
+      "rate": 2048000,
+      "rms": 0.040161557544590554,
+      "source_index": 5378048,
+      "rf_events": 1,
+      "rf_revision": 1,
+      "index_exact": true,
+      "hardware_gain_db": 29
+    },
+    {
+      "format": "wav",
+      "bits": 8,
+      "frames": 917504,
+      "data_bytes": 1835008,
+      "rate": 2048000,
+      "rms": 0.04189107847641615,
+      "source_index": 6422528,
+      "rf_events": 1,
+      "rf_revision": 1,
+      "index_exact": true,
+      "hardware_gain_db": 29
+    }
+  ],
+  "source": "rtl_usb",
+  "tuned_hz": 95000000,
+  "dbfs": -29.45619010925293,
+  "gpu_active": true,
+  "fft_points": 262144,
+  "shared_iq": [
+    {
+      "sequence": 224,
+      "rate": 2048000.0,
+      "center": 94770000.0,
+      "frames": 4096,
+      "rms": 0.04208322614431381
+    },
+    {
+      "sequence": 288,
+      "rate": 2048000.0,
+      "center": 94770000.0,
+      "frames": 4096,
+      "rms": 0.03985865041613579
+    }
+  ],
+  "cpu_fallback_frames": 5,
+  "scan_hz": [
+    94900000,
+    94950000,
+    95050000,
+    95100000,
+    94900000,
+    94950000,
+    95050000,
+    95100000,
+    94900000,
+    94950000,
+    95050000,
+    95100000,
+    94900000,
+    94950000,
+    95050000,
+    95100000,
+    94900000,
+    94950000,
+    95050000
+  ],
+  "channelized_vfos": 4,
+  "dropped_samples": 0,
+  "source_overflows": 0,
+  "spectrum_queue_dropped_samples": 0,
+  "mix_dropped_frames": 0,
+  "skipped_windows": 0,
+  "tuner": "FC0013"
+}

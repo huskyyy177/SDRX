@@ -2,12 +2,20 @@
 #include "core/Types.h"
 #include <complex>
 #include <cstddef>
+#include <limits>
 
 namespace sdrx::detail {
 using Oscillator = std::complex<double>;
 enum class Detector { Real, Envelope, Power, Iq };
 enum class GateLayout { Mono, Stereo, Fold };
 struct AudioState { double low{}, previousInput{}, dc{}; };
+struct SpectrumPeak {
+    float db = -std::numeric_limits<float>::infinity();
+    std::size_t bin = 0;
+    void include(float value, std::size_t index) {
+        if (value > db) { db = value; bin = index; }
+    }
+};
 struct StreamKernels {
     void (*mix)(const cf32*, cf32*, std::size_t, Oscillator&, Oscillator);
     void (*detect)(const cf32*, float*, float*, std::size_t, Detector, float);
@@ -36,8 +44,9 @@ struct StreamKernels {
     void (*subtractRotated)(const cf32* delayed, const cf32* replica, cf32* output, std::size_t, cf32 phase);
     void (*echoOutput)(const cf32*, const cf32*, std::size_t, cf32&, float&);
     void (*echoUpdate)(const cf32*, cf32*, std::size_t, cf32);
-    void (*spectrumDb)(const cf32*, float* history, float* db, float* raw, std::size_t,
-                       double scale, float attack, float decay, bool smooth);
+    SpectrumPeak (*spectrumDb)(const cf32*, float* history, float* db, float* raw, std::size_t,
+                                double scale, float attack, float decay, bool smooth);
+    void (*mergePeaks)(float* held, const float* incoming, std::size_t bins);
 };
 float localNoiseMedian(const float* power, std::size_t bins, std::size_t bin);
 const StreamKernels& streamKernels();

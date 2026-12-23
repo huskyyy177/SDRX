@@ -1,4 +1,6 @@
 #include "radio/StreamDecoder.h"
+#include "radio/ReceiverBuffers.h"
+#include "radio/ExternalStream.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -85,14 +87,18 @@ struct StreamDecoder::Worker {
     std::deque<Message> messages;
     std::vector<float> pcm;
     std::string status="搜索同步";
+    std::uint64_t expiredFrames=0;
     bool failed=false;
+    StreamEnd ending;
+    QString program;
     std::jthread thread;
-    Worker(StreamMode m,double frequency,QString system,TrunkOptions trunk) : thread([this,m,frequency,system=std::move(system),trunk=std::move(trunk)](std::stop_token stop){run(stop,m,frequency,system,trunk);}) {}
-    ~Worker() {thread.request_stop();changed.notify_all();thread.join();}
+    Worker(StreamMode m,double frequency,QString system,TrunkOptions trunk,QString path) : program(std::move(path)),thread([this,m,frequency,system=std::move(system),trunk=std::move(trunk)](std::stop_token stop){run(stop,m,frequency,system,trunk);}) {}
+    void cancel() {thread.request_stop();changed.notify_all();}
+    ~Worker() {if (thread.joinable()) {cancel();thread.join();}}
     void fail(QString error) {std::lock_guard lock(mutex);failed=true;queued.clear();status=error.toStdString();}
     void run(std::stop_token stop,StreamMode mode,double frequency,const QString& system,const TrunkOptions& trunk) {
         QProcess child;
-        child.setProgram(executable(mode));
+        child.setProgram(program.isEmpty() ? executable(mode) : program);
         auto args=arguments(mode,frequency,system,trunk);
 #ifdef _WIN32
         // These Windows ports open ordinary filenames as binary, but leave
@@ -110,12 +116,18 @@ struct StreamDecoder::Worker {
 #ifdef _WIN32
         child.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* a){a->flags|=CREATE_NO_WINDOW;});
 #endif
-        child.start();
-        if (!child.waitForStarted(2000)) {fail(child.errorString()); return;}
+        if (!StreamEnd::start(child,stop)) {fail(child.errorString());return;}
         QIODevice* input=&child;
 #ifdef _WIN32
         if (complexInput(mode)) {
-            if (!pipe.waitForNewConnection(2500)) {fail(QStringLiteral("解码器未连接到本地 I/Q 管道"));child.kill();child.waitForFinished(1000);return;}
+            const auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(2500);
+            while (!stop.stop_requested() && std::chrono::steady_clock::now()<until && !pipe.hasPendingConnections()) {
+                pipe.waitForNewConnection(15);
+                if (child.waitForFinished(0)) break;
+            }
+            if (!pipe.hasPendingConnections()) {
+                fail(QStringLiteral("解码器未连接到本地 I/Q 管道"));StreamEnd::cancel(child);return;
+            }
             input=pipe.nextPendingConnection();pipe.close();
         }
 #endif
@@ -144,30 +156,18 @@ struct StreamDecoder::Worker {
             if (pending.size()>131072) pending.clear();
         };
         using namespace std::chrono_literals;
-        auto lastInput = std::chrono::steady_clock::now();
-        while (!stop.stop_requested()) {
-            QByteArray chunk;
-            {
-                std::unique_lock lock(mutex);
-                const bool recent = std::chrono::steady_clock::now() - lastInput < 100ms;
-                changed.wait_for(lock, recent ? 6ms : 150ms, [&]{ return !queued.isEmpty() || stop.stop_requested(); });
-                if (stop.stop_requested()) break;
-                if (input->bytesToWrite()<128*1024) chunk.swap(queued);
-            }
-            if (!chunk.isEmpty()) {
-                lastInput = std::chrono::steady_clock::now();
-                if (input->write(chunk)!=chunk.size()) {fail(child.errorString());break;}
-            }
-            if (input->bytesToWrite()) input->waitForBytesWritten(6);
-            child.waitForReadyRead(chunk.isEmpty() ? 0 : 2);
+        auto receive=[&](bool final) {
             stderrTail+=child.readAllStandardError();
-            if (child.state()==QProcess::NotRunning) {fail(QStringLiteral("解码器退出 (%1) %2").arg(child.exitCode()).arg(QString::fromUtf8(stderrTail.right(240)).trimmed()));break;}
-            lines(stderrTail,true);
             stdoutTail+=child.readAllStandardOutput();
-            if (!voice(mode)) {lines(stdoutTail,false);continue;}
+            if (final) {
+                if (!stderrTail.isEmpty()) stderrTail+='\n';
+                if (!voice(mode) && !stdoutTail.isEmpty()) stdoutTail+='\n';
+            }
+            lines(stderrTail,true);
+            if (!voice(mode)) {lines(stdoutTail,false);return;}
             const int channels=(mode==StreamMode::P25p2 || mode==StreamMode::TrunkP25 || mode==StreamMode::TrunkDmr) ? 2 : 1;
             const auto frames=stdoutTail.size()/(2*channels);
-            if (!frames) continue;
+            if (!frames) return;
             mono.resize(frames);
             for (qsizetype i=0;i<frames;++i) {
                 auto data=stdoutTail.constData()+i*2*channels;
@@ -178,16 +178,61 @@ struct StreamDecoder::Worker {
             stdoutTail.remove(0,frames*2*channels);
             upsample.process(mono.data(),mono.size(),converted);
             std::lock_guard lock(mutex);
-            if (pcm.size()+converted.size()<=48000*2) pcm.insert(pcm.end(),converted.begin(),converted.end());
+            expiredFrames+=appendSpeech(pcm,converted);
+        };
+        bool closed=false;
+        auto lastInput=std::chrono::steady_clock::now();
+        while (!stop.stop_requested()) {
+            if (ending.expired()) {fail(QStringLiteral("解码器排空超时，末尾数据未完整保存"));break;}
+            if (!closed) {
+                QByteArray chunk;
+                {
+                    std::unique_lock lock(mutex);
+                    const bool recent=std::chrono::steady_clock::now()-lastInput<100ms;
+                    changed.wait_for(lock,recent ? 6ms : 100ms,[&]{ return !queued.isEmpty() || ending.sealed() || stop.stop_requested(); });
+                    if (stop.stop_requested()) break;
+                    if (input->bytesToWrite()<128*1024) chunk.swap(queued);
+                    closed=ending.sealed() && chunk.isEmpty() && queued.isEmpty() && !input->bytesToWrite();
+                }
+                if (!chunk.isEmpty()) {
+                    lastInput=std::chrono::steady_clock::now();
+                    if (input->write(chunk)!=chunk.size()) {fail(input->errorString());break;}
+                }
+                if (input->bytesToWrite()) input->waitForBytesWritten(6);
+                if (closed) {
+                    if (input!=&child) input->close();
+                    child.closeWriteChannel();
+                }
+            }
+            if (closed) child.waitForFinished(8);
+            else child.waitForReadyRead(2);
+            if (child.state()==QProcess::NotRunning) {
+                receive(true);
+                if (!closed || child.exitStatus()!=QProcess::NormalExit || child.exitCode()!=0)
+                    fail(QStringLiteral("解码器异常退出 (%1)").arg(child.exitCode()));
+                else if (voice(mode) && !stdoutTail.isEmpty()) fail(QStringLiteral("解码器返回残缺 PCM 帧"));
+                return;
+            }
+            receive(false);
         }
-        if (input!=&child) input->close();
-        child.closeWriteChannel();
-        if (child.state()!=QProcess::NotRunning && !child.waitForFinished(250)) {child.kill();child.waitForFinished(1000);}
+        StreamEnd::cancel(child);
+        if (!stop.stop_requested()) receive(true);
     }
 };
-StreamDecoder::StreamDecoder(StreamMode mode,double rate,double frequency,std::string system,TrunkOptions trunk)
-    : mode_(mode),rate_(rate),real_(rate,processingRate(mode)),imag_(rate,processingRate(mode)),worker_(std::make_unique<Worker>(mode,frequency,QString::fromStdString(system),std::move(trunk))) {}
-StreamDecoder::~StreamDecoder()=default;
+StreamDecoder::StreamDecoder(StreamMode mode,double rate,double frequency,std::string system,TrunkOptions trunk,std::filesystem::path program)
+    : mode_(mode),rate_(rate),real_(rate,processingRate(mode)),imag_(rate,processingRate(mode)),worker_(std::make_unique<Worker>(mode,frequency,QString::fromStdString(system),std::move(trunk),QString::fromStdU16String(program.u16string()))) {}
+StreamDecoder::~StreamDecoder() {
+    if (worker_->thread.joinable()) {worker_->cancel();ReceiverCleanup::shared().retire(worker_);}
+}
+std::uint64_t StreamDecoder::expiredFrames() const {std::lock_guard lock(worker_->mutex);return worker_->expiredFrames;}
+void StreamDecoder::finish(const Report& report,std::vector<float>& audio,std::string& status,std::stop_token stop) {
+    if (worker_->thread.joinable()) {
+        worker_->ending.seal();worker_->changed.notify_one();
+        std::stop_callback cancel(stop,[this,source=worker_->thread.get_stop_source()]() mutable {source.request_stop();worker_->changed.notify_one();});
+        worker_->thread.join();
+    }
+    collect(report,audio,status);
+}
 bool StreamDecoder::hasVoice() const { return voice(mode_); }
 void StreamDecoder::feed(std::span<const cf32> iq,const Report& report,std::vector<float>& audio,std::string& status) {
     const bool complex=complexInput(mode_);
@@ -202,13 +247,19 @@ void StreamDecoder::feed(std::span<const cf32> iq,const Report& report,std::vect
     char* out=bytes.data();
     auto put=[&](float sample){qToLittleEndian<qint16>(qint16(std::clamp(sample,-1.f,1.f)*32767),out);out+=2;};
     for (size_t i=0;i<outI_.size();++i) {put(outI_[i]);if(complex)put(outQ_[i]);}
-    std::deque<Message> messages; audio.clear();
     {
         std::lock_guard lock(worker_->mutex);
-        if (!worker_->failed && !bytes.isEmpty()) {
+        if (!worker_->ending.sealed() && !worker_->failed && !bytes.isEmpty()) {
             if (worker_->queued.size()+bytes.size()<=4*1024*1024) {worker_->queued+=bytes;worker_->changed.notify_one();}
             else worker_->status="解码器输入过载，已丢弃采样块";
         }
+    }
+    collect(report,audio,status);
+}
+void StreamDecoder::collect(const Report& report,std::vector<float>& audio,std::string& status) {
+    std::deque<Message> messages;audio.clear();
+    {
+        std::lock_guard lock(worker_->mutex);
         messages.swap(worker_->messages); audio.swap(worker_->pcm); status=worker_->status;
     }
     for (auto& m:messages) report(std::move(m));

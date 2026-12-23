@@ -2,6 +2,8 @@
 #include "ui/EarthSurface.h"
 #include "radio/Navigation.h"
 #include <QFile>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QImageReader>
 #include <QJsonDocument>
 #include <QJsonArray>
@@ -84,12 +86,96 @@ EarthSurface::EarthSurface(QQuickItem* parent) : QQuickPaintedItem(parent) {
         }
     }
 }
+struct EarthSurface::Layer {
+    QImage cloudAtlas_;
+    double cloudWest_=0, cloudSouth_=0, cloudNorth_=0, cloudSpan_=0;
+    QVariantList beacons_;
+    std::shared_ptr<std::atomic_bool> cancel;
+    QString error;
+    QString loadCloud(const QUrl& url, double west, double south, double east, double north);
+    QString loadAptFile(const QUrl& file, const QString& tle, const QString& utc, int channel);
+    QString loadAptScan(const QImage& scan, const QString& tle, const QString& utc, int channel);
+    QString loadBeacons(const QUrl& url);
+};
+void EarthSurface::publish(Layer layer) {
+    if (!layer.cloudAtlas_.isNull()) {
+        cloudAtlas_=std::move(layer.cloudAtlas_);
+        cloudWest_=layer.cloudWest_;cloudNorth_=layer.cloudNorth_;
+        cloudSouth_=layer.cloudSouth_;cloudSpan_=layer.cloudSpan_;
+        emit cloudChanged();update();
+    } else if (!layer.beacons_.empty()) {
+        beacons_=std::move(layer.beacons_);emit beaconsChanged();
+    }
+}
+void EarthSurface::cancelLoad() {
+    if (!cancel_) return;
+    *cancel_=true;cancel_.reset();emit loadingChanged();
+}
+void EarthSurface::request(std::function<QString(Layer&)> read) {
+    if (cancel_) *cancel_=true;
+    auto token=cancel_=std::make_shared<std::atomic_bool>(false);
+    auto* watcher=new QFutureWatcher<Layer>(this);
+    connect(watcher,&QFutureWatcher<Layer>::finished,this,[this,watcher,token]{
+        watcher->deleteLater();
+        if (token!=cancel_ || *token) return;
+        cancel_.reset();
+        auto layer=watcher->result();
+        const auto error=layer.error;
+        if (error.isEmpty()) publish(std::move(layer));
+        emit loadingChanged();emit layerReady(error);
+    });
+    watcher->setFuture(QtConcurrent::run([read=std::move(read),token] {
+        Layer layer;layer.cancel=token;
+        if (!*token) {
+            try {layer.error=read(layer);}
+            catch (const std::exception& e) {layer.error=QString::fromUtf8(e.what());}
+        }
+        return layer;
+    }));
+    emit loadingChanged();
+}
 QString EarthSurface::loadCloud(const QUrl& url, double west, double south, double east, double north) {
+    cancelLoad();
+    Layer layer;
+    if (auto error=layer.loadCloud(url,west,south,east,north);!error.isEmpty()) return error;
+    publish(std::move(layer));return {};
+}
+void EarthSurface::requestCloud(const QUrl& url, double west, double south, double east, double north) {
+    request([url,west,south,east,north](Layer& layer){return layer.loadCloud(url,west,south,east,north);});
+}
+QString EarthSurface::loadAptFile(const QUrl& file, const QString& tle, const QString& utc, int channel) {
+    cancelLoad();
+    Layer layer;
+    if (auto error=layer.loadAptFile(file,tle,utc,channel);!error.isEmpty()) return error;
+    publish(std::move(layer));return {};
+}
+void EarthSurface::requestAptFile(const QUrl& file, const QString& tle, const QString& utc, int channel) {
+    request([file,tle,utc,channel](Layer& layer){return layer.loadAptFile(file,tle,utc,channel);});
+}
+QString EarthSurface::loadAptScan(const QImage& scan, const QString& tle, const QString& utc, int channel) {
+    cancelLoad();
+    Layer layer;
+    if (auto error=layer.loadAptScan(scan,tle,utc,channel);!error.isEmpty()) return error;
+    publish(std::move(layer));return {};
+}
+void EarthSurface::requestAptScan(const QImage& scan, const QString& tle, const QString& utc, int channel) {
+    request([scan,tle,utc,channel](Layer& layer){return layer.loadAptScan(scan,tle,utc,channel);});
+}
+QString EarthSurface::loadBeacons(const QUrl& url) {
+    cancelLoad();
+    Layer layer;
+    if (auto error=layer.loadBeacons(url);!error.isEmpty()) return error;
+    publish(std::move(layer));return {};
+}
+void EarthSurface::requestBeacons(const QUrl& url) {
+    request([url](Layer& layer){return layer.loadBeacons(url);});
+}
+QString EarthSurface::Layer::loadCloud(const QUrl& url, double west, double south, double east, double north) {
     if (!url.isLocalFile() || !(std::abs(west)<=180 && std::abs(east)<=180 && std::abs(north)<=90 && std::abs(south)<=90 && north>south))
         return uiText("需要本地等经纬度栅格和有效的西、南、东、北边界");
     double span = east-west;
     if (span < 0) span += 360;
-    if (span <= 0 || atlas_.isNull()) return uiText("请检查图像经度范围");
+    if (span <= 0) return uiText("请检查图像经度范围");
     QImageReader reader(url.toLocalFile());
     auto size = reader.size();
     if (!size.isValid() || qint64(size.width())*size.height()>64*1024*1024)
@@ -99,9 +185,9 @@ QString EarthSurface::loadCloud(const QUrl& url, double west, double south, doub
     if (clouds.isNull()) return reader.errorString();
     cloudAtlas_=clouds.convertToFormat(QImage::Format_ARGB32);
     cloudWest_=west;cloudNorth_=north;cloudSouth_=south;cloudSpan_=span;
-    emit cloudChanged(); update(); return {};
+    return {};
 }
-QString EarthSurface::loadAptFile(const QUrl& file, const QString& tle, const QString& utc, int channel) {
+QString EarthSurface::Layer::loadAptFile(const QUrl& file, const QString& tle, const QString& utc, int channel) {
     if (!file.isLocalFile()) return uiText("请选择本地 APT 图像");
     QImageReader reader(file.toLocalFile());
     const QSize size = reader.size();
@@ -109,7 +195,7 @@ QString EarthSurface::loadAptFile(const QUrl& file, const QString& tle, const QS
         return uiText("需要 2080 像素宽、2 至 4096 行的原始 APT 图像");
     return loadAptScan(reader.read(), tle, utc, channel);
 }
-QString EarthSurface::loadAptScan(const QImage& scan, const QString& tle, const QString& utc, int channel) {
+QString EarthSurface::Layer::loadAptScan(const QImage& scan, const QString& tle, const QString& utc, int channel) {
     if (scan.width()!=2080 || scan.height()<2 || scan.height()>4096 || (channel!=0 && channel!=1))
         return uiText("需要完整的双通道 APT 扫描行");
     const auto start = QDateTime::fromString(utc.trimmed().isEmpty() ? scan.text("sdrx:first_line_utc") : utc.trimmed(), Qt::ISODateWithMs);
@@ -128,6 +214,7 @@ QString EarthSurface::loadAptScan(const QImage& scan, const QString& tle, const 
     QPainter pen(&raster);
     pen.setPen(Qt::NoPen);
     for (int y=0; y<swath.rows-1; ++y) {
+        if (cancel && *cancel) return {};
         for (int x=0; x<swath.columns-1; ++x) {
             const QPoint corners[] = {{x,y},{x+1,y},{x+1,y+1},{x,y+1}};
             QPolygonF from, to;
@@ -155,7 +242,34 @@ QString EarthSurface::loadAptScan(const QImage& scan, const QString& tle, const 
     pen.end();
     cloudAtlas_ = std::move(raster);
     cloudWest_=-180; cloudSpan_=360; cloudSouth_=-90; cloudNorth_=90;
-    emit cloudChanged(); update(); return {};
+    return {};
+}
+QString EarthSurface::Layer::loadBeacons(const QUrl& url) {
+    QFile file(url.toLocalFile());
+    if (!url.isLocalFile() || !file.open(QIODevice::ReadOnly) || file.size()>4*1024*1024)
+        return uiText("请选择 4 MiB 以内的本地 GeoJSON 文件");
+    const auto doc = QJsonDocument::fromJson(file.readAll()).object();
+    if (doc.value("type")!="FeatureCollection" || !doc.value("features").isArray())
+        return uiText("需要含 Point 信标的 GeoJSON FeatureCollection");
+    QVariantList result;
+    QSet<QString> ids;
+    const auto features=doc.value("features").toArray();
+    for (const auto& v : features) {
+        const auto item=v.toObject(), geom=item.value("geometry").toObject(), props=item.value("properties").toObject();
+        if (geom.value("type")!="Point") continue;
+        const auto pair=geom.value("coordinates").toArray();
+        if (pair.size()<2 || !pair[0].isDouble() || !pair[1].isDouble()) return uiText("信标坐标格式错误");
+        const double lon=pair[0].toDouble(), lat=pair[1].toDouble();
+        const auto name=props.value("name").toString().trimmed().left(80);
+        if (name.isEmpty() || std::abs(lon)>180 || std::abs(lat)>90 || result.size()>=2048) return uiText("请检查台名与经纬度，最多支持 2048 个信标");
+        const auto uid="beacon/"+name+"/"+QString::number(lon,'f',6)+"/"+QString::number(lat,'f',6);
+        if (ids.contains(uid)) continue;
+        ids.insert(uid);
+        result.append(QVariantMap{{"uid",uid},{"kind","beacon"},{"id",name},{"source","信标"},{"lon",lon},{"lat",lat},
+                                  {"detail",props.value("description").toString().left(256)}});
+    }
+    if (result.isEmpty()) return uiText("文件中没有带名称的点信标");
+    beacons_=std::move(result); return {};
 }
 QString EarthSurface::openTiles(const QUrl& file) {
     auto result=tiles_.open(file);
@@ -223,34 +337,7 @@ void EarthSurface::requestStreetTiles(const QSet<quint64>& visible,int level) {
     }
 }
 void EarthSurface::clearTiles() { tiles_.clear(); emit tilePackChanged(); }
-void EarthSurface::clearCloud() { cloudAtlas_={}; emit cloudChanged(); update(); }
-QString EarthSurface::loadBeacons(const QUrl& url) {
-    QFile file(url.toLocalFile());
-    if (!url.isLocalFile() || !file.open(QIODevice::ReadOnly) || file.size()>4*1024*1024)
-        return uiText("请选择 4 MiB 以内的本地 GeoJSON 文件");
-    const auto doc = QJsonDocument::fromJson(file.readAll()).object();
-    if (doc.value("type")!="FeatureCollection" || !doc.value("features").isArray())
-        return uiText("需要含 Point 信标的 GeoJSON FeatureCollection");
-    QVariantList result;
-    QSet<QString> ids;
-    const auto features=doc.value("features").toArray();
-    for (const auto& v : features) {
-        const auto item=v.toObject(), geom=item.value("geometry").toObject(), props=item.value("properties").toObject();
-        if (geom.value("type")!="Point") continue;
-        const auto pair=geom.value("coordinates").toArray();
-        if (pair.size()<2 || !pair[0].isDouble() || !pair[1].isDouble()) return uiText("信标坐标格式错误");
-        const double lon=pair[0].toDouble(), lat=pair[1].toDouble();
-        const auto name=props.value("name").toString().trimmed().left(80);
-        if (name.isEmpty() || std::abs(lon)>180 || std::abs(lat)>90 || result.size()>=2048) return uiText("请检查台名与经纬度，最多支持 2048 个信标");
-        const auto uid="beacon/"+name+"/"+QString::number(lon,'f',6)+"/"+QString::number(lat,'f',6);
-        if (ids.contains(uid)) continue;
-        ids.insert(uid);
-        result.append(QVariantMap{{"uid",uid},{"kind","beacon"},{"id",name},{"source","信标"},{"lon",lon},{"lat",lat},
-                                  {"detail",props.value("description").toString().left(256)}});
-    }
-    if (result.isEmpty()) return uiText("文件中没有带名称的点信标");
-    beacons_=std::move(result); emit beaconsChanged(); return {};
-}
+void EarthSurface::clearCloud() { cancelLoad();cloudAtlas_={}; emit cloudChanged(); update(); }
 double EarthSurface::radius() const { return .42 * std::min(width(), height()) * zoom_; }
 QVector3D EarthSurface::project(double lon, double lat) const { return projectAtAltitude(lon, lat, 0); }
 QVector3D EarthSurface::projectAtAltitude(double lon, double lat, double altitudeKm) const {

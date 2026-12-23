@@ -26,11 +26,20 @@ struct EtiModem {
 };
 const EtiModem& etiModem() { static EtiModem instance; return instance; }
 const Modem& modem() { static Modem instance; return instance; }
-int savePackets(void* handle, const uint8_t* data, size_t bytes) {
-    auto& file = *static_cast<QFile*>(handle);
-    if (bytes % 188) return 0;
+struct PacketSink {
+    OrderedFileWriter& writer;
+    std::size_t accepted=0;
+};
+int savePackets(void* handle, const uint8_t* data, size_t bytes) noexcept {
+    auto& sink=*static_cast<PacketSink*>(handle);
+    if (!data || bytes % 188 || bytes>8*1024*1024) return 0;
     for (size_t i = 0; i < bytes; i += 188) if (data[i] != 0x47) return 0;
-    return file.write(reinterpret_cast<const char*>(data), qint64(bytes)) == qint64(bytes);
+    try {
+        if (!sink.writer.append(QByteArray(reinterpret_cast<const char*>(data),qsizetype(bytes)))) return 0;
+        sink.accepted+=bytes/188;
+        return 1;
+    } catch (...) {return 0;} // Do not throw across the C callback.
+
 }
 double ofdmRate(int khz) { return khz == 1712 ? 131e6 / 71 : khz * 8000. / 7; }
 }
@@ -41,25 +50,30 @@ bool terrestrialWidth(bool t2, int khz) { return (t2 && khz == 1712) || khz == 6
 TerrestrialReceiver::TerrestrialReceiver(bool t2, int khz, double rate, const std::filesystem::path& path) : file_(path) {
     if (!modem().ready || !(decoder_ = modem().rxNew(t2, khz, rate)))
         throw std::invalid_argument("无法启动地面数字电视接收器，请检查带宽与采样率");
-    if (!file_.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
-        modem().rxFree(decoder_);
-        throw std::runtime_error(file_.errorString().toStdString());
-    }
 }
-TerrestrialReceiver::~TerrestrialReceiver() {
-    if (!failed_) modem().rxPush(decoder_, nullptr, 0, &file_, savePackets);
-    modem().rxFree(decoder_);
-    if (file_.size() == 0) file_.remove();
+TerrestrialReceiver::~TerrestrialReceiver() { finish(); }
+void TerrestrialReceiver::finish() {
+    if (!decoder_) return;
+    if (!failed_) {
+        push(nullptr,0);
+    }
+    modem().rxFree(decoder_);decoder_=nullptr;
+    file_.finish();
 }
 void TerrestrialReceiver::feed(std::span<const cf32> iq) {
-    if (failed_ || iq.empty()) return;
-    const auto n = modem().rxPush(decoder_, iq.data(), iq.size(), &file_, savePackets);
-    if (n < 0) failed_ = true;
-    else packets_ += n;
+    if (!decoder_ || failed_ || iq.empty()) return;
+    push(iq.data(),iq.size());
+}
+void TerrestrialReceiver::push(const cf32* data,std::size_t count) {
+    PacketSink sink{file_};
+    const auto n=modem().rxPush(decoder_,data,count,&sink,savePackets);
+    packets_+=sink.accepted;
+    if (n<0 || std::size_t(n)!=sink.accepted) failed_=true;
 }
 std::string TerrestrialReceiver::status() const {
-    if (failed_) return "写入传输流失败 · " + file_.errorString().toStdString();
-    if (packets_) return "已同步 · " + file_.fileName().toStdString();
+    if (auto err=file_.error(); !err.empty()) return "写入传输流失败 · "+err;
+    if (failed_) return "地面电视解码或传输流格式错误";
+    if (packets_) return "已同步 · " + file_.name();
     return "正在搜索地面数字电视信号";
 }
 BroadcastProgram::BroadcastProgram(bool t2, int khz, double rate, const std::filesystem::path& path)

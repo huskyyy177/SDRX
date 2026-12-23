@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(SDRX VERSION 1.2.0 LANGUAGES C CXX)
+project(SDRX VERSION 2.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,6 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 11)
 
 option(SDRX_BUILD_TESTS "Build unit and golden tests" ON)
+option(SDRX_REQUIRE_BUNDLED "Fail when a bundled codec, driver module or reference sample is missing" OFF)
+option(SDRX_REQUIRE_LOCAL_FIXTURES "Also require the optional local test recordings and VST fixture" OFF)
 option(SDRX_WITH_SOAPY "Enable SoapySDR device support" ON)
 option(SDRX_WITH_LIQUID "Enable the optional liquid-dsp FM backend" ON)
 set(SDRX_LIQUID_DLL "${CMAKE_BINARY_DIR}/liquid/install/bin/libliquid.dll" CACHE FILEPATH
@@ -24,6 +26,12 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+option(SDRX_HEADLESS_ONLY "Build only the portable CPU IQ analysis CLI" OFF)
+if(SDRX_HEADLESS_ONLY)
+    include(cmake/Headless.cmake)
+    return()
+endif()
+
 find_package(Qt6 6.8 REQUIRED COMPONENTS Core Concurrent Gui Network Sql Quick Qml QuickControls2 ShaderTools)
 qt_standard_project_setup()
 
@@ -39,11 +47,16 @@ if(SDRX_WITH_SOAPY)
     endif()
 endif()
 
+if(SDRX_REQUIRE_BUNDLED AND (NOT WIN32 OR NOT SDRX_WITH_SOAPY OR NOT SoapySDR_FOUND OR NOT SDRX_WITH_LIQUID OR NOT SDRX_DEPLOY_QT))
+    message(FATAL_ERROR "Bundled validation requires Windows, SoapySDR, liquid-dsp and Qt deployment")
+endif()
+
 if(SDRX_BUILD_TESTS)
     find_package(Catch2 3 CONFIG REQUIRED)
     enable_testing()
 endif()
 
+find_package(FFTW3f CONFIG REQUIRED)
 add_subdirectory(src)
 add_subdirectory(plugins/demo_agc)
 add_subdirectory(plugins/cw_decoder)
