@@ -66,7 +66,8 @@ class AudioConditioner {
 public:
     explicit AudioConditioner(double sampleRate = kAudioSampleRate);
     void configure(const SignalConditionerParams& params);
-    void process(float* samples, std::size_t frames, unsigned channels = 1);
+    void process(float* samples, std::size_t frames, unsigned channels = 1, float* beforeAgc = nullptr);
+    bool transitioning() const { return prime_ != 0 || wet_ != (params_.noiseReduction ? 1.f : 0.f); }
     void reset();
     double levelDb() const;
     static constexpr std::size_t noiseReductionLatencyFrames() { return kFftSize; }

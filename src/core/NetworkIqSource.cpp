@@ -226,12 +226,17 @@ void NetworkIqSource::discard(std::size_t count) {
     std::lock_guard lock(mutex_);status_.tune.discarded+=count;
 }
 void NetworkIqSource::publish(const cf32* samples,std::size_t count,std::uint64_t center,
-                              std::uint64_t version,SampleGap gap,double settlingMs) {
+                              std::uint64_t version,SampleGap gap,double settlingMs,std::uint32_t sequence) {
     const std::lock_guard lock(mutex_);
     if (stopping_.load() || failed_.load()) return;
     if (requestedCenter_.load()!=center || version!=tuneVersion_) {
         status_.tune.discarded+=count;return;
     }
+    // Some SpyServer implementations use zero on every IQ message. Without
+    // a counter, a measured packet loss of 0% would be misleading.
+    if (gap.has(Gap::SenderRestart)) status_.hasSequence = false;
+    status_.hasSequence |= !spy_ || sequence != 0;
+    ++status_.acceptedPackets;
     streamCenter_.store(center);
     if (gap.has(Gap::SenderRestart)) {
         ++status_.tune.restarts;
@@ -385,7 +390,7 @@ void NetworkIqSource::runSpyServer() {
                 activity.restart();
                 if (awaiting) {discard(samples.size());continue;}
                 const auto observed=iqSeq.next(sequence,samples.size());
-                if (observed.accept) publish(samples.data(),samples.size(),center,version,observed.gap,tuneTimer.elapsed());
+                if (observed.accept) publish(samples.data(),samples.size(),center,version,observed.gap,tuneTimer.elapsed(),sequence);
             }
         }
     });
@@ -540,7 +545,7 @@ void NetworkIqSource::runRfspace() {
                 discard(samples.size());continue;
             }
             const auto observed=iqSeq.next(sequence,samples.size());
-            if (observed.accept) publish(samples.data(),samples.size(),center,version,observed.gap,tuneTimer.elapsed());
+            if (observed.accept) publish(samples.data(),samples.size(),center,version,observed.gap,tuneTimer.elapsed(),sequence);
         }
     });
     QObject::connect(&tcp, &QTcpSocket::errorOccurred, &loop, [&] { disconnect(tcp.errorString().toStdString()); });

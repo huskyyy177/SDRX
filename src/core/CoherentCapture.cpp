@@ -34,15 +34,18 @@ void CoherentCapture::feed(std::span<const cf32> primary,std::span<const cf32> r
     }
 }
 Coherence CoherentCapture::estimate() const {
+    return state()==State::Complete ? estimate(iq_) : Coherence{};
+}
+Coherence CoherentCapture::estimate(std::span<const cf32> pairs) {
     Coherence result;
-    if (state()!=State::Complete) return result;
+    if (pairs.size()!=length*2) return result;
     constexpr int guard=64;
     constexpr int span=(int(length)-2*guard)/8;
     const auto cross=[&](int lag,int first,int count) {
         std::complex<double> ab{};
         double aa=0,bb=0;
         for (int i=first;i<first+count;++i) {
-            const std::complex<double> a=iq_[i*2],b=iq_[(i+lag)*2+1];
+            const std::complex<double> a=pairs[i*2],b=pairs[(i+lag)*2+1];
             ab+=b*std::conj(a);
             aa+=std::norm(a);bb+=std::norm(b);
         }

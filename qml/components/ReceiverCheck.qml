@@ -63,6 +63,16 @@ ScrollView {
         Line { caption: qsTranslate("SDRX", "IQ 样本与缺口"); result: (root.r.samples || 0) + "   /   " + (root.r.gaps || 0) }
         Line { caption: qsTranslate("SDRX", "驱动溢出与丢样"); result: (root.r.sourceOverflows || 0) + "   /   " + (root.r.lostSamples || 0) }
         Line { caption: qsTranslate("SDRX", "频谱丢样与跳窗"); result: (root.r.displayLost || 0) + "   /   " + (root.r.windowsSkipped || 0) }
+        Line { caption: qsTranslate("SDRX", "FFT / 画面刷新"); result: Number(root.r.fftFps || 0).toFixed(1) + "   /   " + Number(root.r.spectrumFps || 0).toFixed(1) + " fps" }
+        Line { caption: qsTranslate("SDRX", "近 2 秒帧间隔"); result: root.r.spectrumFps > 0
+                ? "P95  " + root.r.frameGapP95Ms + " ms    MAX  " + root.r.frameGapMaxMs + " ms" : "—" }
+        Text {
+            visible: root.r.displayGuard > 0 && app.running
+            Layout.fillWidth: true; wrapMode: Text.Wrap
+            font.pixelSize: Theme.smallSize; color: Theme.warning
+            text: qsTranslate("SDRX", "显示过载保护：级别 %1 · 上限 %2 帧/秒 · FFT 重叠 0%")
+                    .arg(root.r.displayGuard || 0).arg(root.r.displayGuard === 1 ? 12 : 4)
+        }
         Line { caption: qsTranslate("SDRX", "混音丢帧与欠载"); result: (root.r.mixLost || 0) + "   /   " + (root.r.monitorUnderruns || 0) }
         Line { caption: qsTranslate("SDRX", "IQ 与音频写入丢帧"); result: (root.r.iqWriteLost || 0) + "   /   " + (root.r.audioWriteLost || 0) }
         Text {

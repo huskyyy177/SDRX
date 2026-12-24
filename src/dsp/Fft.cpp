@@ -81,6 +81,7 @@ struct FftPlan {
     int timeAlignment=0;
     fftwf_complex* output = nullptr;
     int alignment = 0;
+    std::size_t length=0;
     void execute(fftwf_complex* in,fftwf_complex* out) {
         // Small filters and channelizers never enter the shared scheduler.
         if (scheduled) last=planner().acquire(limit);
@@ -89,14 +90,34 @@ struct FftPlan {
     }
 };
 
+// Buffers stay with the plan. A cache hit transfers exclusive ownership,
+// including for simultaneous real and complex transforms of the same size.
+// Construct after planner() so plans are destroyed before FFTW cleanup.
+struct IdlePlans {
+    std::array<std::unique_ptr<FftPlan>,12> entries;
+    std::size_t next=0;
+    FftPlan* take(std::size_t n,bool real) {
+        for (auto& p:entries)
+            if (p && p->length==n && bool(p->time)==real) return p.release();
+        return nullptr;
+    }
+    void put(FftPlan* plan) {
+        entries[next].reset(plan);
+        next=(next+1)%entries.size();
+    }
+};
+static IdlePlans& idlePlans() { static IdlePlans pool; return pool; }
+
 static PlanPtr makePlan(std::size_t n, bool real) {
     const std::size_t minimum = real ? 32 : 2;
     if (n < minimum || n > kMaxFftSize || (n & (n - 1))) throw std::invalid_argument("Unsupported FFT size");
 
     auto& state = planner();
     std::lock_guard lock(state.mutex);
+    if (auto* previous=idlePlans().take(n,real)) return PlanPtr(previous);
     // On partial construction failure the local owner also unwinds under the lock.
     auto plan = std::make_unique<FftPlan>();
+    plan->length=n;
     // Separating input/output avoids FFTW's buffered final pass on common
     // small spectra. Keep large transforms in-place to limit memory traffic.
     const bool separate = !real && n >= 1024 && n <= 16384;
@@ -134,6 +155,8 @@ static PlanPtr makePlan(std::size_t n, bool real) {
 
 void PlanDeleter::operator()(FftPlan* p) const noexcept {
     std::lock_guard lock(planner().mutex);
+    // Keep at most 12 unscheduled plans with <= 16K points (3 MiB scratch).
+    if (p->length<=16384) { idlePlans().put(p); return; }
     if (p->scheduled) {
         std::lock_guard guard(planner().scheduler);
         --planner().usage.clients;

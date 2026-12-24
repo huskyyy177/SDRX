@@ -7,13 +7,14 @@
 #include <utility>
 
 namespace sdrx {
-void ChannelProbe::request(unsigned mask, ProbeTap integrate) {
-    const unsigned options = mask | (static_cast<unsigned>(integrate) << 8);
+void ChannelProbe::request(unsigned mask, ProbeTap integrate, ZoomSettings zoom) {
+    const unsigned options = mask | (static_cast<unsigned>(integrate) << 16);
     std::lock_guard lock(mutex_);
     auto old = request_.load(std::memory_order_relaxed);
-    if ((old & 0xffff) == options) return;
+    if ((old & 0xffffff) == options && (!(mask & tapBit(ProbeTap::Zoom)) || zoom.samePassband(requestedZoom_))) return;
+    requestedZoom_=zoom;
     for (auto& c : captures_) c.ready = {};
-    request_.store(((old + 0x10000) & ~std::uint64_t{0xffff}) | options, std::memory_order_release);
+    request_.store(((old + 0x1000000) & ~std::uint64_t{0xffffff}) | options, std::memory_order_release);
 }
 ProbeReading ChannelProbe::take(ProbeTap tap) {
     std::lock_guard lock(mutex_);
@@ -22,19 +23,25 @@ ProbeReading ChannelProbe::take(ProbeTap tap) {
 void ChannelProbe::reset() {
     std::lock_guard lock(mutex_);
     ++streamGeneration_;
-    for (auto& c : captures_) { c.partial.clear(); c.skip = 0; c.ready = {}; }
+    for (auto& c : captures_) { c.partial.clear(); c.skip = 0; c.cursor = 0; c.ready = {}; }
+    zoom_.reset();
     fineRate_ = 0;
     decimators_.clear();
     active_ = 0;
 }
 void ChannelProbe::beginBlock(ProbeFormat format) {
     const auto request = request_.load(std::memory_order_acquire);
-    if (!(request & 255)) { active_ = 0; return; }
+    if (!(request & 65535)) { active_ = 0; return; }
     if (request != applied_ || !active_ || format_ != format) {
         reset();
         applied_ = request;
-        active_ = request & 255;
+        active_ = request & 65535;
         format_ = format;
+        if (wants(ProbeTap::Zoom)) {
+            ZoomSettings settings;
+            { std::lock_guard lock(mutex_); settings=requestedZoom_; }
+            zoom_.emplace(format.rate,format.shift,settings);
+        }
         if (wants(ProbeTap::Fine)) {
             fineRate_ = format.rate;
             fineMixer_.setFrequency(fineRate_, -format.shift);
@@ -50,9 +57,13 @@ void ChannelProbe::beginBlock(ProbeFormat format) {
 template<class Sample>
 void ChannelProbe::collect(ProbeTap tap, std::size_t count, double rate, Sample sample) {
     if (!wants(tap) || !count) return;
-    const auto size = tap == ProbeTap::Fine ? fineSize : fftSize;
+    const auto size = tap == ProbeTap::Fine ? fineSize : tap == ProbeTap::Vector ? vectorSize :
+        tap == ProbeTap::Ofdm ? ofdmSize : tap == ProbeTap::Zoom ? zoom_->parameters().size : fftSize;
+    if (!size) return;
     auto& capture = captures_[static_cast<unsigned>(tap)];
-    const bool integrate = ((applied_ >> 8) & 255) == static_cast<unsigned>(tap);
+    const bool integrate = ((applied_ >> 16) & 255) == static_cast<unsigned>(tap);
+    const auto start=capture.cursor;
+    capture.cursor+=count;
     double energy = 0.0;
     if (integrate) for (std::size_t i = 0; i < count; ++i) energy += std::norm(sample(i));
     auto stamp = [&](ProbeReading& ready) {
@@ -72,9 +83,14 @@ void ChannelProbe::collect(ProbeTap tap, std::size_t count, double rate, Sample 
         std::lock_guard lock(mutex_);
         if (applied_ != request_.load(std::memory_order_relaxed)) return;
         stamp(capture.ready);
+        capture.ready.end=start+i;
         capture.ready.samples.swap(capture.partial);
         capture.partial.clear();
-        capture.skip = static_cast<std::size_t>(std::max(0.0, rate / 10.0 - size));
+        const double hop = rate / (tap == ProbeTap::Ofdm ? 2. : tap == ProbeTap::Vector ? 4. : 10.);
+        if (tap==ProbeTap::Zoom && hop<size) {
+            const auto step=std::max(size/2,std::size_t(hop));
+            capture.partial.assign(capture.ready.samples.begin()+step,capture.ready.samples.end());
+        } else capture.skip = static_cast<std::size_t>(std::max(0.0, hop - size));
     }
     if (integrate) {
         std::lock_guard lock(mutex_);
@@ -86,6 +102,14 @@ void ChannelProbe::collect(ProbeTap tap, std::size_t count, double rate, Sample 
     }
 }
 void ChannelProbe::complex(ProbeTap tap, const cf32* data, std::size_t count) {
+    if (tap==ProbeTap::InputIf && wants(ProbeTap::Zoom)) {
+        const auto narrow=zoom_->process({data,count});
+        collect(ProbeTap::Zoom,narrow.size(),zoom_->parameters().rate,[&](std::size_t i) { return narrow[i]; });
+    }
+    if (tap==ProbeTap::FilteredIf && wants(ProbeTap::Vector))
+        collect(ProbeTap::Vector,count,format_.rate,[&](std::size_t i) { return data[i]; });
+    if (tap==ProbeTap::FilteredIf && wants(ProbeTap::Ofdm))
+        collect(ProbeTap::Ofdm,count,format_.rate,[&](std::size_t i) { return data[i]; });
     collect(tap, count, format_.rate, [&](std::size_t i) { return data[i]; });
 }
 void ChannelProbe::real(ProbeTap tap, const float* data, std::size_t count, unsigned channels) {

@@ -29,7 +29,7 @@ void WfmStereoDecoder::reset() {
 
 void WfmStereoDecoder::process(const float* multiplex, std::size_t count,
                                std::vector<float>& interleaved, bool stereoEnabled,
-                               bool deemphasis, double deemphasisUs) {
+                               bool deemphasis, double deemphasisUs, std::span<float> beforeDeemphasis) {
     interleaved.clear();
     if (!count) return;
     // The PLL is also the user's pilot indicator. Keep it locked in mono, but
@@ -89,13 +89,16 @@ void WfmStereoDecoder::process(const float* multiplex, std::size_t count,
     const double emphasisAlpha = 1.0 - std::exp(-1.0 / (kAudioSampleRate * timeConstant));
     const double dcPole = std::exp(-kTwoPi * 15.0 / kAudioSampleRate);
     const auto& kernels = detail::streamKernels();
+    if (difference) kernels.matrix(sumAudio_.data(), differenceAudio_.data(), sumAudio_.size());
+    if (beforeDeemphasis.size() >= interleaved.size() && !interleaved.empty())
+        kernels.pack(sumAudio_.data(), difference ? differenceAudio_.data() : sumAudio_.data(),
+                     beforeDeemphasis.data(), sumAudio_.size());
     if (!difference) {
         kernels.filter(sumAudio_.data(), sumAudio_.size(), leftFilter_, emphasisAlpha, true, deemphasis, dcPole);
         rightFilter_=leftFilter_;
         kernels.pack(sumAudio_.data(),sumAudio_.data(),interleaved.data(),sumAudio_.size());
         return;
     }
-    kernels.matrix(sumAudio_.data(), differenceAudio_.data(), sumAudio_.size());
     kernels.filter(sumAudio_.data(), sumAudio_.size(), leftFilter_, emphasisAlpha, true, deemphasis, dcPole);
     kernels.filter(differenceAudio_.data(), differenceAudio_.size(), rightFilter_, emphasisAlpha, true, deemphasis, dcPole);
     kernels.pack(sumAudio_.data(), differenceAudio_.data(), interleaved.data(), sumAudio_.size());

@@ -1,0 +1,120 @@
+{
+  "build": "Windows x64 Release",
+  "sample_rate_hz": 48000,
+  "input": "Local numerical reference and demo PCM",
+  "measurements": {
+    "audio-independent-windows": {
+      "checks": 10,
+      "passed": true,
+      "independent_tools": 2,
+      "platform": "Qt offscreen",
+      "note": "The analyzer and settings are non-modal top-level windows. Position and size were changed programmatically."
+    },
+    "audio-gpu-window-transfer": {
+      "checks": 5,
+      "passed": true,
+      "backend": "D3D11",
+      "added_rows": 95,
+      "uploaded_rows": 95,
+      "gap_pixels": 4,
+      "note": "Scene graph readback verified tone positions, the interruption line, zoom, recoloring and the frozen image after moving between windows."
+    },
+    "audio-reference": {
+      "checks": 7,
+      "passed": true,
+      "results": {
+        "frequency_hz": 997.0000366353984,
+        "sinad_db": 39.979195463489305,
+        "snr_db": 65.7481176089817,
+        "thd_percent": 1.0011198770606762,
+        "thdn_percent": 1.002448445961806,
+        "available_after_stop_s": 0.64,
+        "latency_frames": 512
+      }
+    },
+    "audio-response": {
+      "checks": 5,
+      "passed": true,
+      "results": {
+        "coherence": 0.9999761581420898,
+        "gain_db": -6.021844387054443,
+        "phase_deg": -134.96780395507812
+      }
+    },
+    "audio-capture": {
+      "checks": 5,
+      "passed": true,
+      "results": {
+        "start_s": 0.7509166666666667,
+        "samples": 70451
+      }
+    },
+    "audio-clips": {
+      "checks": 5,
+      "passed": true,
+      "results": {
+        "available_seconds": 1.3653333333333333
+      }
+    },
+    "audio-palette": {
+      "checks": 3,
+      "passed": true,
+      "results": {
+        "rows_before": 60,
+        "empty": "#071529",
+        "floor": "#3f3f33",
+        "frequency_hz": 699.7615817412507,
+        "peak": "#f1c251",
+        "rows_after": 60
+      }
+    },
+    "audio-filter": {
+      "checks": 5,
+      "passed": true,
+      "results": {
+        "notch_delta_db": -113.59609699249268
+      }
+    },
+    "external-consumer": {
+      "input_hz": 997.25,
+      "passed": true,
+      "results": {
+        "first_frame": 40960,
+        "end_frame_exclusive": 49152,
+        "frequency_hz": 997.25002,
+        "thd_percent": 1.00129,
+        "snr_db": 65.77173
+      }
+    },
+    "audio-finalize": {
+      "checks": 2,
+      "assertions": 11,
+      "passed": true,
+      "results": {
+        "destination_preserved": true,
+        "recovered_wav_frames": 13111,
+        "input_frames": 24013,
+        "flac_rate_hz": 44100,
+        "flac_frames": 22062
+      }
+    }
+  },
+  "development_observations": [
+    {
+      "scenario": "audio-ui",
+      "passed_checks": 9,
+      "checks": 9,
+      "process_passed": false,
+      "note": "A ScrollView binding warning caused a nonzero exit. The layout was corrected before the other scenarios."
+    },
+    {
+      "scenario": "audio-gpu",
+      "passed_checks": 3,
+      "checks": 5,
+      "process_passed": false,
+      "added_rows": 95,
+      "uploaded_rows": 95,
+      "note": "Offscreen window readback returned black. The position and dependent zoom checks failed. The subsequent window transfer test used scene graph readback and verified the interruption line."
+    }
+  ]
+}

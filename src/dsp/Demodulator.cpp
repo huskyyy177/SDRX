@@ -85,6 +85,7 @@ void Demodulator::reset() {
     for (auto& stage : decimators_) stage->reset();
     if (channelFilter_) channelFilter_->reset();
     if (resampler_) resampler_->reset();
+    tapActive_ = false;
     if (rawQResampler_) rawQResampler_->reset();
     if (fmDiscriminator_) fmDiscriminator_->reset();
     if (stereoDecoder_) stereoDecoder_->reset();
@@ -155,6 +156,8 @@ void Demodulator::configure(const DemodParams& params) {
     const double audioCutoff = p.mode == DemodMode::Wfm ? 15000.0 : 0.0;
     if (!resampler_ || resampler_->inputRate() != channelRate_ || resamplerCutoff_ != audioCutoff) {
         resampler_ = std::make_unique<RationalResampler>(channelRate_, kAudioSampleRate, audioCutoff);
+        // A shares coefficients and timing, never the main resampler's history.
+        tapResampler_ = std::make_unique<RationalResampler>(*resampler_);
         resamplerCutoff_ = audioCutoff;
     }
     if (p.mode == DemodMode::Raw) {
@@ -194,10 +197,18 @@ void Demodulator::processStereo(const cf32* input, std::size_t count, std::vecto
     processInternal(input, count, audio, true, params());
 }
 
-void Demodulator::processStereo(const cf32* input, std::size_t count, std::vector<float>& audio, const DemodParams& requested) {
-    processInternal(input, count, audio, true, requested);
+void Demodulator::processStereo(const cf32* input, std::size_t count, std::vector<float>& audio,
+                                const DemodParams& requested, AudioTaps* taps) {
+    processInternal(input, count, audio, true, requested, taps);
 }
-void Demodulator::processInternal(const cf32* input, std::size_t count, std::vector<float>& audio, bool stereo, DemodParams requested) {
+void Demodulator::processInternal(const cf32* input, std::size_t count, std::vector<float>& audio,
+                                  bool stereo, DemodParams requested, AudioTaps* taps) {
+    if (taps) {
+        taps->valid = requested.mode != DemodMode::Raw;
+        taps->samples = 0;
+        taps->transitioning = false;
+        taps->latency = requested.noiseReduction ? int(AudioConditioner::noiseReductionLatencyFrames()) : 0;
+    }
     audio.clear();
     demodulated_.clear();
     channel_.clear(); // An empty subband or decimation stage produces no IF this call.
@@ -376,6 +387,21 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
         scanReading_.estimate = classifier_.estimate();
     }
     const float target = open ? 1.0f : 0.0f;
+    const auto finishAudio = [&] {
+        const unsigned channels = stereo ? 2 : 1;
+        const auto frames = audio.size()/channels;
+        if (taps) {
+            taps->valid &= taps->fits(audio.size());
+            taps->samples = audio.size();
+            taps->transitioning = audioConditioner_.transitioning();
+        }
+        audioConditioner_.process(audio.data(), frames, channels,
+            taps && taps->valid && !taps->filtered.empty() ? taps->filtered.data() : nullptr);
+        if (taps && taps->valid && !taps->gain.empty())
+            std::copy(audio.begin(), audio.end(), taps->gain.begin());
+        audioLevelDb_.store(audioConditioner_.levelDb(), std::memory_order_relaxed);
+        probe_.real(ProbeTap::Audio, audio.data(), frames, channels);
+    };
     if (requested.mode == DemodMode::Wfm) {
         probe_.real(ProbeTap::Mpx, demodulated_.data(), demodulated_.size(), 1);
         if (requested.rdsEnabled && rdsDecoder_) {
@@ -387,7 +413,8 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
         // Decode the untouched multiplex first. Applying de-emphasis before
         // stereo separation would attenuate/phase-shift its pilot and L-R band.
         stereoDecoder_->process(demodulated_.data(), demodulated_.size(), stereoAudio_,
-            requested.wfmStereo, requested.deemphasis, requested.deemphasisUs);
+            requested.wfmStereo, requested.deemphasis, requested.deemphasisUs,
+            taps ? taps->demodulated : std::span<float>{});
         stereoLocked_.store(stereoDecoder_->locked(), std::memory_order_relaxed);
         stereoBlend_.store(stereoDecoder_->blend(), std::memory_order_relaxed);
         const float audioGateCoefficient = static_cast<float>(1.0 - std::exp(-1.0 /
@@ -395,9 +422,7 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
         audio.resize(stereo ? stereoAudio_.size() : stereoAudio_.size() / 2);
         detail::streamKernels().gate(stereoAudio_.data(), audio.data(), stereoAudio_.size()/2,
             stereo ? detail::GateLayout::Stereo : detail::GateLayout::Fold, gate_, target, 1.0-audioGateCoefficient);
-        audioConditioner_.process(audio.data(), audio.size() / (stereo ? 2 : 1), stereo ? 2 : 1);
-        audioLevelDb_.store(audioConditioner_.levelDb(), std::memory_order_relaxed);
-        probe_.real(ProbeTap::Audio, audio.data(), audio.size() / (stereo ? 2 : 1), stereo ? 2 : 1);
+        finishAudio();
         return;
     }
     const float gateCoefficient = static_cast<float>(1.0 - std::exp(-1.0 /
@@ -435,6 +460,14 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
         kernels.detect(detectorInput, demodulated_.data(), nullptr, channel_.size(),
                        am ? detail::Detector::Envelope : detail::Detector::Real, am ? 2.2f : 2.0f);
     }
+    if (taps && !taps->demodulated.empty()) {
+        if (!tapActive_) tapResampler_->alignSilenceTo(*resampler_);
+        tapActive_ = true;
+        tapResampler_->process(demodulated_.data(), demodulated_.size(), tapAudio_);
+        if (2*tapAudio_.size() <= taps->demodulated.size())
+            kernels.pack(tapAudio_.data(), tapAudio_.data(), taps->demodulated.data(), tapAudio_.size());
+        else taps->valid = false;
+    } else tapActive_ = false;
     const bool emphasize = fm && requested.deemphasis;
     kernels.filter(demodulated_.data(), channel_.size(), audioFilterState_, deemphasisAlpha_, emphasize, emphasize, dcPole_);
     kernels.gate(demodulated_.data(), demodulated_.data(), channel_.size(), detail::GateLayout::Mono, gate_, target, 1.0-gateCoefficient);
@@ -445,9 +478,8 @@ void Demodulator::processInternal(const cf32* input, std::size_t count, std::vec
     } else {
         resampler_->process(demodulated_.data(), demodulated_.size(), audio);
     }
-    audioConditioner_.process(audio.data(), audio.size() / (stereo ? 2 : 1), stereo ? 2 : 1);
-    audioLevelDb_.store(audioConditioner_.levelDb(), std::memory_order_relaxed);
-    probe_.real(ProbeTap::Audio, audio.data(), audio.size() / (stereo ? 2 : 1), stereo ? 2 : 1);
+    if (tapActive_ && tapAudio_.size()*2 != audio.size()) taps->valid = false;
+    finishAudio();
 }
 
 } // namespace sdrx

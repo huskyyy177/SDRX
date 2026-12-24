@@ -198,6 +198,8 @@ QVariantMap AppController::frontendStatus() const {
             result.insert("maxDecimation", status.maxDecimation);
             result.insert("maxGain", status.maxGainIndex);
             result.insert("lostPackets", static_cast<qulonglong>(status.lostPackets));
+            const auto total = status.lostPackets + status.acceptedPackets;
+            result.insert("packetLossPercent", status.hasSequence && total > 1 ? 100.*status.lostPackets/double(total) : -1.);
         }
     }
     return result;

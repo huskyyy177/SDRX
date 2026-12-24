@@ -27,6 +27,7 @@ int mockStreamSetups = 0;
 std::vector<size_t> mockChannels;
 long long mockPps = -1;
 SoapySDR::Kwargs lastEnumerationArguments;
+SoapySDR::Kwargs mockStreamArgs;
 
 class MockSoapyDevice final : public SoapySDR::Device {
 public:
@@ -34,13 +35,14 @@ public:
         : controls_(args.find("profile") == args.end() || args.at("profile") != "basic"),
           gainControl_(args.find("profile") == args.end() || args.at("profile") != "no_gain"),
           dual_(args.contains("profile") && args.at("profile")=="dual"),
+          rtl_(args.contains("profile") && args.at("profile").starts_with("rtl")),
           overflow_(args.contains("profile") && args.at("profile")=="overflow"),
           jump_(args.contains("profile") && args.at("profile")=="jump") {
         ++liveMockDevices;
     }
     ~MockSoapyDevice() override { --liveMockDevices; }
 
-    std::string getDriverKey() const override { return "sdrx_test"; }
+    std::string getDriverKey() const override { return rtl_ ? "RTLSDR" : "sdrx_test"; }
     std::string getHardwareKey() const override { return "test receiver"; }
     size_t getNumChannels(int direction) const override { return direction == SOAPY_SDR_RX ? (dual_ ? 2 : 1) : 0; }
     std::vector<std::string> listClockSources() const override { return dual_ ? std::vector<std::string>{"internal","external"} : std::vector<std::string>{}; }
@@ -53,6 +55,7 @@ public:
     void setHardwareTime(long long ns,const std::string& what) override { if (!hasHardwareTime(what)) throw std::runtime_error("Unsupported time domain"); mockPps=ns; }
     std::vector<double> listSampleRates(int, size_t) const override { return {6000000, 10000000, 30720000}; }
     SoapySDR::RangeList getSampleRateRange(int, size_t) const override {
+        if (rtl_) return {{225000, 3200000}};
         return {{6000000, 6000000}, {10000000, 10000000}, {30720000, 30720000}};
     }
     void setSampleRate(int, size_t, double value) override { rate_ = value - 16; }
@@ -98,8 +101,14 @@ public:
     std::string readSetting(const std::string& key) const override {
         return options_.at(key);
     }
+    SoapySDR::ArgInfoList getStreamArgsInfo(int, size_t) const override {
+        SoapySDR::ArgInfo arg;
+        arg.key = "bufflen";
+        return {arg};
+    }
     SoapySDR::Stream* setupStream(int, const std::string&, const std::vector<size_t>& channels,
-                                  const SoapySDR::Kwargs&) override {
+                                  const SoapySDR::Kwargs& args) override {
+        mockStreamArgs = args;
         ++mockStreamSetups; mockChannels=channels;
         return reinterpret_cast<SoapySDR::Stream*>(this);
     }
@@ -126,7 +135,7 @@ private:
     unsigned readCount_ = 0;
     bool controls_;
     bool gainControl_;
-    bool dual_, overflow_, jump_; std::string clock_="internal",time_="internal";
+    bool dual_, rtl_, overflow_, jump_; std::string clock_="internal",time_="internal";
     bool automaticGain_ = false;
     double rate_ = 6000000, frequency_ = 100000000, gain_ = 20, ppm_ = 0;
     std::map<std::string, std::string> options_{{"direct_samp", "0"}, {"digital_agc", "false"},
@@ -215,6 +224,24 @@ TEST_CASE("Soapy sample rate metadata distinguishes discrete and continuous choi
 }
 
 #if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
+TEST_CASE("Soapy RX keeps driver buffer defaults at all sample rates including software decimation",
+          "[soapy][rtl-buffer]") {
+    registerMockDevice();
+    auto settings = mockSettings("rtl");
+    SECTION("FC0013 low rate") { settings.sampleRate = 240000; }
+    SECTION("FC0013 wideband") { settings.sampleRate = 2048000; }
+    SECTION("software decimation") {
+        settings.sampleRate = 2400000;
+        settings.decimation = 8;
+    }
+    SECTION("other Soapy drivers") { settings = mockSettings(); }
+    const auto setups = mockStreamSetups;
+    SoapySource source(settings);
+    REQUIRE(source.isOpen());
+    REQUIRE(mockStreamSetups == setups + 1);
+    CHECK(mockStreamArgs.empty());
+}
+
 TEST_CASE("Driver overflow breaks the FFT and IQ history even with preroll disabled", "[soapy][engine][fft]") {
     registerMockDevice();
     auto settings = mockSettings("overflow");

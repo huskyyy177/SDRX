@@ -1,5 +1,6 @@
 #pragma once
 #include "dsp/PowerWindow.h"
+#include "dsp/AudioTaps.h"
 #include "dsp/FmMultipathEqualizer.h"
 #include "dsp/Subtone.h"
 #include <limits>
@@ -71,6 +72,7 @@ struct DemodParams {
     bool snrSquelch = false;
     double snrThresholdDb = 10.0;
     double tunedHz = 0.0; // Absolute RF reference for fixed notches and measurement metadata.
+    bool operator==(const DemodParams&) const = default;
 };
 
 class Demodulator {
@@ -83,7 +85,8 @@ public:
     // Always returns interleaved left/right at 48 kHz. Use either process or
     // processStereo for a given input stream, never both for the same samples.
     void processStereo(const cf32* input, std::size_t count, std::vector<float>& audio);
-    void processStereo(const cf32* input, std::size_t count, std::vector<float>& audio, const DemodParams& blockParams);
+    void processStereo(const cf32* input, std::size_t count, std::vector<float>& audio,
+                       const DemodParams& blockParams, AudioTaps* taps = nullptr);
     void reset();
     void setPluginHost(PluginManager* host,unsigned id) { pluginHost_=host; channelId_=id; }
     void setSourceRate(double rate); // DSP thread only, before the first block at a new rate.
@@ -118,7 +121,8 @@ public:
 
 private:
     void configure(const DemodParams& params);
-    void processInternal(const cf32* input, std::size_t count, std::vector<float>& audio, bool stereo, DemodParams requested);
+    void processInternal(const cf32* input, std::size_t count, std::vector<float>& audio,
+                         bool stereo, DemodParams requested, AudioTaps* taps = nullptr);
     PluginManager* pluginHost_=nullptr;
     unsigned channelId_=0;
     SubtoneGate subtoneGate_;
@@ -134,6 +138,9 @@ private:
     std::vector<std::unique_ptr<ComplexDecimator>> decimators_;
     std::unique_ptr<ComplexDecimator> channelFilter_;
     std::unique_ptr<RationalResampler> resampler_;
+    std::unique_ptr<RationalResampler> tapResampler_;
+    std::vector<float> tapAudio_;
+    bool tapActive_ = false;
     std::unique_ptr<RationalResampler> rawQResampler_;
     std::unique_ptr<FmDiscriminator> fmDiscriminator_;
     std::unique_ptr<WfmStereoDecoder> stereoDecoder_;

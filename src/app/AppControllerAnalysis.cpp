@@ -116,6 +116,13 @@ void AppController::clearIfNotches() {
 }
 
 void AppController::clearProbeReading() {
+    ++instrumentRevision_;
+    instrumentHold_=false;
+    vectorResult_={};
+    ofdmResult_={};
+    zoomSpectrum_.reset();
+    zoomTrace_={};
+    zoomReading_={};
     sliceLatest_={}; sliceFrozen_={};
     integration_.clear();
     integratedEnergy_ = integratedCount_ = 0;
@@ -162,8 +169,10 @@ void AppController::updateProbeRouting() {
     for (int i = 0; engine_ && i < kMaxVfos; ++i) {
         const auto display = i == source && running_ ? displayTap_ : ProbeTap::Off;
         unsigned mask = tapBit(display);
+        if (display==ProbeTap::Zoom) mask|=tapBit(ProbeTap::InputIf);
+        if (instrumentHold_) mask=0;
         if (snrFile_.isOpen() && i == loggerVfo_) mask |= tapBit(ProbeTap::InputIf);
-        engine_->requestProbe(i, mask, integrate_ ? display : ProbeTap::Off);
+        engine_->requestProbe(i, mask, integrate_ ? display : ProbeTap::Off, zoomSettings_);
     }
     if (running_ && engine_ && (displayTap_ != ProbeTap::Off || snrFile_.isOpen())) {
         if (!probeTimer_.isActive()) probeTimer_.start();
@@ -230,6 +239,13 @@ void AppController::updateProbeDisplay(const ProbeReading& reading, const ProbeS
         probeFrame_.insert("vfo", probeVfo_);
         probeFrame_.insert("frequency", reading.format.tunedHz);
         probeFrame_.insert("generation", static_cast<double>(reading.generation));
+        if (displayTap_==ProbeTap::Zoom) {
+            const auto plan=ZoomDdc::plan(reading.rate,reading.format.shift,zoomSettings_);
+            probeFrame_["rbw"]=plan.rbwHz();
+            probeFrame_["zoomSize"]=int(plan.size);
+            probeFrame_["zoomFactor"]=int(plan.factor);
+            probeFrame_["duration"]=plan.size ? plan.size/plan.rate : 0.;
+        }
     }
     if (integrate_ && reading.count) {
         integration_.push_back({reading.energy, static_cast<double>(reading.count)});
@@ -254,19 +270,30 @@ void AppController::pollProbes() {
     if (!engine_ || !running_) return;
     const bool due = snrFile_.isOpen() && snrClock_.elapsed() >= nextSnrMs_;
     auto read = [&](int vfo, ProbeTap tap, bool display, bool record) {
-        const auto reading = engine_->takeProbe(vfo, tap);
+        auto reading = engine_->takeProbe(vfo, tap);
         const double frequency = vfo ? config_.auxiliary(vfo).frequency : tunedFrequency();
         const double width = vfo ? config_.auxiliary(vfo).bandwidth_hz : bandwidthHz();
         const auto mode = demodModeFromString(vfo ? config_.auxiliary(vfo).mode : config_.demod.mode);
         if (!reading.generation || std::abs(reading.format.tunedHz - frequency) > 0.5
             || std::abs(reading.format.bandwidth - width) > 0.5 || reading.format.mode != static_cast<int>(mode)) return;
+        if (tap==ProbeTap::Vector) return updateVector(std::move(reading));
+        if (tap==ProbeTap::Ofdm) return updateOfdm(std::move(reading));
+        if (tap==ProbeTap::Zoom) {
+            if (reading.generation==probeGeneration_ && !reading.samples.empty()) {
+                zoomReading_=std::move(reading);
+                renderZoom();
+            }
+            return;
+        }
         auto& transform = tap == ProbeTap::Fine ? fineFft_ : probeFft_;
         const auto spectrum = transform.measure(reading, tap);
         if (display) updateProbeDisplay(reading, spectrum);
         if (record && !spectrum.db.empty()) recordSnr(reading, spectrum);
     };
-    const bool share = displayTap_ == ProbeTap::InputIf && analysisInput() == loggerVfo_;
-    if (displayTap_ != ProbeTap::Off) read(analysisInput(), displayTap_, true, due && share);
+    const bool overview=displayTap_==ProbeTap::Zoom && !instrumentHold_;
+    const bool share = (displayTap_ == ProbeTap::InputIf || overview) && analysisInput() == loggerVfo_;
+    if (overview) read(analysisInput(),ProbeTap::InputIf,true,due && share);
+    if (displayTap_ != ProbeTap::Off && !instrumentHold_) read(analysisInput(), displayTap_, true, due && share);
     if (due && !share) read(loggerVfo_, ProbeTap::InputIf, false, true);
 }
 QVariantMap AppController::snrLog() const {
@@ -333,7 +360,8 @@ void AppController::recordSnr(const ProbeReading& reading, const ProbeSpectrum& 
 }
 } // namespace sdrx
 
-QVariantMap sdrx::AppController::densityMeasurement(bool enabled,double threshold,double mask,double seconds,bool reset) {
+QVariantMap sdrx::AppController::densityMeasurement(bool enabled,double threshold,double mask,double seconds,bool reset,
+                                                    double spacing,double adjacentWidth) {
     const auto mode=demodModes().value(activeMode());
     const auto mid=activeFrequency()+ifCenterShift(mode.toStdString(),activeBandwidth());
     if (!enabled || !engine_ || !running_ || !(seconds>=1 && seconds<=120 && threshold>=-180 &&
@@ -341,7 +369,7 @@ QVariantMap sdrx::AppController::densityMeasurement(bool enabled,double threshol
         density_.store({});
         return {};
     }
-    const DensitySettings options{mid,activeBandwidth(),threshold,mask,seconds};
+    const DensitySettings options{mid,activeBandwidth(),threshold,mask,seconds,spacing,adjacentWidth};
     auto measurement=density_.load();
     if (reset || !measurement || measurement->settings!=options) {
         density_.store(std::make_shared<SpectrumDensity>(options));
@@ -370,5 +398,9 @@ QVariantMap sdrx::AppController::densityMeasurement(bool enabled,double threshol
         {"time",s.observed/s.rate}};
     if (s.lowerValid) result["lower"]=s.lowerDb;
     if (s.upperValid) result["upper"]=s.upperDb;
+    if (s.meanPower>1.e-19) {
+        if (s.lowerValid && s.meanLower>1.e-19) result["lowerRatio"]=10*std::log10(s.meanLower/s.meanPower);
+        if (s.upperValid && s.meanUpper>1.e-19) result["upperRatio"]=10*std::log10(s.meanUpper/s.meanPower);
+    }
     return result;
 }

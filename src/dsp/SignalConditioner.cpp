@@ -201,7 +201,7 @@ void AudioConditioner::updateNotch() {
     a2_ = (1.0 - alpha) / a0;
 }
 
-void AudioConditioner::process(float* samples, std::size_t frames, unsigned channels) {
+void AudioConditioner::process(float* samples, std::size_t frames, unsigned channels, float* beforeAgc) {
     if (channels < 1 || channels > 2)
         throw std::invalid_argument("Audio conditioner supports mono or stereo interleaved samples");
     if (channels != channels_) {
@@ -240,6 +240,10 @@ void AudioConditioner::process(float* samples, std::size_t frames, unsigned chan
             };
             value = value - lowpass(value, highAlpha_, filterDc_);
             value = lowpass(value, lowAlpha_, filterLow_);
+        }
+        if (beforeAgc) {
+            beforeAgc[i*channels_] = static_cast<float>(value.first());
+            if (channels_ == 2) beforeAgc[i*channels_+1] = static_cast<float>(value.second());
         }
         const float magnitude = static_cast<float>(std::max(std::abs(value.first()), std::abs(value.second())));
         if (magnitude > envelope_) {

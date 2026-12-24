@@ -4,6 +4,15 @@
 #include "app/SmokeTest.h"
 
 #include "app/AppController.h"
+#include "app/AudioAnalyzerModel.h"
+#include "audio/AudioClip.h"
+#include "app/SpectrumMonitor.h"
+#include "app/PairAnalyzer.h"
+#include "app/NetworkCheck.h"
+#include "app/ReleaseCheck.h"
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include "ui/AudioPlot.h"
 #include "app/AppControllerUtils.h"
 #include "app/SelfTestSoapy.h"
 #include "app/RigControl.h"
@@ -32,13 +41,17 @@
 #include <QJSValue>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QPointer>
 #include <QMouseEvent>
+#include <QNetworkProxy>
 #include <QWheelEvent>
 #include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QSaveFile>
 #include <QSet>
+#include <QSslSocket>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QTcpServer>
@@ -46,6 +59,7 @@
 #include <QUdpSocket>
 #include <QUrl>
 #include <QtEndian>
+#include <QUuid>
 
 #include <algorithm>
 #include <atomic>
@@ -61,6 +75,55 @@
 #include <vector>
 
 namespace sdrx {
+// Offline release fixtures exercise the same asynchronous callbacks as a
+// manual check without contacting any host or changing application settings.
+struct ReleaseCheckTest {
+    struct Reply final : QNetworkReply {
+        QByteArray bytes;
+        qint64 pos=0;
+        Reply(QNetworkAccessManager::Operation operation,const QNetworkRequest& req,int status,QByteArray body,QUrl redirect,QObject* parent)
+            :QNetworkReply(parent),bytes(std::move(body)) {
+            setRequest(req);setUrl(req.url());setOperation(operation);
+            setAttribute(QNetworkRequest::HttpStatusCodeAttribute,status);
+            if (!redirect.isEmpty()) setAttribute(QNetworkRequest::RedirectionTargetAttribute,redirect);
+            open(QIODevice::ReadOnly);
+            QTimer::singleShot(10,this,[this] {
+                if (isFinished()) return;
+                emit readyRead();
+                if (isFinished()) return;
+                setFinished(true);
+                emit finished();
+            });
+        }
+        void abort() override {setFinished(true);}
+        qint64 bytesAvailable() const override {return bytes.size()-pos+QNetworkReply::bytesAvailable();}
+        qint64 readData(char* output,qint64 size) override {
+            const auto count=std::min(size,qint64(bytes.size())-pos);
+            if (count<=0) return -1;
+            std::copy_n(bytes.constData()+pos,count,output);
+            pos+=count;return count;
+        }
+    };
+    struct Client final : QNetworkAccessManager {
+        int status=200,requests=0;
+        QByteArray body;
+        QUrl redirect;
+        bool valid=true;
+        QNetworkReply* createRequest(Operation op,const QNetworkRequest& req,QIODevice* data) override {
+            const bool head=op==HeadOperation;
+            valid&=!data && req.url()==QUrl(head ? "https://github.com/huskyyy177/SDRX/releases/latest" :
+                "https://api.github.com/repos/huskyyy177/SDRX/releases/latest") && (head || op==GetOperation);
+            ++requests;
+            return new Reply(op,req,head ? 302 : status,head ? QByteArray{} : body,head ? redirect : QUrl{},this);
+        }
+    };
+    static Client* inject(ReleaseCheck* r) {
+        auto client=std::make_unique<Client>();
+        auto* result=client.get();
+        r->network_=std::move(client);
+        return result;
+    }
+};
 struct ControllerTestAccess {
     static bool preset(AppController& c,double hz,const std::string& mode,double width) {return c.applyActivePreset(hz,mode,width);}
     static void tick(AppController& c,qint64 ms) { c.dailyTickAt(ms); }
@@ -81,6 +144,7 @@ struct ControllerTestAccess {
     }
     static qint64 deadline(const AppController& c) { return c.daily_ ? c.daily_->deadlineMs : 0; }
     static void expirePtt(AppController& c) { c.remotePttDeadline_=std::chrono::steady_clock::now(); }
+    static bool keyDown(const AppController& c) { return c.cwKey_->load(); }
 };
 namespace {
 
@@ -378,6 +442,33 @@ QObject* uiObject(UiSmokeState& state, const char* name) {
     return object;
 }
 
+QQuickWindow* uiWindow(UiSmokeState& state, const char* name) {
+    auto* window = qobject_cast<QQuickWindow*>(uiObject(state, name));
+    require(window && window->isVisible(), QStringLiteral("Missing desktop window: %1").arg(name));
+    return window;
+}
+
+QQuickWindow* audioWindow(UiSmokeState& state) {
+    auto* panel = qobject_cast<QQuickItem*>(uiObject(state, "audioAnalyzerWorkspace"));
+    require(panel && panel->isVisible() && panel->window() && panel->window()->isVisible(), "Detached audio workspace");
+    return panel->window();
+}
+
+// The offscreen Windows platform has no native swapchain to screen-grab.
+// Render the requested item into its own texture and wait for readback.
+QImage grabAudioScene(QQuickItem* content) {
+    require(content && content->window(),"Detached audio scene");
+    const auto request=content->grabToImage();
+    require(bool(request),"Cannot allocate audio scene readback");
+    QEventLoop loop;
+    QObject::connect(request.data(),&QQuickItemGrabResult::ready,&loop,&QEventLoop::quit);
+    QTimer::singleShot(3000,&loop,&QEventLoop::quit);
+    loop.exec();
+    const auto image=request->image();
+    require(!image.isNull(),"Timed out reading the audio scene texture");
+    return image;
+}
+
 void sendMouse(QQuickWindow* window, QEvent::Type type, QPointF scene) {
     const auto button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
     const auto buttons = type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
@@ -443,8 +534,9 @@ QJsonObject frequencyControlEvidence(UiSmokeState& state) {
 }
 
 QJsonObject capture(UiSmokeState& state, const QString& filename,
-                    int logicalWidth = 1440, int logicalHeight = 900, bool expectSpectrum = true) {
-    auto* window = state.window.data();
+                    int logicalWidth = 1440, int logicalHeight = 900, bool expectSpectrum = true,
+                    QQuickWindow* target = nullptr) {
+    auto* window = target ? target : state.window.data();
     require(window != nullptr, "QML window is unavailable");
     QJsonObject evidence;
     if (expectSpectrum) evidence = spectrumEvidence(state);
@@ -3214,9 +3306,1398 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         state->steps.push_back({delay, QString::fromUtf8(name), std::move(action)});
     };
 
+    if (QCoreApplication::arguments().contains("--verify-releases")) {
+        auto* engine=qmlEngine(window);
+        auto* updates=engine ? engine->singletonInstance<ReleaseCheck*>(qmlTypeId("SDRX",1,0,"ReleaseCheck")) : nullptr;
+        auto* client=updates ? ReleaseCheckTest::inject(updates) : nullptr;
+        const auto latest=QStringLiteral("https://github.com/huskyyy177/SDRX/releases");
+        const auto response=[latest](QString tag) {
+            return QJsonObject{{"tag_name",tag},{"html_url",latest+"/tag/"+tag},{"draft",false},{"prerelease",false},
+                {"published_at","2026-12-24T01:25:30Z"},{"body","## SDRX\n\n[Release notes](https://github.com/huskyyy177/SDRX)"}};
+        };
+        auto check=[client,updates](UiSmokeState& s,const QJsonObject& data,ReleaseCheck::State wanted) {
+            client->body=QJsonDocument(data).toJson();
+            invokeUi(uiObject(s,"checkForUpdates"),"clicked");
+            require(updates->state()==ReleaseCheck::Checking && pumpUntil([&]{return updates->state()!=ReleaseCheck::Checking;}),
+                    "Update request did not finish asynchronously");
+            require(updates->state()==wanted && client->valid && !updates->checkedAt().isEmpty(),"Incorrect version status or request");
+        };
+        add(100,"show the update tab without making a request",[=](UiSmokeState& s){
+            require(client && updates,"Missing release checker");
+            invokeUi(uiObject(s,"settingsDialog"),"open");
+            invokeUi(uiObject(s,"settingsCategory8"),"clicked");
+            auto* settings=uiWindow(s,"settingsDialog");
+            settings->resize(990,690);
+            require(updates->state()==ReleaseCheck::Idle && !client->requests &&
+                    uiObject(s,"releaseVersion")->property("text").toString().contains(QCoreApplication::applicationVersion()),
+                    "Settings opened a connection or showed the wrong build");
+            return QJsonObject{{"version",updates->currentVersion()}};
+        });
+        add(100,"offer only the official portable asset of a newer numeric release",[=](UiSmokeState& s){
+            auto v=response("v2.10.0");
+            const auto zip=QStringLiteral("SDRX-2.10.0-x64-portable.zip");
+            const auto url=latest+"/download/v2.10.0/"+zip;
+            QJsonObject asset{{"name",zip},{"size",99614720},{"state","uploaded"},{"browser_download_url",url}};
+            v["assets"]=QJsonArray{asset};
+            check(s,v,ReleaseCheck::Available);
+            require(updates->latest()=="2.10.0" && updates->portableUrl()==QUrl(url) && updates->portableMiB()==95 &&
+                uiObject(s,"openPortableDownload")->property("visible").toBool() && updates->notes()=="SDRX\n\nRelease notes",
+                "Version, notes or official Windows asset mismatch");
+            return QJsonObject{};
+        });
+        add(130,"reject other hosts and ignore drafts and prereleases",[=](UiSmokeState& s) {
+            require(uiWindow(s,"settingsDialog")->grabWindow().save(QDir(s.directory).filePath("updates-fixture.png")),"Missing panel");
+            auto v=response("v3.0.0");
+            v["assets"]=QJsonArray{QJsonObject{{"name","SDRX-3.0.0-x64-portable.zip"},{"size",64000},
+                {"state","uploaded"},{"browser_download_url","https://example.org/update.zip"}}};
+            check(s,v,ReleaseCheck::Available);
+            require(updates->portableUrl().isEmpty() && !uiObject(s,"openPortableDownload")->property("visible").toBool(),
+                    "A third-party asset became downloadable");
+            v["draft"]=true;check(s,v,ReleaseCheck::InvalidResponse);
+            v["draft"]=false;v["prerelease"]=true;check(s,v,ReleaseCheck::InvalidResponse);
+            check(s,response("v4.0.0-rc.1"),ReleaseCheck::InvalidResponse);
+            check(s,response("v3.0.0/../other"),ReleaseCheck::InvalidResponse);
+            check(s,{},ReleaseCheck::InvalidResponse);
+            return QJsonObject{};
+        });
+        add(40,"distinguish the current and local-ahead builds and handle API limits",[=](UiSmokeState& s) {
+            check(s,response(updates->currentVersion()),ReleaseCheck::Current);
+            require(uiWindow(s,"settingsDialog")->grabWindow().save(QDir(s.directory).filePath("updates-current.png")),"Missing current state");
+            check(s,response("v2.0.0"),ReleaseCheck::Ahead);
+            client->status=429;client->redirect=QUrl(latest+"/tag/v3.1.0");
+            check(s,{},ReleaseCheck::Available);
+            require(updates->latest()=="3.1.0" && updates->portableUrl().isEmpty(),"Invalid release-page fallback");
+            client->redirect=QUrl("https://example.org/tag/v4.1.0");
+            check(s,{},ReleaseCheck::InvalidResponse);
+            client->status=404;check(s,{},ReleaseCheck::NoRelease);
+            return QJsonObject{};
+        });
+        add(40,"cancel a pending lookup without stale version or download data",[=](UiSmokeState& s) {
+            client->status=200;
+            invokeUi(uiObject(s,"checkForUpdates"),"clicked");
+            const auto started=client->requests;
+            updates->check();
+            invokeUi(uiObject(s,"checkForUpdates"),"clicked");
+            require(updates->state()==ReleaseCheck::Cancelled && client->requests==started && updates->latest().isEmpty() &&
+                    updates->portableUrl().isEmpty() && updates->releaseUrl()==QUrl(latest),"Cancellation leaked a pending result");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-github-update")) {
+        add(80,"manual public GitHub release lookup",[](UiSmokeState& s) {
+            invokeUi(uiObject(s,"settingsDialog"),"open");
+            invokeUi(uiObject(s,"settingsCategory8"),"clicked");
+            auto* r=qmlEngine(s.window)->singletonInstance<ReleaseCheck*>(qmlTypeId("SDRX",1,0,"ReleaseCheck"));
+            invokeUi(uiObject(s,"checkForUpdates"),"clicked");
+            require(r && pumpUntil([&]{return r->state()!=ReleaseCheck::Checking;},13500) && !r->checkedAt().isEmpty(),
+                    "Release check never completed");
+            auto summary=uiObject(s,"releaseSummary")->property("text").toString();
+            require(!summary.isEmpty() && uiObject(s,"openReleasePage")->property("visible").toBool() &&
+                    r->releaseUrl().toString().startsWith("https://github.com/huskyyy177/SDRX/releases"),
+                    "Missing update status or recovery link");
+            return QJsonObject{{"status",summary},{"latest",r->latest()},{"current",r->currentVersion()},
+                {"live_release_received",!r->latest().isEmpty()}};
+        });
+        add(100,"show the live status and manual release link",[](UiSmokeState& s) {
+            require(uiWindow(s,"settingsDialog")->grabWindow().save(QDir(s.directory).filePath("updates.png")),
+                    "Missing update status image");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+
+    // The automated test connects only to a silent loopback proxy. Public
+    // providers are contacted only with the explicit --verify-network-check.
+    const bool offline = QCoreApplication::arguments().contains("--verify-network-timeout");
+    if (offline || QCoreApplication::arguments().contains("--verify-network-check")) {
+        auto* proxy=offline ? new QTcpServer(window) : nullptr;
+        add(100,"open the manual network page and check for background traffic",[proxy](UiSmokeState& s) {
+            if (proxy) {
+                require(proxy->listen(QHostAddress::LocalHost),"Cannot bind local offline fixture");
+                QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy,"127.0.0.1",proxy->serverPort()));
+                s.controller->setSetting("display.language","en");
+                s.controller->setSetting("display.ui_scale",1.3);
+            }
+            invokeUi(uiObject(s,"settingsDialog"),"open");
+            invokeUi(uiObject(s,"settingsCategory7"),"clicked");
+            auto* checks=qobject_cast<NetworkCheck*>(uiObject(s,"networkCheckModel"));
+            require(checks && checks->total()==9 && !checks->pending() && checks->checkedAt().isEmpty(),
+                    "Checks started without a user action");
+            invokeUi(uiObject(s,"networkCheckAction"),"clicked");
+            return QJsonObject{{"providers",checks->total()}};
+        });
+        add(120,"observe bounded TLS connections while RF reception continues",[proxy](UiSmokeState& s) {
+            auto* checks=qobject_cast<NetworkCheck*>(uiObject(s,"networkCheckModel"));
+            const auto before=s.controller->spectrumFrames();
+            require(checks && pumpUntil([&]{return checks->pending()==0;},9500) && !checks->checkedAt().isEmpty()
+                    && !checks->cancelled(),"Checks did not finish");
+            const bool tls = QSslSocket::supportsSsl();
+            if (proxy) require(proxy->hasPendingConnections()==tls && checks->reachable()==0 &&
+                    (!tls || s.controller->spectrumFrames()>before), "Offline fixture did not isolate the network or RF stopped");
+            QJsonArray rows;
+            for (int i=0;i<checks->total();++i) {
+                const auto item=checks->index(i);
+                const auto status=item.data(NetworkCheck::Status).toInt();
+                require(status>=NetworkCheck::Reachable && status<=NetworkCheck::Failed &&
+                        item.data(NetworkCheck::ElapsedMs).toInt()>=0,"Missing connection result");
+                if (proxy) require(status==(tls ? NetworkCheck::TimedOut : NetworkCheck::TlsError),
+                                   "Unexpected offline connection state");
+                rows.append(QJsonObject{{"provider",item.data(NetworkCheck::Provider).toString()},
+                                        {"state",status},{"elapsed_ms",item.data(NetworkCheck::ElapsedMs).toInt()}});
+            }
+            require(s.controller->running(),"Network check stopped reception");
+            return QJsonObject{{"reachable",checks->reachable()},{"results",rows}};
+        });
+        add(180,"cancel outstanding requests when closing settings",[](UiSmokeState& s) {
+            auto* checks=qobject_cast<NetworkCheck*>(uiObject(s,"networkCheckModel"));
+            auto* settings=uiWindow(s,"settingsDialog");
+            require(settings->grabWindow().save(QDir(s.directory).filePath("network.png")),"Missing connection report");
+            invokeUi(uiObject(s,"networkCheckAction"),"clicked");
+            const bool outstanding=checks->pending()>0;
+            settings->close();
+            require(!checks->pending() && (!outstanding || checks->cancelled()),"Checks survived settings close");
+            return QJsonObject{{"cancelled",checks->cancelled()}};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-measurement-filter")) {
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        add(130,"enable a 700 Hz analysis notch on a muted WFM receiver",[](UiSmokeState& s) {
+            s.window->resize(1440,940);
+            auto& c=*s.controller;
+            c.setDemoIndex(2);
+            if (!c.running()) c.start();
+            c.setSetting("display.show_sidebar",false);
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* p=uiObject(s,"audioAnalyzerWorkspace");
+            p->setProperty("reference",int(audio::Tap::Filtered));
+            p->setProperty("filterNotch",700);
+            p->setProperty("filterWidth",200);
+            p->setProperty("average",4);
+            p->setProperty("dbRange",100);
+            invokeUi(uiObject(s,"audioSetup"),"clicked");
+            return QJsonObject{};
+        });
+        add(110,"select the filter through the analysis settings",[](UiSmokeState& s) {
+            activateCombo(s,"audioAnalysisFilter",4);
+            return QJsonObject{};
+        });
+        add(1150,"measure attenuation without changing the reference or receiver",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a && a->frame() && a->settings().filter.mode==audio::FilterMode::Notch,
+                    "The selection did not reach the analysis worker");
+            require(grabAudioScene(audioWindow(s)->contentItem()).save(QDir(s.directory).filePath("filter-panel.png")),
+                    "Cannot read analysis filter panel");
+            invokeUi(uiObject(s,"audioSetupPanel"),"close");
+            a->zoom(0,.125);
+            a->pin(700);
+            const auto delta=a->markers().front().toMap()["delta"].toDouble();
+            require(delta < -26. && !s.controller->settings()["audio.notch_enabled"].toBool(),"Wrong signal was filtered");
+            const auto path=QDir(s.directory).filePath("notch.csv");
+            require(a->exportSpectrum(QUrl::fromLocalFile(path)) && readBytes(path).contains(",notch,,,700,200"),
+                    "Analysis conditions missing in CSV");
+            return QJsonObject{{"notch_delta_db",delta}};
+        });
+        add(400,"display filtered spectrum at a 3 kHz span, then arm a tone test",[](UiSmokeState& s) {
+            require(grabAudioScene(audioWindow(s)->contentItem()).save(QDir(s.directory).filePath("notch-response.png")),
+                    "Cannot capture filtered signal");
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("page",4);
+            invokeUi(uiObject(s,"audioToneArm"),"clicked");
+            return QJsonObject{};
+        });
+        add(120,"confirm the tone meter bypasses analysis filtering",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->settings().filter.mode==audio::FilterMode::Off && a->settings().testHz>0,
+                    "Tone meter could hide harmonics");
+            return QJsonObject{};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-audio-palette")) {
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        const auto water=[](UiSmokeState& s) { return qobject_cast<AudioPlot*>(uiObject(s,"audioChart1")); };
+        add(130,"drive both views from a live stereo demo with a custom audio palette",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            s.window->resize(1520,970);
+            c.setDemoIndex(2);
+            if (!c.running()) c.start();
+            c.setSetting("display.show_sidebar",false);
+            require(c.setSetting("display.waterfall_low","#071529") &&
+                    c.setSetting("display.waterfall_high","#ffcc53"),"Custom palette unavailable");
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* p=uiObject(s,"audioAnalyzerWorkspace");
+            p->setProperty("seconds",2);
+            p->setProperty("fullScale",.5);
+            p->setProperty("fft",2048);
+            p->setProperty("reference",int(audio::Tap::Demodulated));
+            return QJsonObject{};
+        });
+        add(1420,"read back the selected palette and zoom around the measured peak",[model,water](UiSmokeState& s) {
+            auto* a=model(s);
+            auto* w=water(s);
+            require(a && w && pumpUntil([&]{return a->frame() && a->historyCount()>50 && w->accelerated();}),
+                    "No live audio texture for color readback");
+            a->setFrozen(true);
+            // Choose a 0 to 4 kHz view. The 700 Hz peak should move from
+            // x=2.92% to x=17.5% without new data or an extra transform.
+            a->zoom(0,1./6);
+            a->pin(700); a->pin(1300);
+            return QJsonObject{{"rows_before",double(w->uploadedRows())}};
+        });
+        add(190,"read the scene graph directly and compare peak and floor colors",[model,water](UiSmokeState& s) {
+            auto* w=water(s);
+            const auto view=grabAudioScene(audioWindow(s)->contentItem());
+            require(view.save(QDir(s.directory).filePath("custom-zoom.png")),"Cannot save custom audio view");
+            const auto image=grabAudioScene(w);
+            require(image.save(QDir(s.directory).filePath("waterfall-grid.png")),"Cannot save GPU grid");
+            const double scale=double(image.width())/w->width();
+            const auto width=w->width()-58,height=w->height()-34;
+            const auto pixel=[&](double x,double y) {
+                return image.pixelColor(qRound((44+x*width)*scale),qRound((11+y*height)*scale));
+            };
+            const auto high=pixel(.173,.193), low=pixel(.888,.193), empty=pixel(.888,.952);
+            const auto details=QJsonObject{{"peak",high.name()},{"floor",low.name()},{"empty",empty.name()},
+                {"rows_after",double(w->uploadedRows())},{"frequency_hz",model(s)->frame()->peakHz}};
+            if (!(high.red()>170 && high.green()>120 && high.red()>high.blue()+80 &&
+                    low.red()<high.red()-60 && empty.blue()>empty.red()))
+                throw CheckFailure("Custom colors or projected peak location missing",details);
+            return details;
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-audio-gpu")) {
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        const auto water=[](UiSmokeState& s) { return qobject_cast<AudioPlot*>(uiObject(s,"audioChart1")); };
+        add(130,"prepare D3D11 audio waterfall with an isolated PCM input",[model](UiSmokeState& s) {
+            if (s.controller->running()) s.controller->stop();
+            s.window->resize(1440,930);
+            s.controller->setSetting("display.show_sidebar",false);
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            invokeUi(uiObject(s,"audioFloat"),"clicked"); // explicitly dock before testing the GPU handoff
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("seconds",2);
+            panel->setProperty("average",2);
+            panel->setProperty("fullScale",.5);
+            panel->setProperty("dbRange",100);
+            model(s)->setRunning(true);
+            return QJsonObject{};
+        });
+        add(160,"wrap the texture ring with a chirp, a gap and a known vertical line",[model,water](UiSmokeState& s) {
+            auto* a=model(s);
+            auto* plot=water(s);
+            require(plot && pumpUntil([&]{return plot->accelerated();},2800),"Hardware audio surface not active");
+            auto port=a->stream();
+            const auto to=port->subscription();
+            std::minstd_rand source(124);
+            std::uniform_real_distribution<float> noise(-.0015f,.0015f);
+            constexpr int frames=24576;
+            std::vector<float> pcm(2*frames);
+            double phase=0;
+            for (int block=0; block<8; ++block) {
+                for (int i=0; i<frames; ++i) {
+                    const double t=double(block*frames+i)/48000.;
+                    phase+=kTwoPi*(4400+2200*std::sin(kTwoPi*.78*t))/48000.;
+                    const auto line=float(.18*std::sin(kTwoPi*(block>=6 ? 15000. : 9000.)*t));
+                    pcm[2*i]=line+.17f*float(std::sin(phase))+.04f*float(std::sin(2*phase))+noise(source);
+                    pcm[2*i+1]=line+.14f*float(std::cos(phase))+noise(source);
+                }
+                port->publish(to,pcm,{},0,block==6 ? audio::Boundary::SourceGap : audio::Boundary::None);
+                const auto end=std::uint64_t(block+1)*frames;
+                require(pumpUntil([&]{return a->frame() && a->frame()->end==end;}),"GPU fixture lost an input block");
+            }
+            a->setFrozen(true);
+            require(pumpUntil([&]{return plot->uploadedRows()>=std::uint64_t(a->historyCount());}),"GPU did not consume all rows");
+            require(plot->uploadedRows()==std::uint64_t(a->historyCount()),"GPU reuploaded unchanged live history");
+            return QJsonObject{{"uploaded",double(plot->uploadedRows())},{"rows",a->historyCount()}};
+        });
+        add(140,"inspect positions of the live and pre-gap tones and interruption line",[water](UiSmokeState& s) {
+            auto* plot=water(s);
+            auto image=grabAudioScene(audioWindow(s)->contentItem());
+            require(image.save(QDir(s.directory).filePath("audio-waterfall.png")),"No GPU waterfall image");
+            const auto ratio=double(image.width())/s.window->width();
+            const auto origin=plot->mapToScene({44,11});
+            const double width=plot->width()-58,height=plot->height()-34;
+            const auto color=[&](double x,double y){
+                return image.pixelColor(qRound((origin.x()+x*width)*ratio),qRound((origin.y()+y*height)*ratio));
+            };
+            const auto peak=[&](double x, double y){
+                int brightest=0;
+                for (int i=-3;i<=3;++i) brightest=std::max(brightest,color(x+i/width,y).green());
+                return brightest;
+            };
+            const int live=peak(15000./24000.,.21), old=peak(9000./24000.,.76);
+            plot->zoomAt(44+.625*width,.5);
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("dbRange",80);
+            require(live>150 && old>150 && peak(15000./24000.,.76)<live-50,"RHI waterfall frequency or time mapping failed");
+            int gap=0;
+            for (int i=0;i<height;++i) {
+                const auto c=color(.83,i/height);
+                if (c.red()>155 && c.red()>c.green()+60) ++gap;
+            }
+            require(gap>0,"RHI waterfall hid the sample interruption");
+            return QJsonObject{{"new_green",live},{"old_green",old},{"gap_pixels",gap}};
+        });
+        add(180,"zoom and recolor without retransferring frozen data",[model,water](UiSmokeState& s) {
+            const auto* a=model(s);
+            require(water(s)->uploadedRows()==std::uint64_t(a->historyCount()) && near(a->highHz()-a->lowHz(),12000),
+                    "Changing GPU uniforms uploaded PCM history again");
+            invokeUi(uiObject(s,"audioFloat"),"clicked");
+            return QJsonObject{};
+        });
+        add(300,"attach the texture to a new scene graph on undock",[model,water](UiSmokeState& s) {
+            require(pumpUntil([&]{return water(s)->accelerated() && water(s)->uploadedRows()>=47;}),"No floating GPU texture");
+            require(model(s)->frozen() && model(s)->historyCount()>47,"Undock lost the frozen frame");
+            auto* window=qobject_cast<QQuickWindow*>(uiObject(s,"audioAnalyzerWindow"));
+            require(window && grabAudioScene(window->contentItem()).save(QDir(s.directory).filePath("floating-zoom.png")),"No floating GPU capture");
+            model(s)->setRunning(false);
+            return QJsonObject{};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-metrology")) {
+        auto temp=std::make_shared<QTemporaryDir>();
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        add(90,"set up the internal two-tone source through the English input picker",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            c.setSetting("display.language","en");
+            if (c.running()) c.stop();
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("page",4);
+            invokeUi(uiObject(s,"audioInput"),"clicked");
+            activateCombo(s,"audioSourceKind",5);
+            activateCombo(s,"audioWave",2);
+            uiObject(s,"audioInputClock")->setProperty("value",44100);
+            require(uiObject(s,"audioInputApply")->property("label").toString()=="Apply input","Input translations missing");
+            invokeUi(uiObject(s,"audioInputApply"),"clicked");
+            return QJsonObject{};
+        });
+        add(460,"estimate IMD at 44.1 kHz and recover the previous input after a failed UDP bind",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->values()["imdState"].toInt()==4;}) && a->sampleRate()==44100,
+                    "Dual tone reference did not lock: "+a->input()["error"].toString());
+            const auto v=a->values();
+            const auto f1=v["imdFirst"].toDouble(), f2=v["imdSecond"].toDouble();
+            require(near(f1,1300,.02) && near(f2,1800,.02) && v["imdPercent"].toDouble()<.001,
+                    "Unexpected tones or products");
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("audio-imd.png")),"Missing dual tone plot");
+            QUdpSocket occupied;
+            require(occupied.bind(QHostAddress::LocalHost,0,QUdpSocket::DontShareAddress),"Cannot reserve the test port");
+            const auto error=a->selectInput({{"kind",4},{"port",int(occupied.localPort())},{"rate",32000}});
+            require(!error.isEmpty() && a->sampleRate()==44100 && a->input()["kind"].toInt()==5 &&
+                    a->input()["error"].toString().isEmpty() && pumpUntil([&]{return a->frame() && a->frame()->averages>=2;}),
+                    "Busy UDP port interrupted the previous source");
+            invokeUi(uiObject(s,"audioClose"),"clicked");
+            return QJsonObject{{"f1_hz",f1},{"f2_hz",f2},{"imd3_percent",v["imdPercent"].toDouble()}};
+        });
+        add(100,"capture a narrow carrier with sinusoidal phase modulation",[temp](UiSmokeState& s){
+            auto& c=*s.controller;
+            std::vector<cf32> iq(48000*6);
+            for (std::size_t n=0;n<iq.size();++n) {
+                const double t=kTwoPi*n/48000.;
+                iq[n]=cf32(std::polar(.31,7130.375*t+.005*std::sin(165*t)));
+            }
+            const auto path=temp->filePath("pm.cf32");
+            writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(iq.data()),iq.size()*sizeof(cf32)));
+            c.setMuted(true);
+            require(c.loadRawFile(QUrl::fromLocalFile(path),48000,100e6,"cf32_le"),"Cannot load PM file");
+            c.setActiveFrequency(100e6);
+            c.setActiveMode(c.demodModes().indexOf("NFM"));
+            c.setActiveBandwidth(12500);
+            c.start();
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            uiWindow(s,"signalToolsDialog")->resize(1100,840);
+            invokeUi(uiObject(s,"signalToolPage19"),"clicked");
+            auto* offset=uiObject(s,"zoomOffset");
+            offset->setProperty("value",7100);
+            invokeUi(offset,"valueModified");
+            activateCombo(s,"zoomVbw",4);
+            return QJsonObject{};
+        });
+        add(850,"freeze the IF, change detector and open phase noise on the same samples",[](UiSmokeState& s){
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame()["zoom"].toMap()["videoHz"].toDouble()>0;},2500),
+                    "No video filter history");
+            c.holdInstrument(true);
+            const auto before=c.probeFrame()["zoom"].toMap();
+            activateCombo(s,"zoomDetector",2);
+            activateCombo(s,"zoomMeasurement",1);
+            const auto z=c.probeFrame()["zoom"].toMap();
+            require(c.probeFrame()["hold"].toBool() && z["end"]==before["end"] && z["videoHz"]==before["videoHz"] &&
+                    z["peakDb"]==before["peakDb"],"Frozen data or video history changed");
+            require(z.contains("phaseNoise") && near(z["carrierHz"].toDouble(),100007130.375,.02),
+                    "Missing SSB trace or counter frequency");
+            return QJsonObject{{"carrier_hz",z["carrierHz"].toDouble()},{"rbw_hz",c.probeFrame()["rbw"].toDouble()},
+                {"vbw_hz",z["videoHz"].toDouble()}};
+        });
+        add(120,"save phase offset in hertz, reject a false second tone and read power density",[temp](UiSmokeState& s){
+            auto& c=*s.controller;
+            auto* tool=uiWindow(s,"signalToolsDialog");
+            require(tool->grabWindow().save(QDir(s.directory).filePath("counter.png")),"Missing frequency counter view");
+            const auto path=temp->filePath("phase.csv");
+            require(c.exportInstrument(QUrl::fromLocalFile(path)),"Unable to save phase trace");
+            QFile csv(path);
+            require(csv.open(QFile::ReadOnly) && csv.readLine().contains("phase_offset_hz,ssb_dbc_per_hz"),
+                    "Missing SSB fields");
+            double peak=-500,at=0;
+            while (!csv.atEnd()) {
+                const auto row=csv.readLine().trimmed().split(',');
+                if (row.size()==9 && !row[8].isEmpty() && row[8].toDouble()>peak) {
+                    peak=row[8].toDouble();
+                    at=row[7].toDouble();
+                }
+            }
+            require(near(at,165,1.6),"Incorrect phase modulation offset");
+            activateCombo(s,"zoomMeasurement",2);
+            require(!c.probeFrame()["zoom"].toMap().contains("imd"),"Spurious second tone");
+            activateCombo(s,"zoomMeasurement",3);
+            const auto z=c.probeFrame()["zoom"].toMap();
+            require(z.contains("noise") && near(z["noise"].toDouble(),10*std::log10(.31*.31/2000.),.1),
+                    "Incorrect noise normalization");
+            tool->close();
+            c.stop();
+            return QJsonObject{{"pm_hz",at},{"density_dbfs_per_hz",z["noise"].toDouble()}};
+        });
+        scheduleNext(state);return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-external-audio")) {
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        auto temp=std::make_shared<QTemporaryDir>();
+        add(120,"open a native stereo file while the receiver is stopped",[temp](UiSmokeState& s) {
+            if (s.controller->running()) s.controller->stop();
+            require(temp->isValid(),"No directory for the numerical fixture");
+            std::minstd_rand random(812);
+            std::uniform_real_distribution<float> values(-.3f,.3f);
+            std::vector<audio::Stereo> frames(96000*2);
+            for (std::size_t i=0;i<frames.size();++i) {
+                frames[i].left=values(random);
+                frames[i].right=i<24 ? 0.f : frames[i-24].left*.5f;
+            }
+            const auto bytes=encodeAudioClip(frames,96000,false,96000);
+            const auto path=temp->filePath("measurement.wav");
+            writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(bytes.data()),bytes.size()));
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("page",6);
+            invokeUi(uiObject(s,"audioInput"),"clicked");
+            activateCombo(s,"audioSourceKind",1);
+            uiObject(s,"audioInputPanel")->setProperty("filePath",QUrl::fromLocalFile(path));
+            activateCombo(s,"audioInputRelation",1);
+            invokeUi(uiObject(s,"audioInputApply"),"clicked");
+            panel->setProperty("clipEnabled",true);
+            activateCombo(s,"audioResponseType",3);
+            return QJsonObject{};
+        });
+        add(380,"measure uncorrected group delay at 96 kHz and preserve the valid input on a rejected file",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->sampleRate()==96000 && a->highHz()==48000 && !a->stream()->subscription(),
+                "File clock or receiver isolation mismatch: "+a->input()["error"].toString());
+            require(pumpUntil([&]{return a->frame() && a->frame()->averages>=8;}),"File did not supply a complete window");
+            const auto& f=*a->frame();
+            require(!f.impulse.empty() && f.impulse[2072]>.47 && f.groupDelayMs.size()==2049,
+                    "Missing uncorrected impulse");
+            auto deltas=f.groupDelayMs;
+            std::erase_if(deltas,[](auto d){return !std::isfinite(d);});
+            require(deltas.size()>1800,"Missing coherent bins");
+            std::nth_element(deltas.begin(),deltas.begin()+deltas.size()/2,deltas.end());
+            const auto delay=deltas[deltas.size()/2];
+            require(near(delay,.25,.008),"Group delay used the wrong clock");
+            require(!a->selectInput({{"kind",1},{"file",QUrl()}}).isEmpty() && a->sampleRate()==96000,
+                    "Rejected input replaced the file");
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("group-delay.png")),"Missing delay plot");
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("autoAlign",true);
+            activateCombo(s,"audioResponseType",4);
+            return QJsonObject{{"delay_ms",delay},{"bin_hz",f.binHz}};
+        });
+        add(430,"export a compensated H1 impulse, seek and capture a bounded clip",[model,temp](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->frame() && a->frame()->autoAligned && a->clipSeconds()>.3;}),
+                    "Automatic alignment or clip retention failed");
+            a->setFrozen(true);
+            const auto delay=a->frame()->appliedDelay;
+            require(near(delay,24,.02) && near(a->frame()->impulse.at(2048),.5,.01),"Incorrect delay compensation");
+            const auto path=QDir(s.directory).filePath("impulse.csv");
+            require(a->exportImpulse(QUrl::fromLocalFile(path)),"Failed to export the impulse");
+            QFile csv(path);
+            require(csv.open(QFile::ReadOnly),"Impulse export unavailable");
+            const auto lines=csv.readAll().split('\n');
+            require(lines.size()==4098 && lines[2049].startsWith("0,0,") &&
+                lines[2049].trimmed().endsWith(",96000"),"Invalid time or frequency scale in impulse CSV");
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("impulse.png")),"Missing impulse plot");
+#ifdef _WIN32
+            require(a->exportClip(QUrl::fromLocalFile(temp->filePath("clip.flac")),1,44100),"FLAC conversion unavailable");
+#endif
+            a->seekInput(1.75);
+            require(!a->frozen() && a->input()["position"].toDouble()>=1.74,"Seek did not reset the analysis");
+            return QJsonObject{{"compensated_frames",delay}};
+        });
+        add(430,"retain the last frame at end of file and reopen the converted FLAC",[model,temp](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->input()["ended"].toBool() && a->frame() && !a->saving();},4000),
+                    "Missing end-of-file snapshot or unfinished conversion");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("page",0);
+            panel->setProperty("autoAlign",false);
+            panel->setProperty("clipEnabled",false);
+#ifdef _WIN32
+            const auto path=QUrl::fromLocalFile(temp->filePath("clip.flac"));
+            const auto error=a->selectInput({{"kind",1},{"file",path},{"loop",true}});
+            require(error.isEmpty() && a->sampleRate()==44100,"Native FLAC input failed: "+error);
+            require(pumpUntil([&]{return a->frame() && a->frame()->binHz==44100./4096;}),"Missing FLAC data");
+#endif
+            return QJsonObject{{"rate",a->sampleRate()}};
+        });
+        add(100,"receive little-endian stereo PCM from a local process without opening an audio device",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            QUdpSocket tx,port;
+            require(port.bind(QHostAddress::LocalHost,0),"No test port available");
+            const int number=port.localPort();
+            port.close();
+            const auto error=a->selectInput({{"kind",4},{"port",number},{"rate",32000},{"pcm16",true}});
+            require(error.isEmpty(),"Local UDP input failed: "+error);
+            QByteArray packet(256*4,0);
+            for (int i=0;i<256;++i) {
+                const auto value=qint16(8000*std::sin(kTwoPi*25*i/256));
+                qToLittleEndian(value,packet.data()+4*i);
+                qToLittleEndian(qint16(-value),packet.data()+4*i+2);
+            }
+            for (unsigned i=0;i<40;++i)
+                require(tx.writeDatagram(packet,QHostAddress::LocalHost,quint16(number))==packet.size(),"Local UDP write failed");
+            require(pumpUntil([&]{return a->frame() && near(a->frame()->peakHz,3125,.1);}) &&
+                    a->frame()->levels.correlation<-.999 && !a->stream()->subscription(),"PCM clock, endian or stereo mismatch");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("page",6);
+            panel->setProperty("filterMode",1);
+            panel->setProperty("filterHigh",3000);
+            const auto peak=a->frame()->peakHz;
+            const auto result=a->selectInput({{"kind",5},{"rate",48000},{"wave",4}});
+            require(result.isEmpty(),"Cannot select MLS: "+result);
+            return QJsonObject{{"port",number},{"peak_hz",peak}};
+        });
+        add(400,"measure a low-pass filter against the internal MLS, then release the input",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->frame() && a->frame()->averages>=6;}),"MLS did not reach the analyzer");
+            const auto& f=*a->frame();
+            require(f.auxiliary.size()==2049 && near(f.auxiliary[256],-3.01,.1) && f.auxiliary[1024]<-25 &&
+                    !f.impulse.empty() && !a->stream()->subscription() && !a->captureStream()->subscription(),
+                    "Measurement filter did not preserve its reference or reached an external bus");
+            const double cutoff=f.auxiliary[256];
+            invokeUi(uiObject(s,"audioClose"),"clicked");
+            require(!a->active() && a->input()["kind"].toInt()==0 && !a->collecting(),"Input was not released");
+            return QJsonObject{{"cutoff_db",cutoff}};
+        });
+        scheduleNext(state);
+        return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-audio-response")) {
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        // Inject a known response into the analysis-only port. There is no
+        // hardware producer or path from this test to the playback device.
+        const auto inject=[](AudioAnalyzerModel* a) {
+            std::minstd_rand source(57);
+            std::uniform_real_distribution<float> sample(-.4f,.4f);
+            std::vector<float> x(2*20480), y(x.size());
+            for (std::size_t i=0; i<x.size(); i+=2) {
+                x[i]=x[i+1]=sample(source);
+                if (i>=12) y[i]=y[i+1]=.5f*x[i-12];
+            }
+            auto stream=a->stream();
+            const auto to=stream->subscription();
+            require(to.signal==audio::Tap::Filtered && to.reference==audio::Tap::Demodulated,
+                    "Wrong input for known delay measurement");
+            stream->publish(to,y,x);
+            require(pumpUntil([&]{return a->frame() && a->frame()->end==x.size()/2;}),"Transfer data did not arrive");
+        };
+        add(130,"select filtered audio against demodulator output",[model](UiSmokeState& s) {
+            s.window->resize(1370,840);
+            if (s.controller->running()) s.controller->stop();
+            s.controller->setSetting("display.show_sidebar",false);
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("tap",int(audio::Tap::Filtered));
+            panel->setProperty("page",6);
+            model(s)->setRunning(true);
+            return QJsonObject{};
+        });
+        add(100,"resolve gain, phase and coherence for a 6-sample delay",[model,inject](UiSmokeState& s) {
+            auto* a=model(s);
+            inject(a);
+            a->setFrozen(true);
+            a->pin(3000);
+            const auto& f=*a->frame();
+            constexpr int bin=256;
+            require(f.phaseDeg.size()==2049 && near(f.auxiliary[bin],-6.02,.08) &&
+                    near(f.phaseDeg[bin],-135,.6) && f.coherence[bin]>.99,"Invalid complex H1 response");
+            activateCombo(s,"audioResponseType",1);
+            return QJsonObject{{"gain_db",f.auxiliary[bin]},{"phase_deg",f.phaseDeg[bin]},{"coherence",f.coherence[bin]}};
+        });
+        add(140,"export the wrapped phase and inspect the associated frequency bin",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("phase.png")),"Missing phase plot");
+            const auto file=QDir(s.directory).filePath("response.csv");
+            require(a->exportSpectrum(QUrl::fromLocalFile(file)),"Could not export H1");
+            QFile csv(file);
+            require(csv.open(QFile::ReadOnly),"Missing H1 CSV");
+            const auto lines=csv.readAll().split('\n');
+            const auto names=lines.front().split(',');
+            const int column=names.indexOf("H1_phase_deg");
+            require(column>0 && lines.size()>257 && near(lines[257].split(',').value(column).toDouble(),-135,.6),
+                    "Missing phase in CSV");
+            activateCombo(s,"audioResponseType",2);
+            return QJsonObject{};
+        });
+        add(140,"switch from complex response to two-channel STFT",[](UiSmokeState& s) {
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("coherence.png")),"Missing coherence plot");
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("page",0);
+            return QJsonObject{};
+        });
+        add(100,"distinguish newest raw STFT pair from frozen Welch estimate",[model,inject](UiSmokeState& s) {
+            auto* a=model(s);
+            inject(a);
+            a->setHistoryIndex(0);
+            require(a->reviewing() && a->historyAge()==0 && a->spectrum()==a->history().front()->bins
+                    && a->referenceSpectrum()==a->history().front()->reference && !a->referenceSpectrum().empty()
+                    && a->referenceSpectrum()!=a->frame()->reference,"Newest raw pair was replaced with the Welch spectrum");
+            a->leaveReview();
+            require(a->frozen() && !a->reviewing() && a->referenceSpectrum()==a->frame()->reference,
+                    "Unable to return to the frozen mean");
+            a->setRunning(false);
+            return QJsonObject{};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-tap-recording")) {
+        const auto model=[](UiSmokeState& s) { return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer()); };
+        const auto path=QDir(state->directory).absoluteFilePath("连续-"+QUuid::createUuid().toString(QUuid::Id128)+".flac");
+        add(130,"choose continuous FLAC for the pre-emphasis WFM tap",[](UiSmokeState& s) {
+            s.window->resize(1370,895);
+            auto& c=*s.controller;
+            c.setDemoIndex(2);
+            c.setMuted(true);
+            c.setSetting("display.show_sidebar",false);
+            c.start();
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("tap",int(audio::Tap::Demodulated));
+            panel->setProperty("continuous",true);
+            panel->setProperty("lossless",true);
+            invokeUi(uiObject(s,"audioClip"),"clicked");
+            return QJsonObject{};
+        });
+        add(850,"start the independent take without enabling replay history",[model,path](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a && pumpUntil([&]{return a->frame()!=nullptr;}),"No tap input");
+            require(uiObject(s,"audioCaptureStart")->property("enabled").toBool(),"Continuous UI unavailable");
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("record-panel.png")),"Missing panel capture");
+            invokeUi(uiObject(s,"audioClipPanel"),"close");
+            require(!a->settings().retainAudio && a->startCapture(QUrl::fromLocalFile(path)),"Failed to start tap take");
+            return QJsonObject{};
+        });
+        add(300,"change FFT subscription to muted monitor while recording demodulator output",[model](UiSmokeState& s) {
+            require(model(s)->capture()["recording"].toBool(),"Take stopped early");
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("tap",int(audio::Tap::Monitor));
+            return QJsonObject{};
+        });
+        add(450,"freeze the display but continue writing live samples",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->captureStream()->subscription().signal==audio::Tap::Demodulated &&
+                    a->stream()->subscription().signal==audio::Tap::Monitor && a->frame() &&
+                    a->frame()->levels.left.peakDb < -180,"Subscriptions were not independent");
+            a->setFrozen(true);
+            return QJsonObject{{"start_s",a->capture()["seconds"].toDouble()}};
+        });
+        add(710,"stop with the record control and inspect the finalized FLAC sample count",[model,path](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->frozen() && a->capture()["seconds"].toDouble()>1,"Freezing paused the file writer");
+            QString error;
+            QObject context;
+            QObject::connect(a,&AudioAnalyzerModel::captureFinished,&context,
+                [&](const QString&,const QString& e,int,double){error=e;});
+            invokeUi(uiObject(s,"audioClip"),"clicked");
+            require(pumpUntil([&]{return !a->capture()["busy"].toBool();},15000),"FLAC conversion timed out");
+            require(error.isEmpty(),error);
+            QFile out(path);
+            require(out.open(QFile::ReadOnly),"No final FLAC");
+            const auto header=out.read(42);
+            require(header.size()==42 && header.startsWith("fLaC") && !QFileInfo::exists(path+".partial.wav"),
+                    "Missing FLAC header or staging file was left behind");
+            const auto stream=qFromBigEndian<quint64>(header.constData()+18);
+            const auto count=stream&((1ull<<36)-1);
+            require((stream>>44)==48000 && near(count/48000.,a->capture()["seconds"].toDouble(),1./48000.),
+                    "Encoded duration differs from the tap clock");
+            return QJsonObject{{"samples",double(count)},{"bytes",out.size()},{"file",path}};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-audio-reference")) {
+        const auto model = [](UiSmokeState& s) {
+            auto* a = qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer());
+            require(a, "Missing audio analyzer");
+            return a;
+        };
+        add(130,"arm a numerical reference with no receiver or sound card",[](UiSmokeState& s) {
+            s.window->resize(1440,940);
+            if (s.controller->running()) s.controller->stop();
+            s.controller->setSetting("display.show_sidebar",false);
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            invokeUi(uiObject(s,"audioFloat"),"clicked"); // explicitly dock before the frozen-snapshot test
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("page",4);
+            panel->setProperty("clipEnabled",true);
+            panel->setProperty("reference",int(audio::Tap::Demodulated));
+            panel->setProperty("testHz",997);
+            panel->setProperty("fullScale",.5);
+            panel->setProperty("fft",8192);
+            return QJsonObject{};
+        });
+        add(130,"select internal source from the tone meter",[](UiSmokeState& s) {
+            auto* check=qobject_cast<QQuickItem*>(uiObject(s,"audioInternalSource"));
+            require(check && check->isVisible() && check->isEnabled(), "Internal source unavailable");
+            clickPoint(check,{12,check->height()/2});
+            return QJsonObject{};
+        });
+        add(1150,"measure 997 Hz plus 1 percent harmonic, verify signal isolation",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->frame() && a->frame()->tone.state==audio::ToneState::Locked;}),
+                    "Internal reference did not lock");
+            require(!s.controller->running() && !s.controller->audioRunning() && !a->stream()->subscription(),
+                    "Internal reference activated a receiver or real PCM subscription");
+            require(a->settings().generator.enabled && !a->settings().retainAudio && a->clipSeconds()==0 &&
+                    !uiObject(s,"audioClip")->property("enabled").toBool() &&
+                    !a->exportClip(QUrl::fromLocalFile(QDir(s.directory).filePath("invalid.wav")),1,48000),
+                    "Reference could be exported as audio");
+            const auto& f=*a->frame();
+            const auto t=f.tone;
+            require(f.reference.empty() && near(t.frequencyHz,997,.02) && near(f.levels.left.rmsDb,-15.01,.04)
+                    && near(t.thdPercent,1.,.02) && near(t.sinadDb,40.,.15)
+                    && near(t.snrDb,65.8,1.5) && near(t.thdnPercent,1.,.025),"Incorrect reference measurements");
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath("internal-reference.png")),"Cannot capture tone test");
+            invokeUi(uiObject(s,"audioToneArm"),"clicked");
+            return QJsonObject{{"frequency_hz",t.frequencyHz},{"thd_percent",t.thdPercent},
+                               {"snr_db",t.snrDb},{"sinad_db",t.sinadDb},{"thdn_percent",t.thdnPercent}};
+        });
+        add(100,"disarm without leaving a stale reading, then select live filtered PCM",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(!a->collecting() && !a->frame() && !a->stream()->subscription(),"Disarmed reference still live");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("page",0);
+            panel->setProperty("tap",int(audio::Tap::Filtered));
+            panel->setProperty("fft",4096);
+            s.controller->setDemoIndex(2);
+            s.controller->setMuted(true);
+            s.controller->start();
+            return QJsonObject{};
+        });
+        add(710,"change noise reduction during a synchronized A to B measurement",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->frame() && a->clipSeconds()>.5;}),"No live signal after reference");
+            require(a->frame()->delay==0 && s.controller->setSetting("audio.noise_reduction",true),"Could not enable NR");
+            return QJsonObject{};
+        });
+        add(780,"freeze after the latency change and stop the RF stream",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->frame() && a->frame()->delay==512 && a->clipSeconds()>.35;}),
+                    "Missing aligned output after enabling NR");
+            a->setHistoryIndex(2);
+            const auto end=a->frame()->end;
+            const auto seconds=a->clipSeconds();
+            require(seconds>0 && seconds<a->historyAge()+double(end)/48000.-.25 && a->values()["gaps"].toInt()>0,
+                    "Cached audio crossed a DSP transition");
+            s.controller->stop();
+            require(a->frozen() && a->frame() && a->frame()->end==end && a->clipSeconds()==seconds
+                    && !a->collecting() && !a->stream()->subscription(),"Frozen selection was lost on stop");
+            invokeUi(uiObject(s,"audioFloat"),"clicked");
+            return QJsonObject{{"available_after_stop_s",seconds},{"latency_frames",512}};
+        });
+        add(210,"keep the stopped snapshot on undock and release it on close",[model](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->frozen() && a->historyIndex()==2 && a->clipSeconds()>0 && !a->collecting(),
+                    "Undocking discarded a stopped capture");
+            auto* window=qobject_cast<QQuickWindow*>(uiObject(s,"audioAnalyzerWindow"));
+            require(window && window->grabWindow().save(QDir(s.directory).filePath("stopped-review.png")),"Missing stopped review");
+            invokeUi(uiObject(s,"audioClose"),"clicked");
+            require(!a->active() && !a->frame() && a->historyCount()==0,"Closed snapshot was retained");
+            return QJsonObject{};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-audio-clips")) {
+        const auto model = [](UiSmokeState& s) {
+            return qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer());
+        };
+        const auto capturePanel = [](UiSmokeState& s,const char* name) {
+            require(audioWindow(s)->grabWindow().save(QDir(s.directory).filePath(QString(name)+".png")),"No audio clip image");
+        };
+        add(130,"use the light theme, filtered channel and optional audio history",[model](UiSmokeState& s) {
+            s.window->resize(1380,860);
+            auto& controller=*s.controller;
+            controller.setSetting("display.theme",1);
+            controller.setSetting("display.ui_scale",1.15);
+            controller.setSetting("display.show_sidebar",false);
+            if (!controller.running()) controller.start();
+            invokeUi(uiObject(s,"openAudioAnalyzer"),"triggered");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            panel->setProperty("tap",int(audio::Tap::Filtered));
+            panel->setProperty("reference",int(audio::Tap::Demodulated));
+            panel->setProperty("clipEnabled",true);
+            panel->setProperty("page",5);
+            require(model(s)!=nullptr,"Missing audio clip model");
+            return QJsonObject{};
+        });
+        add(1450,"inspect ACF and resample a fixed one-second clip to stereo WAV",[model,capturePanel](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->clipSeconds()>1.1;}),"No retained PCM from filtered tap");
+            const auto* f=a->frame();
+            require(f && f->auxiliary.size()==a->settings().fftSize && near(f->auxiliary.front(),1,1e-5),"No normalized ACF");
+            capturePanel(s,"acf-light");
+            a->setFrozen(true);
+            const auto path=QDir(s.directory).filePath("clip-16k.wav");
+            require(a->exportClip(QUrl::fromLocalFile(path),1,16000) && pumpUntil([&]{return !a->saving();},5000),"WAV worker failed");
+            QFile wav(path);
+            require(wav.open(QFile::ReadOnly),"No saved audio");
+            const auto bytes=wav.readAll();
+            const auto payload=bytes.indexOf("data")+8;
+            require(bytes.startsWith("RIFF") && payload>8 && bytes.size()-payload==16000*4,"Incorrect resampled WAV duration");
+            invokeUi(uiObject(s,"audioClip"),"clicked");
+            return QJsonObject{{"available_seconds",a->clipSeconds()}};
+        });
+        add(120,"encode selected stereo interval with the native Windows FLAC encoder",[model,capturePanel](UiSmokeState& s) {
+            auto* a=model(s);
+            capturePanel(s,"clip-options");
+            invokeUi(uiObject(s,"audioClipPanel"),"close");
+            const auto path=QDir(s.directory).filePath("clip-48k.flac");
+            QString error;
+            QObject context;
+            QObject::connect(a,&AudioAnalyzerModel::clipFinished,&context,[&](const QString& e){error=e;});
+            require(a->exportClip(QUrl::fromLocalFile(path),1,48000) && pumpUntil([&]{return !a->saving();},10000),"FLAC worker timed out");
+            require(error.isEmpty(),error);
+            QFile flac(path);
+            require(flac.open(QFile::ReadOnly) && flac.size()>42 && flac.read(4)=="fLaC","Missing FLAC stream");
+            return QJsonObject{{"bytes",flac.size()}};
+        });
+        add(100,"change the active lag trace and retranslate channel selectors",[](UiSmokeState& s) {
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("cepstrum",true);
+            s.controller->setSetting("display.language","en");
+            return QJsonObject{};
+        });
+        add(620,"ensure the live cepstrum and displayed tap labels agree after a locale switch",[model,capturePanel](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->frame() && a->frame()->auxiliary.size()==a->settings().fftSize/2,"Missing cepstrum");
+            capturePanel(s,"cepstrum-en");
+            require(uiObject(s,"audioTapSelect")->property("currentIndex").toInt()==1 &&
+                    uiObject(s,"audioReference")->property("currentIndex").toInt()==1,"Translated selections diverged from DSP");
+            return QJsonObject{};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-audio-analyzer")) {
+        const auto model = [](UiSmokeState& s) {
+            auto* result = qobject_cast<AudioAnalyzerModel*>(s.controller->audioAnalyzer());
+            require(result != nullptr,"Missing audio analyzer");
+            return result;
+        };
+        const auto grab = [](UiSmokeState& s, const char* name, bool floating = true) {
+            auto* window = audioWindow(s);
+            require(window == (floating ? uiWindow(s,"audioAnalyzerWindow") : s.window.data()),"Wrong audio window");
+            const auto image = window->grabWindow();
+            require(!image.isNull() && image.save(QDir(s.directory).filePath(QString(name)+".png")),"Cannot capture audio panel");
+        };
+        add(150,"open audio beside the local stereo demo",[model](UiSmokeState& s) {
+            s.window->resize(1440,900);
+            require(!model(s)->collecting() && !model(s)->stream()->subscription(),"Audio analysis started while hidden");
+            auto& c = *s.controller;
+            c.setDemoIndex(2);
+            c.setMuted(true);
+            c.start();
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            require(uiObject(s,"audioAnalyzerWorkspace")->property("visible").toBool(),"Missing audio workspace");
+            return QJsonObject{};
+        });
+        add(160,"move and resize both tools independently and reuse the open analyzer",[](UiSmokeState& s) {
+            const auto mainGeometry=s.window->geometry();
+            auto* audio=uiWindow(s,"audioAnalyzerWindow");
+            auto* panel=uiObject(s,"audioAnalyzerWorkspace");
+            invokeUi(uiObject(s,"settingsDialog"),"open");
+            auto* settings=uiWindow(s,"settingsDialog");
+            for (auto* tool : {audio,settings}) {
+                require(tool!=s.window && tool->isTopLevel() && !tool->transientParent() &&
+                        tool->modality()==Qt::NonModal && !(tool->flags() & Qt::FramelessWindowHint),
+                        "A tool is not an independent, framed desktop window");
+                auto before=tool->geometry();
+                tool->setPosition(before.topLeft()+QPoint(17,21));
+                tool->resize(before.size()+QSize(30,12));
+                require(tool->geometry().topLeft()!=before.topLeft() && tool->size()!=before.size(),
+                        "A tool ignored a geometry change");
+            }
+            require(s.window->geometry()==mainGeometry && audio!=settings && audioWindow(s)==audio,
+                    "Tools changed the receiver geometry or shared a window");
+            invokeUi(uiObject(s,"settingsCategory7"),"clicked");
+            auto* check=qobject_cast<NetworkCheck*>(uiObject(s,"networkCheckModel"));
+            require(check && check->total()>0 && !check->pending() && check->checkedAt().isEmpty() &&
+                    uiObject(s,"networkCheckAction")->property("visible").toBool(),"Missing manual network check");
+            const auto position=audio->position();
+            invokeUi(uiObject(s,"openAudioAnalyzer"),"triggered");
+            require(audioWindow(s)==audio && panel==uiObject(s,"audioAnalyzerWorkspace") &&
+                    audio->position()==position && settings->isVisible(),"Reopening replaced the workspace");
+            settings->close();
+            return QJsonObject{{"independent_tools",2},{"providers",check->total()}};
+        });
+        add(1250,"inspect live spectrum and scope, pin a frequency and freeze a historical row",[model,grab](UiSmokeState& s) {
+            auto* a=model(s);
+            require(pumpUntil([&]{return a->frame() && a->historyCount()>12;}),"No live STFT history");
+            require(a->collecting() && s.window->property("audioMode").toInt()==2 &&
+                    uiObject(s,"receiverSpectrum")->property("visible").toBool(),"Opening audio hid the RF spectrum");
+            grab(s,"overview");
+            auto* spectrum=qobject_cast<AudioPlot*>(uiObject(s,"audioChart0"));
+            auto* waterfall=qobject_cast<AudioPlot*>(uiObject(s,"audioChart1"));
+            require(spectrum && waterfall && waterfall->height()>65,"Charts are missing or clipped");
+            spectrum->select(130,50);
+            spectrum->zoomAt(130,.4);
+            waterfall->select(160,34);
+            require(a->frozen() && a->historyIndex()>0 && a->markers().size()==2 &&
+                    a->highHz()-a->lowHz()<12000,"Missing markers, zoom or historical slice");
+            return QJsonObject{{"history_rows",a->historyCount()},{"age_s",a->historyAge()}};
+        });
+        add(150,"export the selected slice and switch to free-floating PSD",[model,grab](UiSmokeState& s) {
+            auto* a=model(s);
+            grab(s,"history");
+            const auto file=QDir(s.directory).filePath("slice.csv");
+            require(a->exportSpectrum(QUrl::fromLocalFile(file)),"Cannot export the inspected slice");
+            QFile csv(file);
+            require(csv.open(QFile::ReadOnly) && csv.readAll().count('\n')==qsizetype(a->settings().fftSize/2+2),
+                    "Missing bins in audio export");
+            a->setFrozen(false);
+            a->clearMarkers();
+            invokeUi(uiObject(s,"audioPeakHold"),"clicked");
+            invokeUi(uiObject(s,"audioPsd"),"clicked");
+            invokeUi(uiObject(s,"openAudioAnalyzer"),"triggered");
+            return QJsonObject{};
+        });
+        add(520,"verify a floating Welch spectrum and open its settings",[model,grab](UiSmokeState& s) {
+            auto* a=model(s);
+            require(s.window->property("audioMode").toInt()==2 && a->settings().density && a->frame(),"No floating PSD");
+            grab(s,"floating",true);
+            invokeUi(uiObject(s,"audioSetup"),"clicked");
+            return QJsonObject{};
+        });
+        add(180,"exercise the window and measurement controls",[grab](UiSmokeState& s) {
+            grab(s,"settings",true);
+            activateCombo(s,"audioWindowFunction",3);
+            invokeUi(uiObject(s,"audioSetupPanel"),"close");
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("page",4);
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("testHz",700);
+            invokeUi(uiObject(s,"audioToneArm"),"clicked");
+            return QJsonObject{};
+        });
+        add(720,"verify gated tone readouts then enter the full-screen stereo page",[model,grab](UiSmokeState& s) {
+            auto* a=model(s);
+            require(a->settings().testHz==700 && a->settings().window==WindowType::BlackmanHarris &&
+                a->frame() && a->frame()->tone.state!=audio::ToneState::Off,"Tone test was not armed");
+            grab(s,"tone",true);
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("page",3);
+            invokeUi(uiObject(s,"audioFullscreen"),"clicked");
+            return QJsonObject{};
+        });
+        add(300,"inspect stereo and change to the transfer view",[model,grab](UiSmokeState& s) {
+            require(s.window->property("audioMode").toInt()==3 && !model(s)->settings().testHz,"Full screen failed or tone test left enabled");
+            grab(s,"stereo",true);
+            invokeUi(uiObject(s,"audioFullscreen"),"clicked");
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("page",6);
+            s.controller->setSetting("display.language","en");
+            return QJsonObject{};
+        });
+        add(550,"confirm synchronized transfer data, then dock at minimum size",[model,grab](UiSmokeState& s) {
+            const auto* f=model(s)->frame();
+            require(f && !f->coherence.empty() && !f->reference.empty(),"No paired spectra");
+            grab(s,"transfer-en",true);
+            s.window->resize(1080,720);
+            uiObject(s,"audioAnalyzerWorkspace")->setProperty("page",2);
+            invokeUi(uiObject(s,"audioFloat"),"clicked");
+            return QJsonObject{};
+        });
+        add(400,"inspect scope and close analysis without stopping reception",[model,grab](UiSmokeState& s) {
+            auto* a=model(s);
+            grab(s,"scope-small",false);
+            require(a->collecting() && uiObject(s,"audioTrigger")->property("visible").toBool(),"Trigger controls missing");
+            invokeUi(uiObject(s,"audioClose"),"clicked");
+            require(!a->collecting() && !a->stream()->subscription() && s.controller->running(),"Closing did not release just analysis");
+            invokeUi(uiObject(s,"audioAnalyzerButton"),"clicked");
+            auto* window=uiWindow(s,"audioAnalyzerWindow");
+            require(audioWindow(s)==window && s.window->property("audioMode").toInt()==2,
+                    "Reopening after docking replaced the main display");
+            window->close();
+            require(!a->active() && s.controller->running() && !s.window->property("audioMode").toInt(),
+                    "Native close did not release analysis");
+            s.controller->stop();
+            return QJsonObject{};
+        });
+        scheduleNext(state); return;
+    }
+
+    if (QCoreApplication::arguments().contains("--verify-ofdm")) {
+        auto temp=std::make_shared<QTemporaryDir>();
+        add(90,"open a band-limited OFDM recording in the filtered IF",[temp](UiSmokeState& s) {
+            auto& c=*s.controller;
+            if (c.running()) c.stop();
+            c.setMuted(true);
+            std::mt19937 data(4800);
+            std::vector<cf32> iq;
+            constexpr int n=256,prefix=64;
+            Fft fft(n);
+            while (iq.size()<48000*6) {
+                std::fill_n(fft.input(),n,cf32{});
+                for (int k=-21;k<=21;++k) if (k && k!=13)
+                    fft.input()[(n+k)%n]=cf32((data()&1) ? .02f : -.02f,(data()&1) ? .02f : -.02f);
+                const auto wave=fft.executePrepared();
+                for (int i=-prefix;i<n;++i)
+                    iq.push_back(std::conj(wave[(n+i)%n])*cf32(std::polar(1.,kTwoPi*42.5*iq.size()/48000.)));
+            }
+            const auto path=temp->filePath("ofdm.cf32");
+            writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(iq.data()),iq.size()*sizeof(cf32)));
+            require(c.loadRawFile(QUrl::fromLocalFile(path),48000,90e6,"cf32_le"),"Missing test IQ");
+            c.setActiveFrequency(90e6);
+            c.setActiveMode(c.demodModes().indexOf("NFM"));
+            c.setActiveBandwidth(16000);
+            c.start();
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            auto* tool=uiWindow(s,"signalToolsDialog");
+            tool->resize(1100,885);
+            invokeUi(uiObject(s,"signalToolPage22"),"clicked");
+            return QJsonObject{};
+        });
+        add(160,"drag the Signal Tools heading with the mouse without moving the receiver",[](UiSmokeState& s) {
+            auto* tool=uiWindow(s,"signalToolsDialog");
+            auto* header=qobject_cast<QQuickItem*>(uiObject(s,"signalToolDragArea"));
+            require(header && header->isVisible() && header->width()>60,"Missing title drag region");
+            const auto scene=header->mapToScene({42,header->height()/2});
+            const auto parent=s.window->geometry(),before=tool->geometry();
+            const QPoint delta(71,37);
+            sendMouse(tool,QEvent::MouseButtonPress,scene);
+            sendMouse(tool,QEvent::MouseMove,scene+delta);
+            sendMouse(tool,QEvent::MouseButtonRelease,scene);
+            const auto moved=tool->position()-before.topLeft();
+            require((moved-delta).manhattanLength()<=2 && tool->size()==before.size() && s.window->geometry()==parent &&
+                    tool->property("page").toInt()==22 && s.controller->running(),"Dragging did not move just the instrument window");
+            return QJsonObject{{"dx",moved.x()},{"dy",moved.y()}};
+        });
+        add(850,"measure CP, recover the subcarrier grid and save its rows",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame()["useful"].toInt()==256;},2300),"OFDM grid did not synchronize");
+            const auto f=c.probeFrame();
+            require(f["prefix"].toInt()==64 && near(f["offset"].toDouble(),42.5,2) && near(f["symbolRate"].toDouble(),150,.01),
+                    "Incorrect CP, CFO or clock");
+            c.holdInstrument(true);
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("ofdm.png")),"Missing OFDM plot");
+            const auto csv=QDir(s.directory).filePath("grid.csv");
+            require(c.exportInstrument(QUrl::fromLocalFile(csv)),"Cannot export OFDM");
+            QFile file(csv);
+            require(file.open(QFile::ReadOnly) && file.readAll().contains("carrier,0,13,2437.5,"),"Missing grid coordinates");
+            c.stop();
+            return QJsonObject{{"offset_hz",f["offset"].toDouble()},{"spacing_hz",f["spacing"].toDouble()},
+                {"correlation",f["correlation"].toDouble()},{"symbols",f["symbols"].toInt()}};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-coherent-pair")) {
+        auto temp=std::make_shared<QTemporaryDir>();
+        const auto analyzer=[](UiSmokeState& s) {
+            auto* a=qobject_cast<PairAnalyzer*>(uiObject(s,"pairAnalysis"));
+            require(a,"No paired-channel analyzer");
+            return a;
+        };
+        add(80,"write two synthetic dual-RX snapshots and inspect the uncalibrated cross-spectrum",[temp,analyzer](UiSmokeState& s) {
+            using Capture=CoherentCapture;
+            constexpr double rate=2048000.,center=100.e6,tone=128000.;
+            constexpr int delay=7;
+            const auto gain=cf32(std::polar(.65,.46));
+            const auto phase=cf32(std::polar(1.,-kTwoPi*(center+tone)*.75*.5/PairSpectrum::speed));
+            std::minstd_rand random(7128);
+            std::normal_distribution<float> noise(0,.004f);
+            auto n=[&]{return cf32(noise(random),noise(random));};
+            for (int signal=0;signal<2;++signal) {
+                std::vector<cf32> a(Capture::length),b(Capture::length);
+                for (int k=0;k<int(Capture::length);++k) {
+                    if (!signal) {
+                        a[k]=n()*40.f;
+                        b[k]=k>=delay ? gain*a[k-delay]+n()*.05f : n();
+                    } else {
+                        a[k]=cf32(std::polar(.24,kTwoPi*tone*k/rate))+n();
+                        b[k]=gain*(cf32(std::polar(.24,kTwoPi*tone*(k-delay)/rate))*phase+n());
+                    }
+                }
+                Capture snapshot;
+                snapshot.feed(a,b,rate,center,123456789);
+                const auto error=snapshot.save(temp->filePath(signal ? "pair.sigmf-data" : "splitter.sigmf-data"),0,1,{});
+                require(error.isEmpty(),error);
+            }
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            uiWindow(s,"signalToolsDialog")->resize(1130,955);
+            invokeUi(uiObject(s,"signalToolPage23"),"clicked");
+            auto* view=uiObject(s,"pairView");
+            view->setProperty("recording",QUrl::fromLocalFile(temp->filePath("pair.sigmf-meta")));
+            invokeUi(view,"refresh");
+            auto* a=analyzer(s);
+            require(pumpUntil([&]{return !a->busy();}) && a->error().isEmpty() &&
+                    a->result().contains("cross") && !a->result().contains("sum") &&
+                    !a->result().contains("direction"),"Uncalibrated reading mismatch: "+a->error());
+            return QJsonObject{};
+        });
+        add(100,"resolve the path imbalance and steer toward a 30-degree synthetic wave",[temp,analyzer](UiSmokeState& s) {
+            auto* view=uiObject(s,"pairView");
+            view->setProperty("splitter",QUrl::fromLocalFile(temp->filePath("splitter.sigmf-meta")));
+            invokeUi(view,"refresh");
+            auto* a=analyzer(s);
+            require(pumpUntil([&]{return !a->busy();}) && a->error().isEmpty(),"Calibration failed: "+a->error());
+            for (const auto& field:{"pairSpacing","pairAngle"}) {
+                auto* control=uiObject(s,field);
+                control->setProperty("value",QString(field)=="pairSpacing" ? 750 : 30);
+                invokeUi(control,"valueModified");
+            }
+            activateCombo(s,"pairTrace",3);
+            const auto r=a->result();
+            require(r["lag"].toInt()==7 && near(r["gain"].toDouble(),20*std::log10(.65),.01) &&
+                    near(r["phase"].toDouble(),.46*180/kPi,.01) && near(r["direction"].toDouble(),30,.1),
+                    "Unexpected calibration or peak direction");
+            const auto point=a->at(r["peak"].toInt());
+            const auto rejection=point["sum"].toDouble()-point["difference"].toDouble();
+            require(near(point["frequency"].toDouble(),100128000,.01) && point["msc"].toDouble()>.99 &&
+                near(point["sum"].toDouble(),20*std::log10(.24),.02) && rejection>50,"Steering sign or amplitude mismatch");
+            const auto csv=temp->filePath("beams.csv");
+            require(a->exportCsv(QUrl::fromLocalFile(csv)),"Cannot export paired power curves");
+            QFile file(csv);
+            require(file.open(QFile::ReadOnly) && file.readLine().contains("difference_dbfs") &&
+                file.readAll().count('\n')==1024,"Missing bins in paired spectrum file");
+            return QJsonObject{{"direction_deg",r["direction"].toDouble()},{"path_gain_db",r["gain"].toDouble()},
+                {"path_phase_deg",r["phase"].toDouble()},{"lag_samples",r["lag"].toInt()},{"sum_minus_difference_db",rejection}};
+        });
+        add(150,"hide spatial aliases and reject a narrow tone used as calibration",[temp,analyzer](UiSmokeState& s) {
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("pair.png")),
+                    "Missing coherent pair plot");
+            auto* a=analyzer(s);
+            a->steer(2000,30);
+            require(!a->result().contains("direction") && !a->result().contains("sum"),"Spatial alias reported as direction");
+            a->load(QUrl::fromLocalFile(temp->filePath("splitter.sigmf-meta")),QUrl::fromLocalFile(temp->filePath("pair.sigmf-meta")));
+            require(pumpUntil([&]{return !a->busy();}) && !a->error().isEmpty() && a->result().isEmpty(),
+                    "Ambiguous narrow calibration accepted");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-event-archive")) {
+        const auto monitor=[](UiSmokeState& s){return qobject_cast<SpectrumMonitor*>(s.controller->spectrumMonitor());};
+        const auto rows=std::make_shared<QSet<qint64>>();
+        add(90,"create 260 events in a local capture and open the time-frequency history",[monitor](UiSmokeState& s) {
+            auto* m=monitor(s);
+            require(m->start(8,2,5,1,10),"Could not arm the archive");
+            SpectrumFrame f;
+            f.fftSize=1024;
+            f.sampleRate=1024000;
+            f.centerFrequency=101e6;
+            f.gapBefore=true;
+            f.rawDb.assign(1024,-98.f);
+            for (int i=0;i<26;++i) {
+                std::fill(f.rawDb.begin(),f.rawDb.end(),-98.f);
+                f.sampleStart=1024*i;f.sampleEnd=f.sampleStart+1024;
+                for (int k=0;k<10;++k) f.rawDb[50+k*100+i%4]=-82.f+(i*7+k)%28;
+                m->observe(f);
+            }
+            m->stop();
+            require(pumpUntil([&]{return !m->busy();}) && m->error().isEmpty(),"Event write failed: "+m->error());
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            uiWindow(s,"signalToolsDialog")->resize(1120,878);
+            invokeUi(uiObject(s,"signalToolPage21"),"clicked");
+            uiObject(s,"spectrumEventsView")->setProperty("historyMode",true);
+            const auto date=QDateTime::currentDateTimeUtc().date();
+            require(m->searchUtc(101e6,1024000,date.toString(Qt::ISODate),date.addDays(1).toString(Qt::ISODate)),
+                    "UTC query failed");
+            return QJsonObject{};
+        });
+        add(250,"page past tied detection timestamps and retain stable row identities",[monitor,rows](UiSmokeState& s) {
+            auto* m=monitor(s);
+            require(!m->busy() && m->more() && m->history().size()==250 && m->page()==1,
+                    "First page incomplete: "+m->error());
+            for (const auto& e:m->history()) rows->insert(e.toMap()["row"].toLongLong());
+            invokeUi(uiObject(s,"eventsOlder"),"clicked");
+            require(pumpUntil([&]{return !m->busy();}) && m->history().size()==10 && m->page()==2 && !m->more(),
+                    "Unexpected last page");
+            for (const auto& e:m->history()) rows->insert(e.toMap()["row"].toLongLong());
+            require(rows->size()==260,"Tied-event pagination duplicated rows");
+            invokeUi(uiObject(s,"eventsNewer"),"clicked");
+            require(pumpUntil([&]{return !m->busy();}) && m->page()==1 && m->more(),"Missing previous page");
+            return QJsonObject{{"unique_events",rows->size()}};
+        });
+        add(120,"filter by frequency and reject reversed UTC intervals",[monitor](UiSmokeState& s) {
+            auto* m=monitor(s);
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("timeline.png")),
+                    "Missing event history image");
+            require(!m->searchUtc(101e6,1000,"2025-04-06","2025-04-05"),"Invalid date order accepted");
+            require(m->searchUtc(101039500,4000,"2020-01-01 00:00:00","") &&
+                    pumpUntil([&]{return !m->busy();}) && m->history().size()==26,"Narrow frequency query failed");
+            return QJsonObject{{"filtered_events",m->history().size()}};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-reference-vsa")) {
+        auto temp=std::make_shared<QTemporaryDir>();
+        add(85,"open the vector tool with a clean 8PSK test signal",[temp](UiSmokeState& s) {
+            std::mt19937 random(9071);
+            std::vector<cf32> samples(48000*5);
+            cf32 symbol{};
+            for (std::size_t i=0;i<samples.size();++i) {
+                if (i%12==0) symbol=cf32(std::polar(.3,kTwoPi*(random()%8)/8));
+                samples[i]=symbol*cf32(std::polar(1.,kTwoPi*90.25*i/48000.));
+            }
+            const auto path=temp->filePath("psk8.cf32");
+            writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(samples.data()),samples.size()*sizeof(cf32)));
+            auto& c=*s.controller;
+            c.setMuted(true);
+            require(c.loadRawFile(QUrl::fromLocalFile(path),48000,100e6,"cf32_le"),"Cannot open 8PSK fixture");
+            c.setActiveFrequency(100e6);
+            c.setActiveMode(c.demodModes().indexOf("NFM"));
+            c.setActiveBandwidth(16000);
+            c.start();
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            uiWindow(s,"signalToolsDialog")->resize(1130,1080);
+            invokeUi(uiObject(s,"signalToolPage20"),"clicked");
+            activateCombo(s,"vectorMode",3);
+            return QJsonObject{};
+        });
+        add(650,"match a known preamble and measure an intentional error outside it",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame()["state"].toInt()==4;},2200),"No 8PSK lock");
+            c.holdInstrument(true);
+            const auto bits=c.probeFrame()["bits"].toString();
+            require(bits.size()>3*300,"Short capture");
+            auto known=bits.mid(3*27,3*(64+192));
+            known[3*108]=known[3*108]=='0' ? '1' : '0';
+            auto* comparison=uiObject(s,"vectorCompare");
+            require(comparison->setProperty("known",known),"Missing reference input");
+            auto* button=findUiObject(comparison,"alignVectorBits");
+            require(button && button->property("enabled").toBool(),"Cannot select reference matching");
+            invokeUi(button,"clicked");
+            const auto m=comparison->property("result");
+            const auto r=m.metaType()==QMetaType::fromType<QJSValue>() ? m.value<QJSValue>().toVariant().toMap() : m.toMap();
+            require(r["start"].toInt()==27 && r["errors"].toInt()==1 && r["bits"].toInt()==576 &&
+                r["frames"].toInt()==4 && r["failed"].toInt()==1,"Reference or frame match failed");
+            return QJsonObject::fromVariantMap(r);
+        });
+        add(130,"discard stale reference metrics after an edit",[](UiSmokeState& s) {
+            auto* comparison=uiObject(s,"vectorCompare");
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("reference.png")),
+                    "Missing reference comparison image");
+            comparison->setProperty("known","1101");
+            const auto m=comparison->property("result");
+            const auto r=m.metaType()==QMetaType::fromType<QJSValue>() ? m.value<QJSValue>().toVariant().toMap() : m.toMap();
+            require(!r.contains("bits"),"Reference metrics outlived the input");
+            s.controller->stop();
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-instruments")) {
+        const auto grab=[](UiSmokeState& s,const QString& name) {
+            auto* tool=uiWindow(s,"signalToolsDialog");
+            require(tool->grabWindow().save(QDir(s.directory).filePath(name+".png")),"Cannot capture signal tool");
+        };
+        add(80,"open independent signal window on a QPSK file with an adjacent carrier",[](UiSmokeState& s){
+            auto& c=*s.controller;
+            std::mt19937 rng(231);
+            std::normal_distribution<float> noise(0,.005f);
+            std::vector<cf32> iq(48000*10);
+            cf32 symbol{};
+            for (std::size_t n=0;n<iq.size();++n) {
+                if (n%8==0) symbol={rng()%2 ? .24f : -.24f,rng()%2 ? .24f : -.24f};
+                iq[n]=symbol*cf32(std::polar(1.,kTwoPi*105.75*n/48000.))+
+                    cf32(std::polar(.25,kTwoPi*15120.23*n/48000.))+cf32(noise(rng),noise(rng));
+            }
+            const auto path=QDir(s.directory).filePath("vector.cf32");
+            writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(iq.data()),iq.size()*sizeof(cf32)));
+            c.setMuted(true);
+            require(c.loadRawFile(QUrl::fromLocalFile(path),48000,100e6,"cf32_le"),"Cannot load IQ file");
+            c.setActiveFrequency(100e6);
+            c.setActiveMode(c.demodModes().indexOf("NFM"));
+            c.setActiveBandwidth(12500);
+            c.start();
+            const auto original=s.window->geometry();
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            auto* t=uiWindow(s,"signalToolsDialog");
+            require(t->isTopLevel() && !t->transientParent() && t->modality()==Qt::NonModal &&
+                !(t->flags()&Qt::FramelessWindowHint),"Signal window is embedded or modal");
+            t->resize(1070,775);
+            const auto position=t->position()+QPoint(17,22);
+            t->setPosition(position);
+            invokeUi(uiObject(s,"signalToolPage20"),"clicked");
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            require(t->position()==position && t->size()==QSize(1070,775) && s.window->geometry()==original &&
+                uiWindow(s,"signalToolsDialog")==t && t->property("page").toInt()==20,"Reopen lost the detached window");
+            return QJsonObject{};
+        });
+        add(850,"inspect synchronized VFO symbols and export the frozen decision table",[grab](UiSmokeState& s){
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame().value("state").toInt()==4;},1700),
+                QString("VSA did not lock (state %1)").arg(c.probeFrame().value("state").toInt()));
+            const auto f=c.probeFrame();
+            require(f.value("mode").toInt()==2 && std::abs(f.value("baud").toDouble()-6000)<2 &&
+                std::abs(f.value("offset").toDouble()-105.75)<2,"Unexpected modulation or carrier");
+            grab(s,"constellation");
+            c.holdInstrument(true);
+            require(c.exportInstrument(QUrl::fromLocalFile(QDir(s.directory).filePath("symbols.csv"))),"Missing symbol CSV");
+            invokeUi(uiObject(s,"signalToolPage19"),"clicked");
+            auto* offset=uiObject(s,"zoomOffset");
+            offset->setProperty("value",15120);
+            invokeUi(offset,"valueModified");
+            return QJsonObject{{"baud",f.value("baud").toDouble()},{"evm",f.value("evm").toDouble()},
+                {"mer",f.value("mer").toDouble()},{"offset",f.value("offset").toDouble()}};
+        });
+        add(860,"inspect independent zoom window alongside the overview",[grab](UiSmokeState& s){
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame().contains("zoom");},1500),"Zoom never filled");
+            auto z=c.probeFrame().value("zoom").toMap();
+            const auto rbw=c.probeFrame()["rbw"].toDouble();
+            require(std::abs(z.value("peakHz").toDouble()-15120.23)<.2 && rbw>0 && rbw<=5,
+                "Incorrect Zoom frequency or bandwidth");
+            grab(s,"zoom");
+            require(c.exportInstrument(QUrl::fromLocalFile(QDir(s.directory).filePath("zoom.csv"))),"Missing zoom CSV");
+            invokeUi(uiObject(s,"signalToolPage21"),"clicked");
+            invokeUi(uiObject(s,"spectrumEventSwitch"),"clicked");
+            return QJsonObject{{"peak",z["peakHz"].toDouble()},{"rbw",rbw}};
+        });
+        add(970,"close the window without interrupting reception or armed monitoring",[grab](UiSmokeState& s){
+            auto* monitor=qobject_cast<SpectrumMonitor*>(s.controller->spectrumMonitor());
+            require(monitor && monitor->enabled() && !monitor->activeEvents().isEmpty(),"Missing active CFAR event");
+            grab(s,"events");
+            uiWindow(s,"signalToolsDialog")->close();
+            require(s.controller->running() && monitor->enabled(),"Closing tools stopped a background job");
+            s.controller->stop();
+            require(!monitor->enabled(),"Monitoring continued with no source");
+            return QJsonObject{};
+        });
+        add(250,"query the recorded adjacent carrier using a frequency and time range",[](UiSmokeState& s){
+            auto* monitor=qobject_cast<SpectrumMonitor*>(s.controller->spectrumMonitor());
+            monitor->search(100015120,200,1);
+            require(pumpUntil([&]{return !monitor->busy();}) && monitor->error().isEmpty() &&
+                !monitor->history().isEmpty(),"Missing local event database rows");
+            require(monitor->exportCsv(QUrl::fromLocalFile(QDir(s.directory).filePath("events.csv"))),"Event CSV failed");
+            return QJsonObject{{"rows",monitor->history().size()}};
+        });
+        scheduleNext(state);return;
+    }
     if (QCoreApplication::arguments().contains("--verify-analysis")) {
         const auto grab=[](UiSmokeState& s,const QString& name) {
-            require(s.window->grabWindow().save(QDir(s.directory).filePath(name+".png")),"Cannot capture analysis UI");
+            auto* tool=qobject_cast<QQuickWindow*>(findUiObject(s.window.data(),"signalToolsDialog"));
+            auto* window=tool && tool->isVisible() ? tool : s.window.data();
+            require(window->grabWindow().save(QDir(s.directory).filePath(name+".png")),"Cannot capture analysis UI");
         };
         add(120,"cancel a stale layer and apply the latest local band plan",[](UiSmokeState& s) {
             auto& c=*s.controller;
@@ -3258,7 +4739,19 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             grab(s,"plugins");
             invokeUi(uiObject(s,"diagnosticsDrawer"),"close");
             invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            auto* tools=uiWindow(s,"signalToolsDialog");
+            require(tools!=s.window && tools->isTopLevel() && !tools->transientParent() &&
+                    tools->modality()==Qt::NonModal && !(tools->flags() & Qt::FramelessWindowHint),
+                    "Signal Tools needs an independent framed desktop window");
+            const auto receiver=s.window->geometry(), before=tools->geometry();
+            tools->setPosition(before.topLeft()+QPoint(23,14));
+            tools->resize(before.size()+QSize(38,25));
             invokeUi(uiObject(s,"signalToolPage17"),"clicked");
+            const auto moved=tools->geometry();
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            require(moved.topLeft()!=before.topLeft() && moved.size()!=before.size() && s.window->geometry()==receiver &&
+                    uiWindow(s,"signalToolsDialog")==tools && tools->geometry()==moved && tools->property("page").toInt()==17,
+                    "Moving or re-opening Signal Tools changed the receiver or lost the current page");
             return QJsonObject{};
         });
         add(750,"spectrum density receives raw FFT windows",[grab](UiSmokeState& s) {
@@ -3363,7 +4856,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             sendMouse(eventWindow, QEvent::MouseButtonRelease, point);
             require(grabbed && pumpUntil([&] { return list->property("atYEnd").toBool(); }),
                     "Dragging the scrollbar did not reach the end of the font list");
-            s.window->grabWindow().save(QDir(s.directory).filePath("font-list.png"));
+            eventWindow->grabWindow().save(QDir(s.directory).filePath("font-list.png"));
             const auto local = list->boundingRect().center();
             auto* items = list->property("contentItem").value<QQuickItem*>();
             const auto hit = items->mapFromItem(list, local);
@@ -3404,15 +4897,17 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
                             "Map or labels overlap the next row");
                     const auto pos = visibleMap.center();
                     const double zoom = map->property("zoom").toDouble();
-                    QWheelEvent wheel(pos, s.window->mapToGlobal(pos.toPoint()), {}, {0,-360}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-                    QCoreApplication::sendEvent(s.window, &wheel);
+                    auto* target=frame->window();
+                    require(target == (docked ? s.window.data() : uiWindow(s,"settingsDialog")), "Map attached to wrong window");
+                    QWheelEvent wheel(pos, target->mapToGlobal(pos.toPoint()), {}, {0,-360}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                    QCoreApplication::sendEvent(target, &wheel);
                     const bool scrolled = pumpUntil([&] { return view->property("contentY").toReal() > 10; });
                     require(scrolled && near(zoom, map->property("zoom").toDouble()),
                             QString("Page scroll failed in dock=%1 projection=%2, offset=%3, view=%4x%5, content=%6, point=%7/%8, zoom=%9/%10")
                                 .arg(docked).arg(projection).arg(view->property("contentY").toReal()).arg(view->width()).arg(view->height())
                                 .arg(view->property("contentHeight").toReal()).arg(pos.x()).arg(pos.y()).arg(zoom).arg(map->property("zoom").toDouble()));
                     if (projection == 2) {
-                        s.window->grabWindow().save(QDir(s.directory).filePath(docked ? "sky-docked.png" : "sky-settings.png"));
+                        target->grabWindow().save(QDir(s.directory).filePath(docked ? "sky-docked.png" : "sky-settings.png"));
                     }
                     return QJsonObject{{"docked",docked},{"projection", projection}};
                 });
@@ -3554,7 +5049,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             });
             add(120, "measure RF selector at this scale and language", [english,scale,checkChoice](UiSmokeState& s) {
                 checkChoice(s,"rfMetricSource",english ? QStringLiteral("Pre-filter IF · passband measurement") : QStringLiteral("滤波前中频 · 通带测量"));
-                if (english && scale==1) s.window->grabWindow().save(QDir(s.directory).filePath("rf-metrics-en.png"));
+                if (english && scale==1) uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("rf-metrics-en.png"));
                 invokeUi(uiObject(s,"signalToolsDialog"),"close");
                 return QJsonObject{{"language",s.controller->uiLanguage()},{"scale",scale}};
             });
@@ -3607,6 +5102,36 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         scheduleNext(state); return;
     }
     if (QCoreApplication::arguments().contains("--verify-native-radio")) {
+        add(0, "route manual CW only to the receiver and its visible workbench using file output", [](UiSmokeState& s) {
+            auto& c = *s.controller;
+            auto* dialog = uiObject(s, "settingsDialog");
+            auto* bench = uiObject(s, "radioWorkbench");
+            dialog->setProperty("pageIndex", 6);
+            invokeUi(dialog, "open");
+            bench->setProperty("page", 1);
+            require(c.addTxChannel("cw", {{"manualKey",true}}) &&
+                    c.runTransmitter("file", {{"rate",48000},{"seconds",1}}), "Cannot start file-only CW fixture");
+            const auto key = [](QObject* window, QEvent::Type type) {
+                QKeyEvent event(type, Qt::Key_K, Qt::NoModifier);
+                QCoreApplication::sendEvent(window, &event);
+            };
+            key(uiObject(s, "audioAnalyzerWindow"), QEvent::KeyPress);
+            require(!ControllerTestAccess::keyDown(c), "Audio window intercepted CW input");
+            key(dialog, QEvent::KeyPress);
+            require(ControllerTestAccess::keyDown(c), "Workbench did not receive K");
+            key(dialog, QEvent::KeyRelease);
+            require(!ControllerTestAccess::keyDown(c), "K release was lost");
+            key(dialog, QEvent::KeyPress);
+            QEvent deactivate(QEvent::WindowDeactivate);
+            QCoreApplication::sendEvent(dialog, &deactivate);
+            require(!ControllerTestAccess::keyDown(c), "Workbench lost focus with K held");
+            bench->setProperty("page", 0);
+            key(dialog, QEvent::KeyPress);
+            require(!ControllerTestAccess::keyDown(c), "Non-transmit page intercepted CW input");
+            require(pumpUntil([&]{return !c.txState()["busy"].toBool();}), "File output did not finish");
+            c.removeTxChannel(0);
+            return QJsonObject{};
+        });
         add(0, "open native workbench and mount RTTY on the reference recording", [](UiSmokeState& s) {
             auto path = QDir(QCoreApplication::applicationDirPath()).filePath("demo/rtty_sdrx.sdriq");
             auto& c = *s.controller;
@@ -3644,7 +5169,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         state->steps.back().ready=[](UiSmokeState& s){return !s.controller->txState()["busy"].toBool();};
         add(0,"read the generated text from the live RX chain", [](UiSmokeState& s){
             auto row=s.controller->radioChannels().first().toMap(); require(row["text"].toString().contains("LOOP 73"),"Replay text missing"); require(s.unexpectedErrors==0,"Unexpected controller error");
-            if (auto image=s.window->grabWindow(); !image.isNull()) image.save(QDir(s.directory).filePath("workbench.png"));
+            if (auto image=uiWindow(s,"settingsDialog")->grabWindow(); !image.isNull()) image.save(QDir(s.directory).filePath("workbench.png"));
             return QJsonObject::fromVariantMap(row);
         });
         state->steps.back().readyTimeoutMs=12000;
@@ -4707,7 +6232,8 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             const QByteArray name = "settingsCategory" + QByteArray::number(index);
             require(uiObject(s, name.constData())->property("visible").toBool(), "A settings category is hidden");
         }
-        auto result = capture(s, "08-settings-scaled.png", 1080, 720);
+        auto* window=uiWindow(s,"settingsDialog");
+        auto result = capture(s, "08-settings-scaled.png", window->width(), window->height(),true,window);
         result.insert("scaled_font_pixels", scaledFont);
         result.insert("font_family", s.selectedUiFont);
         return result;
@@ -5317,7 +6843,8 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         return QJsonObject{{"fft_size", 131072}, {"spectrum_palette", 2}, {"waterfall_palette", 3}};
     });
     add(1600, "capture the display settings and select spectrum only", [](UiSmokeState& s) {
-        const auto snapshot = capture(s, "16-display-settings.png");
+        auto* window=uiWindow(s,"settingsDialog");
+        const auto snapshot = capture(s, "16-display-settings.png",window->width(),window->height(),true,window);
         s.controller->setActiveVfo(0);
         s.controller->setFrequencyStep(1000.0);
         activateCombo(s, "displayViewSetting", 1);
@@ -5428,7 +6955,8 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
                 "Signal tools did not open the selected page");
         const auto hasTrace = [&] { return c.probeFrame().value("trace").toList().size() > 10; };
         require(pumpUntil(hasTrace, 2500) && c.probeFrame().value("lastHz").toDouble() > 57000, "MPX has no live composite");
-        auto result = capture(s, "20-signal-tools-mpx.png", 1440, 900, false);
+        auto* toolsWindow=uiWindow(s,"signalToolsDialog");
+        auto result = capture(s, "20-signal-tools-mpx.png", toolsWindow->width(), toolsWindow->height(), false, toolsWindow);
         invokeUi(uiObject(s, "signalToolPage2"), "clicked");
         require(pumpUntil(hasTrace, 1500) && c.probeFrame().value("lastHz").toDouble() == 24000, "Audio probe is not 48 kHz");
         invokeUi(uiObject(s, "signalToolPage0"), "clicked");

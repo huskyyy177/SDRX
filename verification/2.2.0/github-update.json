@@ -1,0 +1,47 @@
+{
+    "application_messages": [
+    ],
+    "captures": [
+    ],
+    "case_count": 2,
+    "cases": [
+        {
+            "actual_delay_ms": 79,
+            "condition_timeout_ms": 0,
+            "details": {
+                "current": "2.2.0",
+                "latest": "2.0.0",
+                "live_release_received": true,
+                "status": "当前版本高于 GitHub 最新正式版"
+            },
+            "elapsed_ms": 674,
+            "name": "manual public GitHub release lookup",
+            "passed": true,
+            "requested_delay_ms": 80,
+            "start_elapsed_ms": 79,
+            "waited_for_condition": false
+        },
+        {
+            "actual_delay_ms": 101,
+            "condition_timeout_ms": 0,
+            "details": {
+            },
+            "elapsed_ms": 11,
+            "name": "show the live status and manual release link",
+            "passed": true,
+            "requested_delay_ms": 100,
+            "start_elapsed_ms": 855,
+            "waited_for_condition": false
+        }
+    ],
+    "created_utc": "2026-12-24T13:58:05.536Z",
+    "elapsed_ms": 866,
+    "failed_cases": 0,
+    "kind": "ui-smoke-test",
+    "operation_timings": [
+    ],
+    "passed": true,
+    "rendered_frames": 49,
+    "schedule": "relative delays after each completed action",
+    "unexpected_application_errors": 0
+}

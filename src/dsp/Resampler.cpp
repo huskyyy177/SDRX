@@ -92,6 +92,17 @@ RationalResampler::RationalResampler(double inputRate, double outputRate, double
     history_.assign(tapCount_ * 2, 0.0f);
 }
 
+double RationalResampler::outputDelayFrames() const {
+    if (bypass_) return 0.;
+    double rate = inputRate_, seconds = 0;
+    for (const auto& stage : stages_) {
+        seconds += double(stage.taps.size()-1)/(2.*rate);
+        rate /= stage.factor;
+    }
+    seconds += double(tapCount_-1)/(2.*fractionalInputRate_);
+    return seconds*outputRate_;
+}
+
 std::size_t RationalResampler::coefficientBytes() const {
     std::size_t count = coefficients_ ? coefficients_->size() : 0;
     for (const auto& stage : stages_) count += stage.taps.size();

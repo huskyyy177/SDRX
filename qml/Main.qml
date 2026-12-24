@@ -14,6 +14,30 @@ ApplicationWindow {
     title: "SDRX  ·  RX" + receiverSlot + "  ·  " + app.sourceName
     font.family: Theme.fontSans
     font.pixelSize: Theme.bodySize
+    // One workspace moves between the main panel and its own window.
+    property int audioMode: 0 // 0 closed, 1 docked, 2 floating, 3 fullscreen
+    property int beforeFullScreen: 2
+    function openAnalyzer() { showAnalyzer(audioMode === 3 ? 3 : 2) }
+    function showAnalyzer(mode) {
+        if (mode === 3 && audioMode !== 3) beforeFullScreen = audioMode || 2
+        // Make the destination visible first so moving a frozen analyzer
+        // doesn't briefly deactivate its worker and discard the selection.
+        if (mode >= 2) analyzerWindow.present(mode === 3)
+        audioMode = mode
+        if (mode > 0) analyzerLoader.active = true
+        if (mode < 2) analyzerWindow.hide()
+    }
+    onClosing: {
+        if (audioMode !== 0) showAnalyzer(0)
+        if (signalToolsLoader.item) signalToolsLoader.item.close()
+        if (settingsDialog.visible) settingsDialog.close()
+    }
+    Binding {
+        target: app.audioAnalyzer
+        property: "active"
+        value: root.audioMode === 1 ? root.visibility !== Window.Minimized && root.visible
+                                    : root.audioMode >= 2 && analyzerWindow.visibility !== Window.Minimized && analyzerWindow.visible
+    }
     function toggleReceive() {
         if (app.networkSource && !app.running && !app.reconnectPending) {
             // The main action and F5 submit the same visible or collapsed form.
@@ -31,6 +55,7 @@ ApplicationWindow {
         case "frequency": frequencyDialog.editCenter = false; frequencyDialog.open(); break
         case "receive": root.toggleReceive(); break
         case "tools": signalToolsLoader.openTools(); break
+        case "audioAnalyzer": root.openAnalyzer(); break
         case "up": app.nudgeTuning(app.frequencyStep); break
         case "down": app.nudgeTuning(-app.frequencyStep); break
         case "mark": app.addBookmark(""); break
@@ -70,10 +95,11 @@ ApplicationWindow {
         onSidebarToggleRequested: app.setSetting("display.show_sidebar", !root.sidebarVisible)
         onOpenWavRequested: wavDialog.open()
         onSignalToolsRequested: signalToolsLoader.openTools()
+        onAudioAnalyzerRequested: root.openAnalyzer()
         mapDocked: mapDock.pinned
         onMapToggleRequested: mapDock.pinned = !mapDock.pinned
         onDiagnosticsRequested: diagnosticsDrawer.open()
-        onSettingsRequested: { settingsDialog.pageIndex = 0; settingsDialog.open() }
+        onSettingsRequested: settingsDialog.open()
     }
     footer: StatusBar { width: root.width }
     RowLayout {
@@ -114,13 +140,19 @@ ApplicationWindow {
             spacing: 6
             RowLayout {
                 Layout.fillWidth:true; Layout.fillHeight:true; spacing:6
+                Item {
+                    id: audioDock
+                    objectName: "audioDock"
+                    visible: root.audioMode === 1
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                }
                 PanadapterCard {
-                    visible:!mapDock.pinned || !mapDock.expanded
+                    visible:root.audioMode !== 1 && (!mapDock.pinned || !mapDock.expanded)
                     Layout.fillWidth:true; Layout.fillHeight:true
                     Layout.minimumHeight: Math.min(330, root.height * 0.3)
                 }
                 Rectangle {
-                    visible:mapDock.pinned; Layout.fillHeight:true
+                    visible:root.audioMode !== 1 && mapDock.pinned; Layout.fillHeight:true
                     Layout.fillWidth:mapDock.expanded; Layout.preferredWidth:Math.min(root.width*.39,565*Theme.uiScale); color:Theme.surface; radius:Theme.radius
                     ColumnLayout {
                         anchors.fill:parent; anchors.margins:8
@@ -184,6 +216,12 @@ ApplicationWindow {
                             compact: true; ghost: !app.scanning; checked: app.scanning; enabled: !app.recordingIq && (!app.networkSource || app.receiveReady)
                             hint: qsTranslate("SDRX", "收藏或频段扫描")
                             onClicked: { if (app.scanning) app.scanning = false; else scanDialog.open() }
+                        }
+                        FlatButton {
+                            objectName: "audioAnalyzerButton"
+                            label: root.audioMode === 1 ? qsTranslate("SDRX", "浮动") : qsTranslate("SDRX", "音频分析")
+                            compact: true; checked: root.audioMode > 0
+                            onClicked: root.openAnalyzer()
                         }
                         Item { Layout.fillWidth: true }
                         FlatButton {
@@ -321,6 +359,7 @@ ApplicationWindow {
     FrequencyDialog { id: frequencyDialog }
     SettingsDialog {
         id: settingsDialog; mapHost: mapDock
+        receiverWindow: root
         workspaceLayout: ({ width: root.width, height: root.height, map: mapDock.pinned,
                             expanded: mapDock.expanded, deck: controlDeck.pageIndex })
     }
@@ -456,10 +495,35 @@ ApplicationWindow {
     Loader {
         id: signalToolsLoader
         active: false
-        sourceComponent: Component { SignalTools {} }
+        sourceComponent: Component { SignalTools { receiverWindow: root } }
         function openTools() {
             active = true
             if (item) item.open()
+        }
+    }
+    WorkspaceWindow {
+        id: analyzerWindow
+        objectName: "audioAnalyzerWindow"
+        receiverWindow: root
+        width: 1080; height: 720
+        minimumWidth: 740; minimumHeight: 540
+        title: qsTranslate("SDRX", "音频分析") + "  ·  SDRX  ·  RX" + receiverSlot
+        onClosing: root.audioMode = 0
+        Shortcut {
+            sequence: "Escape"; enabled: root.audioMode === 3
+            onActivated: root.showAnalyzer(root.beforeFullScreen)
+        }
+    }
+    Loader {
+        id: analyzerLoader
+        active: false
+        visible: root.audioMode !== 0
+        parent: root.audioMode >= 2 ? analyzerWindow.contentItem : audioDock
+        anchors.fill: parent
+        sourceComponent: AudioAnalyzer {
+            windowMode: root.audioMode
+            onModeRequested: mode => root.showAnalyzer(mode === -1 ? root.beforeFullScreen : mode)
+            onReceiveRequested: root.toggleReceive()
         }
     }
     Drawer {

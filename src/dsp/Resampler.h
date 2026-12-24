@@ -21,6 +21,7 @@ public:
     bool bypass() const { return bypass_; }
     double inputRate() const { return inputRate_; }
     double outputRate() const { return outputRate_; }
+    double outputDelayFrames() const; // Linear-phase group delay in output samples
     std::size_t coefficientBytes() const;
     std::size_t decimationStages() const { return stages_.size(); }
 

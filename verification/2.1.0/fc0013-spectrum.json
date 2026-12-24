@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-24",
+  "build": "Windows x64 Release",
+  "device": "RTL2832U / FC0013, local SoapyRTLSDR",
+  "conditions": {
+    "mode": "WFM",
+    "sample_rate_hz": 240000,
+    "center_hz": 90025000,
+    "dial_hz": 90048000,
+    "demod_bandwidth_hz": 31300,
+    "requested_gain_db": 17,
+    "fft_size": 4096,
+    "overlap_percent": 0,
+    "display_rate_limit": "unlimited",
+    "monitor_buffer_ms": 80,
+    "muted": true,
+    "isolated_profile": true
+  },
+  "buffer_policy": "SoapySDR defaults, no stream arguments",
+  "arrival_probe": {
+    "method": "Local IQ stream without GUI",
+    "usb_buffer_bytes": 262144,
+    "samples_per_burst": 131072,
+    "bursts_observed": 12,
+    "burst_interval_min_ms": 545.19,
+    "burst_interval_max_ms": 546.45,
+    "bursts_per_second": 1.83135,
+    "fft_frames_per_second": 43.96107
+  },
+  "gui": {
+    "duration_s": 7.5930111,
+    "fft_frames": 39,
+    "fft_frames_per_second": 5.1363,
+    "new_spectrum_swaps": 14,
+    "new_spectrum_swaps_per_second": 1.8438,
+    "cumulative_counters": {
+      "skipped_fft_windows": 32,
+      "iq_samples_lost": 0,
+      "spectrum_queue_samples_lost": 0,
+      "source_overflows": 0,
+      "monitor_refills": 16,
+      "audio_dropped_frames": 159437
+    }
+  },
+  "headless_2048k": {
+    "tuner": "FC0013",
+    "sample_rate_hz": 2048000.0,
+    "fft_size": 4096,
+    "overlap_percent": 2.5,
+    "duration_s": 7.4238,
+    "burst_sizes": {
+      "131072": 116
+    },
+    "median_burst_interval_ms": 63.9996,
+    "stream_skips": 0,
+    "stream_gaps": 0,
+    "samples": 15204352,
+    "fft_frames": 3807,
+    "fft_per_second": 512.81,
+    "new_spectrum_swaps": 0,
+    "new_spectrum_fps": 0.0,
+    "lost": 0,
+    "queue_lost": 0,
+    "skipped_fft": 0,
+    "overflows": 0,
+    "audioRefills": 0,
+    "audioDropped": 0,
+    "displayGuard": 0,
+    "fftFps": 513.6734802296257,
+    "frameGapMaxMs": 0,
+    "frameGapP95Ms": 0,
+    "monitorUnderruns": 0,
+    "spectrumFps": 0
+  },
+  "notes": [
+    "GUI rates use counter differences after warm-up. FFT publication and Qt frameSwapped events can straddle the interval boundaries.",
+    "Swaps count new spectrum data only. This measures application presentation, not physical monitor refresh.",
+    "Loss and refill counters are cumulative since receiver start. The short muted runs cannot establish long-term reliability or audible quality.",
+    "The separate 2.048 MSa/s session had no GUI. Its display counters are not frame rate measurements."
+  ]
+}

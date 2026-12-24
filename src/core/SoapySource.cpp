@@ -59,6 +59,12 @@ std::string valueOr(const SoapySDR::Kwargs& values, const std::string& key, cons
     return found != values.end() && !found->second.empty() ? found->second : fallback;
 }
 
+bool rtlDriver(std::string_view key) {
+    // The factory registers "rtlsdr" but SoapyRTLSDR 0.3.4 returns "RTLSDR".
+    // Preserve the original key in the device identity used for calibration.
+    return key == "RTLSDR" || key == "rtlsdr";
+}
+
 bool inRanges(double value, const SoapySDR::RangeList& ranges) {
     // Some drivers expose no range metadata. In that case the setter is the
     // authority; its exception is surfaced to the caller.
@@ -264,7 +270,7 @@ SoapyCapabilities readCapabilities(SoapySDR::Device* device, unsigned rx) {
     result.rtlAgcSupported = !findOption(device, rx, "rtl_agc").info.key.empty();
     // librtlsdr rejects offset tuning on R82xx. The SoapyRTLSDR wrapper
     // advertises it anyway and can cache a value even when librtlsdr rejects it.
-    const bool lowIfRtl = result.driverKey == "rtlsdr"
+    const bool lowIfRtl = rtlDriver(result.driverKey)
         && (result.hardwareKey == "R820T" || result.hardwareKey == "R828D");
     result.offsetTuningSupported = !lowIfRtl && !findOption(device, rx, "offset_tune").info.key.empty();
     result.biasTeeSupported = !findOption(device, rx, "biastee").info.key.empty();
@@ -697,6 +703,7 @@ SoapySource::SoapySource(SoapySourceSettings settings) : impl_(std::make_unique<
                 throw std::runtime_error("双通道采样率或实际 LO 不一致");
             inputs.push_back(ch);
         }
+        // Leave USB transfer sizing and buffer count at the driver's defaults.
         impl_->stream = device->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CF32, inputs);
         if (impl_->stream == nullptr) throw std::runtime_error("设备未能建立 CF32 接收流");
         applyOption(device, impl_->settings, "biastee", requested.biasTee ? "true" : "false", true);

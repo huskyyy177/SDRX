@@ -21,6 +21,8 @@ struct NetworkIqStatus {
     int format = 0;
     int maxGainIndex = -1; // Unknown until DEVICE_INFO has arrived.
     std::uint64_t lostPackets = 0;
+    std::uint64_t acceptedPackets = 0;
+    bool hasSequence = false;
     TuneStatus tune{true,true,false};
 };
 
@@ -52,7 +54,8 @@ private:
     void runSpyServer();
     void runRfspace();
     void fail(const std::string& message);
-    void publish(const cf32* samples, std::size_t count, std::uint64_t center,std::uint64_t version,SampleGap gap={},double settlingMs=0);
+    void publish(const cf32* samples, std::size_t count, std::uint64_t center, std::uint64_t version,
+                 SampleGap gap, double settlingMs, std::uint32_t sequence);
     void discard(std::size_t count);
 
     const bool spy_;

@@ -6,7 +6,7 @@
 #include "core/IqHistory.h"
 #include "core/SampleBroadcast.h"
 #include "core/SoapySource.h"
-#include "core/SpscRingBuffer.h"
+#include "core/IqBlockPool.h"
 #include "core/WavRecorder.h"
 #include "core/Vfo.h"
 #include "radio/NativeChannel.h"
@@ -29,6 +29,7 @@
 
 namespace sdrx {
 
+namespace audio { class AudioStream; }
 class VstEffect;
 class BurstCapture;
 class IqTrigger;
@@ -47,6 +48,7 @@ struct EngineStats {
     std::int64_t lastBlockUtcMs=0; // Host receipt time, distinct from capture UTC.
     std::string lastLossReason;
     LatencyStats fftPublication, presentation;
+    FrameCadence spectrumCadence;
     FftResources fftResources;
     unsigned fftWorkers=0;
     std::size_t idleSpectrumBytes=0;
@@ -74,7 +76,7 @@ struct EngineStats {
     double dspLoadPercent = 0.0;
     double fftLoadPercent = 0.0;
     double fftFps = 0.0;
-    int bankChannels = 0;
+    int bankChannels = 0, bankBins = 0, bankOversampling = 0;
     bool gpuFft = false;
     int displayGuard = 0;
     double iqPrerollSeconds = 0, audioPrerollSeconds = 0;
@@ -120,8 +122,15 @@ public:
     bool setNativeChannel(int id, std::shared_ptr<radio::NativeChannel> module);
     std::shared_ptr<radio::NativeChannel> nativeChannel(int id) const;
     void setBroadcast(std::shared_ptr<ReceiverBroadcast> feeds) { feeds_ = std::move(feeds); } // stopped engine only
+    // Both endpoints are attached while stopped. Their subscriptions can then
+    // start, change or stop independently of the DSP and playback threads.
+    void setAudioAnalysis(std::shared_ptr<audio::AudioStream> port,
+                          std::shared_ptr<audio::AudioStream> capture = {}) {
+        analysis_ = std::move(port);
+        capture_ = std::move(capture);
+    }
     void setFrameCallback(FrameCallback callback);
-    void requestProbe(int id, unsigned mask, ProbeTap integrate = ProbeTap::Off);
+    void requestProbe(int id, unsigned mask, ProbeTap integrate = ProbeTap::Off, ZoomSettings zoom = {});
     ProbeReading takeProbe(int id, ProbeTap tap);
     void setPrimaryMix(double weight, double pan) { channels_[0]->weight = weight; channels_[0]->pan = pan; }
     void setDemodParams(const DemodParams& params);
@@ -197,7 +206,7 @@ private:
     void spectrumLoop(std::stop_token stop);
     double measuredFftFps() const;
     friend struct ReceiverTestAccess;
-    void feedSpectrum(const cf32* samples, std::size_t count, double rate, const RfBlockState& rf,std::int64_t inputNs);
+    void feedSpectrum(const IqBlockPool::Block& samples, double rate, const RfBlockState& rf,std::int64_t inputNs);
     void resetSpectrumInput();
     void invalidateRfHistory(Gap cause=Gap::Reconfigure); // caller holds sourceMutex_
     void resetRfConsumers(); // producer-side queues, never reset the live SPSC read head
@@ -214,6 +223,7 @@ private:
     void noteLoss(unsigned reason);
     std::unique_ptr<ISampleSource> source_;
     std::shared_ptr<ReceiverBroadcast> feeds_;
+    std::shared_ptr<audio::AudioStream> analysis_, capture_;
     IqCorrection iqCorrection_;
     IqHistory history_;
     std::shared_ptr<BurstCapture> burstCapture_;
@@ -223,7 +233,7 @@ private:
     std::atomic_uint preSeconds_{0};
     AudioRoute preRoute_=AudioRoute::Mix;
     std::atomic<double> iqPrefixSeconds_{0}, audioPrefixSeconds_{0};
-    std::atomic_int bankChannels_{0};
+    std::atomic_int bankChannels_{0}, bankBins_{0}, bankOversampling_{0};
     std::atomic_bool gpuFft_{false},calibrationHold_{false},adcOverload_{false};
     std::atomic_int displayGuard_{0};
     std::atomic<double> historySeconds_{0};
@@ -238,6 +248,8 @@ private:
         // Pair its parameters with the minimum admissible source version.
         std::mutex control;
         std::uint64_t acceptFrom=0, moduleFrom=0;
+        // Audio processing edits split measurement windows without resetting RF.
+        unsigned audioRevision = 0; // Protected by control
         std::atomic<unsigned> revision{1}, published{0};
         bool current() const { return enabled && published.load()==revision.load(); }
         // These buffers and the applied revision belong exclusively to the DSP worker.
@@ -267,13 +279,15 @@ private:
         RfBlockState rf;
         double rate;
         std::uint64_t version, first;
-        std::size_t count;
         bool clipped=false;
         std::int64_t inputNs=0;
     };
-    // The descriptor is the publication fence for the complete IQ run.
-    SpscRingBuffer<cf32> ring_{std::size_t{1} << 18};
-    SpscRingBuffer<DspBlock> blocks_{2048};
+    // Keep the two existing sample budgets. Each consumer can also pin
+    // one partially consumed page and one current read outside its quota.
+    // Declare the pool first so it outlives the two queues and workers.
+    static constexpr std::size_t dspPages=24, spectrumPages=88;
+    IqBlockPool iqBlocks_{dspPages+spectrumPages+6};
+    IqBlockQueue<DspBlock> blocks_{std::size_t{1} << 18,2048,dspPages};
     SampleGap pendingRfGap_;
     std::atomic<std::uint64_t> rfRevision_{0}, dspVersion_{0}, rfBarrier_{0}, appliedRf_{0};
     std::atomic<std::uint64_t> staleIq_{0}, dspResets_{0}, iqGaps_{0};
@@ -292,8 +306,7 @@ private:
     std::mutex spectrumMutex_;
     std::condition_variable_any spectrumWake_;
     SpectrumConfig spectrumConfig_;
-    SpscRingBuffer<cf32> spectrumInput_{std::size_t{1} << 20};
-    InputMarks spectrumMarks_;
+    IqBlockQueue<std::int64_t> spectrumInput_{std::size_t{1} << 20,8192,spectrumPages};
     double spectrumRate_ = 0.0;
     double spectrumCenter_ = 0.0;
     std::uint64_t spectrumRevision_ = 0;

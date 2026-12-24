@@ -13,8 +13,8 @@ PARTICULAR PURPOSE. See the [GNU General Public License](LICENSE) for details.
 
 ## Source for this build
 
-[SDRX 2.0.0 source and build scripts](https://github.com/huskyyy177/SDRX/tree/v2.0.0)
-are available alongside the [Windows release](https://github.com/huskyyy177/SDRX/releases/tag/v2.0.0).
+The local SDRX 2.2.0 build includes changes to the host. Its matching source
+and build scripts are in the accompanying `SDRX-2.2.0-source.zip`.
 See [Build and test](README.md#build-and-test) for the host, [component notes](CODECS.md)
 for optional adapters, and the build manifest in the source tree for library versions.
 
@@ -27,7 +27,7 @@ can be rebuilt and replaced in the application directory.
 
 ## Third-party source materials
 
-Download [SDRX-2.0.0-third-party-sources.zip](https://github.com/huskyyy177/SDRX/releases/download/v2.0.0/SDRX-2.0.0-third-party-sources.zip) from the same release as the Windows ZIP. The archive includes source distributions, component notices, the SoapyRTLSDR modification, the adapters' build scripts and the vcpkg port recipes used for this release. The separately downloadable [SDRX source tree](https://github.com/huskyyy177/SDRX/archive/refs/tags/v2.0.0.zip) contains the complete host and its own tools. Keep these materials and the original notices available when redistributing the build.
+The host retains the [existing third-party source materials](https://github.com/huskyyy177/SDRX/releases/download/v2.0.0/SDRX-2.0.0-third-party-sources.zip). The local copy is named `SDRX-2.2.0-third-party-sources.zip`. It includes source distributions, component notices, the SoapyRTLSDR modification, the adapters' build scripts and the vcpkg port recipes. Keep these materials, the matching host sources and the original notices available when redistributing the build.
 
 - The host uses the single-precision threaded FFTW 3.3.11 port. The DAB helper uses a separate FFTW 3.3.10 build. See `licenses/fftw3` and `licenses/dab` in the runtime.
 - The Qt 6.8.3 libraries and FFmpeg 7.1 are dynamically loaded or linked. Their source archives and license texts accompany this build. Users may replace the shared libraries with compatible modified builds and debug those modifications. Use the same Qt ABI and compiler architecture, and replace a module's plugins and QML imports together with its DLLs.

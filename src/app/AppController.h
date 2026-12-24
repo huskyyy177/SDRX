@@ -7,6 +7,8 @@
 #include "core/AorIqSource.h"
 #include "dsp/SpectrumFrameCoalescer.h"
 #include "dsp/SpectrumDensity.h"
+#include "dsp/VectorAnalyzer.h"
+#include "dsp/OfdmAnalyzer.h"
 #include "plugin/PluginManager.h"
 #include "app/ScanPolicy.h"
 #include "core/SerialPort.h"
@@ -39,6 +41,8 @@
 
 namespace sdrx {
 class SpectrumItem;
+class AudioAnalyzerModel;
+class SpectrumMonitor;
 class CatSerial;
 class RigControl;
 struct RigReceiver;
@@ -67,6 +71,8 @@ class AppController : public QObject {
     Q_PROPERTY(QString satelliteCatalogStatus READ satelliteCatalogStatus NOTIFY satelliteCatalogChanged)
     Q_PROPERTY(bool satelliteCatalogBusy READ satelliteCatalogBusy NOTIFY satelliteCatalogChanged)
     Q_PROPERTY(QObject* nearby READ nearbyStations CONSTANT)
+    Q_PROPERTY(QObject* audioAnalyzer READ audioAnalyzer CONSTANT)
+    Q_PROPERTY(QObject* spectrumMonitor READ spectrumMonitor CONSTANT)
     Q_PROPERTY(QString scheduleStatus READ scheduleStatus NOTIFY bandPlanChanged)
     Q_PROPERTY(QString overview READ overview NOTIFY overviewChanged)
     Q_PROPERTY(QVariantMap burstCapture READ burstCapture NOTIFY statsChanged)
@@ -161,6 +167,7 @@ class AppController : public QObject {
     Q_PROPERTY(bool rdsSynced READ rdsSynced NOTIFY statsChanged)
     Q_PROPERTY(QString signalSuggestion READ signalSuggestion NOTIFY statsChanged)
     Q_PROPERTY(double fftFps READ fftFps NOTIFY statsChanged)
+    Q_PROPERTY(double spectrumFps READ spectrumFps NOTIFY statsChanged)
     Q_PROPERTY(double dspLoad READ dspLoad NOTIFY statsChanged)
     Q_PROPERTY(double fftLoad READ fftLoad NOTIFY statsChanged)
     Q_PROPERTY(double ringFill READ ringFill NOTIFY statsChanged)
@@ -249,11 +256,20 @@ public:
     Q_INVOKABLE void fetchAptOrbit(unsigned norad, const QString& utc);
     Q_INVOKABLE void fetchDownlinks(unsigned norad);
     NearbyStations* nearbyStations() const { return nearby_; }
+    QObject* audioAnalyzer() const;
+    QObject* spectrumMonitor() const;
     QString scheduleStatus() const { return scheduleStatus_; }
     QString overview() const { return overview_; }
     QVariantMap burstCapture() const;
     Q_INVOKABLE QVariantMap frozenTiming() const;
     Q_INVOKABLE QVariantMap sliceProbe(bool freeze,bool fsk,double threshold,double baud);
+    Q_INVOKABLE void configureZoom(double offset, double span, double rbw, double vbw, int detector, int measurement=0);
+    Q_INVOKABLE void configureVector(int mode, double baud, bool equalize);
+    Q_INVOKABLE void configureOfdm(int useful,int divisor,int lag);
+    Q_INVOKABLE void holdInstrument(bool hold);
+    Q_INVOKABLE bool exportInstrument(const QUrl& path) const;
+    Q_INVOKABLE QVariantMap bitErrors(const QString& received,const QString& known,int frameBits) const;
+    Q_INVOKABLE QVariantMap matchVector(const QString& known,int training,int frameBits) const;
     bool bankActive() const { return bankJob_.isRunning(); }
     QString bankStatus() const { return bankStatus_; }
     Q_PROPERTY(QString trunkStatus READ trunkStatus NOTIFY statsChanged)
@@ -362,6 +378,7 @@ public:
     bool rdsSynced() const { return lastStats_.rds.synced; }
     QString signalSuggestion() const;
     double fftFps() const { return lastStats_.fftFps; }
+    double spectrumFps() const { return lastStats_.spectrumCadence.fps; }
     double dspLoad() const { return lastStats_.dspLoadPercent; }
     double fftLoad() const { return lastStats_.fftLoadPercent; }
     double ringFill() const { return lastStats_.ringFillPercent; }
@@ -561,6 +578,7 @@ public:
     void setFreeTuning(bool value);
 
     Q_INVOKABLE void attachSpectrumItem(QObject* item);
+    Q_INVOKABLE void attachWorkbenchWindow(QObject* window) { workbenchWindow_ = window; }
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void toggleRunning();
@@ -600,7 +618,8 @@ public:
     Q_INVOKABLE void saveNow();
     Q_INVOKABLE void copyDiagnostics();
     QVariantMap receiverCheck() const;
-    Q_INVOKABLE QVariantMap densityMeasurement(bool enabled, double threshold, double mask, double seconds, bool reset);
+    Q_INVOKABLE QVariantMap densityMeasurement(bool enabled, double threshold, double mask, double seconds, bool reset,
+                                               double spacing=0, double adjacentWidth=0);
     Q_INVOKABLE bool saveReceiverCheck(const QUrl& file) const;
     Q_INVOKABLE void copyReceiverCheck() const;
     Q_INVOKABLE void openConfigFolder();
@@ -765,6 +784,9 @@ private:
     void stopSnrLog();
     void recordSnr(const ProbeReading& reading, const ProbeSpectrum& spectrum);
     void updateProbeDisplay(const ProbeReading& reading, const ProbeSpectrum& spectrum);
+    void renderZoom();
+    void updateVector(ProbeReading reading);
+    void updateOfdm(ProbeReading reading);
     void refreshDiagnostics();
     void loadPlugins();
     void handleFrame(const std::shared_ptr<const SpectrumFrame>& frame);
@@ -861,9 +883,12 @@ private:
     bool pluginScanBusy_=false;
     std::shared_ptr<ReceiverBroadcast> feeds_ = std::make_shared<ReceiverBroadcast>();
     UdpMonitor udpMonitor_;
+    AudioAnalyzerModel* audioAnalyzer_ = nullptr;
+    SpectrumMonitor* spectrumMonitor_ = nullptr;
     const std::uint64_t receiverId_=newReceiverId();
     std::unique_ptr<ReceiverEngine> engine_;
     QPointer<SpectrumItem> spectrumItem_;
+    QPointer<QObject> workbenchWindow_;
     QTimer statsTimer_, saveTimer_, diagnosticsTimer_, spectrumTimer_, scanTimer_;
     QTimer probeTimer_, retryTimer_;
     bool reconnectWanted_=false;
@@ -877,6 +902,17 @@ private:
     ProbeTransform probeFft_{ChannelProbe::fftSize}, fineFft_{ChannelProbe::fineSize};
     QVariantMap probeFrame_;
     ProbeReading sliceLatest_,sliceFrozen_;
+    ZoomSettings zoomSettings_;
+    ZoomSpectrum zoomSpectrum_;
+    ZoomTrace zoomTrace_;
+    ProbeReading zoomReading_;
+    VectorSettings vectorSettings_;
+    VectorResult vectorResult_;
+    OfdmSettings ofdmSettings_;
+    OfdmResult ofdmResult_;
+    bool ofdmBusy_=false;
+    bool vectorBusy_=false, instrumentHold_=false;
+    std::uint64_t instrumentRevision_=0;
     struct PowerBlock { double energy, count; };
     std::deque<PowerBlock> integration_;
     double integratedEnergy_ = 0, integratedCount_ = 0;

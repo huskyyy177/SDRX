@@ -56,6 +56,8 @@ QVariantMap AppController::receiverCheck() const {
         {"samples",qulonglong(stats.samplesRead)},{"sourceOverflows",qulonglong(stats.sourceOverflows)},
         {"lostSamples",qulonglong(stats.samplesDropped)},{"gaps",qulonglong(stats.iqGapCount)},
         {"displayLost",qulonglong(stats.spectrumQueueDropped)},{"windowsSkipped",qulonglong(stats.skippedFftWindows)},
+        {"fftFps",stats.fftFps},{"spectrumFps",stats.spectrumCadence.fps},{"displayGuard",stats.displayGuard},
+        {"frameGapP95Ms",stats.spectrumCadence.gapP95Ms},{"frameGapMaxMs",stats.spectrumCadence.gapMaxMs},
         {"mixLost",qulonglong(stats.mixDroppedFrames)},{"monitorUnderruns",qulonglong(stats.audioUnderruns)},
         {"iqWriteLost",qulonglong(stats.iqProgress.droppedFrames)},{"audioWriteLost",qulonglong(stats.audioProgress.droppedFrames)},
         {"lastBlockAgeMs",stats.lastBlockAgeMs},{"tunePending",stats.tuning.pending},{"estimated",stats.tuning.estimated}};

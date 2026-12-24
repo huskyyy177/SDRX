@@ -1,6 +1,8 @@
 #include "app/UiText.h"
 #include <set>
 #include "app/AppController.h"
+#include "app/AudioAnalyzerModel.h"
+#include "app/SpectrumMonitor.h"
 #include <QTimeZone>
 #include "app/RigControl.h"
 #include "radio/Rotator.h"
@@ -50,8 +52,15 @@ QString levelTag(int level) {
     return QString::fromLatin1(tags[std::clamp(level, 0, 6)]);
 }
 }
+QObject* AppController::audioAnalyzer() const { return audioAnalyzer_; }
+QObject* AppController::spectrumMonitor() const { return spectrumMonitor_; }
+
 AppController::AppController(QString configDirectory, QString logDirectory, QObject* parent, bool enableAudio)
     : QObject(parent), configDirectory_(std::move(configDirectory)), logDirectory_(std::move(logDirectory)), enableAudio_(enableAudio) {
+    audioAnalyzer_ = new AudioAnalyzerModel(this);
+    spectrumMonitor_ = new SpectrumMonitor(configDirectory_,this);
+    connect(this,&AppController::runningChanged,this,[this]{if (!running_) spectrumMonitor_->stop();});
+    connect(this, &AppController::runningChanged, this, [this] { audioAnalyzer_->setRunning(running_); });
     configPath_ = QDir(configDirectory_).filePath(QStringLiteral("config.toml"));
     logPath_ = qstr(Log::logFilePath());
     loadConfig();
@@ -310,6 +319,7 @@ void AppController::loadPlugins() {
     pluginSummary_ = uiText(pluginManager_.summary().c_str());
 }
 void AppController::destroyEngine() {
+    spectrumMonitor_->stop();
     cancelDual();
     stopTrigger();
     rdsAf_ = {};
@@ -328,6 +338,7 @@ void AppController::destroyEngine() {
     clearProbeReading();
     ++engineGeneration_;
     density_.store({});
+    audioAnalyzer_->setRunning(false);
     if (engine_) { engine_->stop(); engine_.reset(); }
     frameCoalescer_.reset();
     if (spectrumItem_) spectrumItem_->clearHistory();
@@ -414,6 +425,7 @@ void AppController::createEngine() {
         const auto spectrum = spectrumConfig();
         engine_ = std::make_unique<ReceiverEngine>(std::move(source), spectrum, demodParamsFromConfig(), &pluginManager_, receiverId_);
         engine_->setBroadcast(feeds_);
+        engine_->setAudioAnalysis(audioAnalyzer_->stream(), audioAnalyzer_->captureStream());
         for (int id = -1; id < kMaxVfos; ++id) engine_->setAudioEffect(audioEffects_[id + 1], id);
         engine_->setAudioDevice(config_.audio.output_id);
         for (int id=0;id<kMaxVfos;++id) engine_->setVfoOutput(id,config_.audio.vfoOutputs[id]);
@@ -1162,6 +1174,7 @@ QString AppController::formatFrequency(double hz) const {
     return QString::number(hz, 'f', 0) + " Hz";
 }
 void AppController::postFrame(SpectrumFrameLease frame, std::uint64_t generation) {
+    if (spectrumMonitor_->enabled()) spectrumMonitor_->observe(*frame);
     if (auto density=density_.load(std::memory_order_relaxed)) density->observe(*frame);
     if (shuttingDown_.load(std::memory_order_relaxed) || !frameCoalescer_.push(std::move(frame))) return;
     QMetaObject::invokeMethod(this, [this, generation]() {
@@ -1294,7 +1307,8 @@ void AppController::refreshDiagnostics() {
     }
     lines << uiText("频谱积压跳过 %1 个 FFT 窗口").arg(lastStats_.skippedFftWindows);
     lines << statsText_ << uiText("SIMD：%1 · CPU逻辑核 %2").arg(lastStats_.avx2 ? QStringLiteral("AVX2") : uiText("标量")).arg(QThread::idealThreadCount());
-    if (lastStats_.bankChannels) lines << uiText("共享多相分信道：%1 路 VFO").arg(lastStats_.bankChannels);
+    if (lastStats_.bankChannels) lines << uiText("共享多相分信道：%1 路 VFO").arg(lastStats_.bankChannels)
+        + QStringLiteral(" · %1 bins · %2×").arg(lastStats_.bankBins).arg(lastStats_.bankOversampling);
     lines << QStringLiteral("FFT · %1").arg(!lastStats_.running ? uiText("接收未运行")
         : lastStats_.gpuFft ? QStringLiteral("NVIDIA cuFFT") : QStringLiteral("CPU FFTW3f"));
     const bool fmMode = config_.demod.mode == "NFM" || config_.demod.mode == "WFM";

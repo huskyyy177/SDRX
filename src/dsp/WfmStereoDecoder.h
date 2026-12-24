@@ -4,6 +4,7 @@
 #include "dsp/ChannelPair.h"
 #include "dsp/Resampler.h"
 #include <cstddef>
+#include <span>
 #include <vector>
 
 namespace sdrx {
@@ -15,7 +16,8 @@ class WfmStereoDecoder {
 public:
     explicit WfmStereoDecoder(double sampleRate);
     void process(const float* multiplex, std::size_t count, std::vector<float>& interleaved,
-                 bool stereoEnabled = true, bool deemphasis = true, double deemphasisUs = 75.0);
+                 bool stereoEnabled = true, bool deemphasis = true, double deemphasisUs = 75.0,
+                 std::span<float> beforeDeemphasis = {});
     void reset();
     bool locked() const { return locked_; }
     double blend() const { return blend_; }

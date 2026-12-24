@@ -1,4 +1,8 @@
 #include "core/ReceiverEngine.h"
+#include "analysis/AnalysisEngine.h"
+#include "audio/AudioStreamBus.h"
+#include "audio/AudioClip.h"
+#include "audio/TapRecorder.h"
 #include "core/StreamSequence.h"
 #include "core/BurstCapture.h"
 #include <random>
@@ -1000,6 +1004,41 @@ TEST_CASE("Source markers identify only the samples actually consumed","[timing]
     times.reset();CHECK(times.stats().samples==0);
 }
 
+TEST_CASE("Spectrum cadence uses recent unique swaps across millisecond rollover","[timing][cadence]") {
+    LatencyWindow swaps;
+    constexpr std::int64_t start = (std::int64_t(UINT32_MAX) - 25) * 1000000;
+    for (int ms : {-3000, 0, 16, 33, 50, 67, 100})
+        swaps.observe(start + ms * 1000000LL - 1000, start + ms * 1000000LL);
+    auto active = swaps.recentCadence(start + 105000000);
+    CHECK(active.fps == 50);
+    CHECK(active.gapP95Ms == 33);
+    CHECK(active.gapMaxMs == 33);
+    CHECK(swaps.recentCadence(start + 2200000000LL).fps == 0);
+    swaps.reset();
+    for (int i = 0; i < 600; ++i) swaps.observe(1, start + i * 5000000LL);
+    const auto full = swaps.recentCadence(start + 3000000000LL);
+    CHECK(full.fps == 200);
+    CHECK(full.gapMaxMs == 5);
+}
+
+TEST_CASE("An idle spectrum resumes without counting the previous session or stale redraws","[timing][cadence-resume]") {
+    SpectrumTiming timing;
+    const auto now = monotonicNs();
+    timing.presented.observe(1, now - 4000000000LL);
+    timing.presented.observe(1, now - 3000000000LL);
+    timing.swapped(now);
+    timing.swapped(now);
+    timing.swapped(now - 1);
+    CHECK(timing.presented.stats().total == 3);
+    CHECK(timing.presented.recentCadence().fps == 0);
+    const auto resume = monotonicNs() + 3000000000LL;
+    timing.presented.observe(resume, resume + 17000000);
+    timing.presented.observe(resume, resume + 34000000);
+    const auto active = timing.presented.recentCadence(resume + 34000000);
+    CHECK(active.gapMaxMs == 17);
+    CHECK(active.fps == 1000. / 17.);
+}
+
 TEST_CASE("Receiver sessions keep clocks, queues and rendered frames independent","[timing][engine]") {
     SpectrumConfig config;config.fftSize=4096;config.gpuFft=false;
     ReceiverEngine a(std::make_unique<DemoSource>(DemoMode::AmTone,240000,true),config,{},nullptr);
@@ -1056,3 +1095,239 @@ TEST_CASE("Idle FFT frame accounting follows actual allocations across receivers
     }
     CHECK(SpectrumFramePool::idleBytes()==initial);
 }
+
+TEST_CASE("Demodulator exposes detector, post-filter and AGC without changing playback", "[audio][engine]") {
+    DemodParams p;
+    p.offsetHz = 0;
+    p.squelchEnabled = false;
+    p.audioFilter = true;
+    p.audioHighpassHz = 100;
+    p.audioLowpassHz = 1000;
+    p.deemphasis = false;
+    p.agc = true;
+    Demodulator probed(240000, p), plain(240000, p);
+    std::vector<cf32> iq(4093);
+    std::vector<float> a(2048), b(2048), c(2048), reference, out;
+    AudioTaps taps{a,b,c};
+    double phase = 0, detector = 0, filtered = 0, controlled = 0;
+    for (int block = 0; block < 40; ++block) {
+        for (std::size_t k = 0; k < iq.size(); ++k) {
+            phase += kTwoPi*1800./240000.*std::sin(kTwoPi*3000.*(k+block*iq.size())/240000.);
+            iq[k] = std::polar(.3f, float(phase));
+        }
+        // Attach after a fractional resampling block, detach and attach again.
+        const bool active = block >= 2 && block != 13;
+        probed.processStereo(iq.data(), iq.size(), out, p, active ? &taps : nullptr);
+        plain.processStereo(iq.data(), iq.size(), reference, p);
+        REQUIRE(out == reference);
+        if (!active) continue;
+        REQUIRE(taps.valid);
+        REQUIRE(taps.samples == out.size());
+        REQUIRE(std::equal(out.begin(),out.end(),c.begin()));
+        if (block < 25) continue;
+        for (std::size_t k = 0; k < out.size(); ++k) {
+            detector += a[k]*a[k];
+            filtered += b[k]*b[k];
+            controlled += c[k]*c[k];
+        }
+    }
+    CHECK(detector > 6*filtered);
+    CHECK(filtered > 1.);
+    CHECK(std::abs(controlled-filtered) > .2*filtered);
+}
+
+TEST_CASE("A full analysis queue does not change listener, recording or network gain", "[audio][engine]") {
+    audio::AudioStream port(1);
+    port.subscribe({audio::Tap::Monitor});
+    AudioStreamBus bus(&port);
+    std::vector<float> mix(2048, .25f), vfo(2048, .5f);
+    unsigned records=0, packets=0, writes=0;
+    for (int i = 0; i < 10; ++i) {
+        bus.begin(false);
+        bus.channel(0, vfo, false, false);
+        bus.publish(mix, AudioRoute::A, .5f, 1.f, false, false,
+            [&](const AudioStreamBus& block) {
+                ++records;
+                REQUIRE(block.route(AudioRoute::Mix).back() == .25f);
+                REQUIRE(block.route(AudioRoute::A).back() == .5f);
+            },
+            [&](AudioStreamBus::Pcm block) { ++packets; REQUIRE(block.back() == .5f); },
+            [&](AudioStreamBus::Pcm block) {
+                ++writes;
+                REQUIRE(block.back() == .25f);
+                REQUIRE(block[block.size()-2] == 0.f);
+            });
+    }
+    CHECK(records == 10);
+    CHECK(packets == 10);
+    CHECK(writes == 10);
+    CHECK(port.droppedFrames() == 10240-256);
+    audio::Packet p;
+    REQUIRE(port.read(p));
+    CHECK(p.signal.back().left == 0);
+    CHECK(p.signal.back().right == .25f);
+    port.subscribe({audio::Tap::Monitor, audio::Tap::Gain});
+    bus.begin(false);
+    auto* taps = bus.tapsFor(0);
+    REQUIRE(taps);
+    taps->samples = mix.size();
+    taps->valid = true;
+    bus.channel(0, vfo, false, false);
+    bus.channel(1, vfo, false, false);
+    auto ignore = [](auto&&) {};
+    bus.publish(mix, AudioRoute::Mix, 1, 0, false, false, ignore, ignore, ignore);
+    REQUIRE(port.read(p));
+    CHECK(p.boundary == audio::Boundary::Unaligned);
+    CHECK(p.frames == 0);
+}
+
+TEST_CASE("Live WFM taps work with muted monitor and no sound card, WAV and network remain independent", "[audio][engine]") {
+    EngineTemp folder;
+    auto stream = std::make_shared<audio::AudioStream>();
+    auto feeds = std::make_shared<ReceiverBroadcast>();
+    auto network = feeds->audio.subscribe();
+    DemodParams p;
+    p.mode = DemodMode::Wfm;
+    p.offsetHz = 0;
+    p.bandwidthHz = 150000;
+    p.volume = 0;
+    p.squelchEnabled = false;
+    ReceiverEngine receiver(std::make_unique<DemoSource>(DemoMode::WfmTone,480000,true), {}, p, nullptr);
+    receiver.setAudioAnalysis(stream);
+    receiver.setBroadcast(feeds);
+    audio::AnalysisWorker worker(stream);
+    audio::Settings config;
+    config.input = {audio::Tap::Gain, audio::Tap::Demodulated, 0};
+    config.averages = 2;
+    worker.start(config);
+    REQUIRE(receiver.start(false));
+    REQUIRE(receiver.startAudioRecording(folder.path("monitor.wav")));
+    audio::FramePtr frame;
+    REQUIRE(waitUntil([&]{
+        frame = worker.take().latest;
+        return frame && frame->end > 35000 && std::abs(frame->peakHz-700) < 1.;
+    }));
+    REQUIRE(frame->reference.size() == frame->spectrum.size());
+    CHECK(frame->relativeDb < -.15);
+    CHECK(frame->levels.left.rmsDb > -20);
+    CHECK(frame->levels.right.rmsDb > -20);
+    CHECK(std::abs(frame->levels.correlation) < .1);
+    config.input = {audio::Tap::Monitor};
+    worker.start(config);
+    REQUIRE(waitUntil([&]{ frame = worker.take().latest; return bool(frame); }));
+    CHECK(frame->levels.left.peakDb < -180.);
+    worker.stop();
+    CHECK_FALSE(stream->subscription());
+    const auto before = receiver.stats().audioRecordingBytes;
+    REQUIRE(waitUntil([&]{ return receiver.stats().audioRecordingBytes > before; }));
+    std::uint64_t skipped = 0;
+    const auto block = network->read(std::chrono::milliseconds(100), skipped);
+    REQUIRE(block);
+    CHECK(block->rate == 48000.);
+    CHECK(std::any_of(block->pairs.begin(),block->pairs.end(),[](float v){return std::abs(v)>.1f;}));
+    receiver.stop();
+    REQUIRE(std::filesystem::file_size(folder.path("monitor.wav")) > 10000);
+}
+
+TEST_CASE("A long tap take stays on its VFO across display changes and closes at a filter edit", "[tap-capture]") {
+    using namespace audio;
+    EngineTemp folder;
+    TapRecorder take;
+    AudioStream display;
+    AudioStreamBus bus(&display,take.stream().get());
+    const auto path = folder.path("fixed-vfo.wav");
+    REQUIRE(take.start(path,false,{Tap::Filtered,Tap::Off,1}));
+    display.subscribe({Tap::Gain,Tap::Demodulated,0});
+    constexpr unsigned frames = 960;
+    std::array<float,2*frames> mix{};
+    const auto ignore = [](auto&&) {};
+    for (unsigned block=0; block<=2300; ++block) {
+        if (block==760) display.subscribe({Tap::Gain,Tap::Filtered,1});
+        if (block==1530) display.unsubscribe();
+        bus.begin(false);
+        for (int id=0; id<2; ++id) {
+            if (auto* t=bus.tapsFor(id)) {
+                t->samples=mix.size();
+                t->valid=true;
+                std::fill(t->demodulated.begin(),t->demodulated.end(),-.25f);
+                std::fill(t->gain.begin(),t->gain.end(),.125f);
+                std::fill(t->filtered.begin(),t->filtered.end(),id ? .5f : 0.f);
+            }
+            bus.channel(id,mix,false,false,block==2300 && id==1);
+        }
+        bus.publish(mix,AudioRoute::Mix,1,0,false,false,ignore,ignore,ignore);
+        Packet p;
+        if (block < 1530) {
+            if (block==0 || block==760) {
+                REQUIRE(display.read(p));
+                CHECK(p.signal.front().left==.125f);
+                CHECK(p.reference.front().right==(block==0 ? -.25f : .5f));
+            }
+            while (display.read(p)) {}
+        }
+        // Simulate 46 seconds of sample time, bounded by the disk worker.
+        if ((block+1)%48==0)
+            REQUIRE(waitUntil([&]{return take.frames()>=(block+1)*frames;}));
+    }
+    REQUIRE(waitUntil([&]{return take.state()==TapRecorder::State::Done;}));
+    const auto result=take.take();
+    REQUIRE(result.error.empty());
+    CHECK(result.endedBy==Boundary::Route);
+    CHECK(take.frames()==46*48000);
+    const auto size=std::filesystem::file_size(path);
+    CHECK(size==96+4*take.frames());
+    std::ifstream input(path,std::ios::binary);
+    input.seekg(96);
+    std::array<std::int16_t,960> data{};
+    bool correct=true;
+    while (input.read(reinterpret_cast<char*>(data.data()),sizeof(data)))
+        correct &= std::all_of(data.begin(),data.end(),[](auto v){return v==16384;});
+    CHECK(correct);
+    CHECK(input.eof());
+    input.close();
+    REQUIRE(take.start(path,false,{Tap::Monitor}));
+    REQUIRE(waitUntil([&]{return take.state()==TapRecorder::State::Done;}));
+    CHECK_FALSE(take.take().error.empty());
+    CHECK(std::filesystem::file_size(path)==size);
+}
+
+TEST_CASE("A destination created during FLAC recording leaves both files intact", "[audio-finalize]") {
+    EngineTemp folder;
+    TapRecorder take;
+    const auto path = folder.path("collision.flac");
+    const auto recovery = folder.path("collision.flac.partial.wav");
+    REQUIRE(take.start(path,true,{audio::Tap::Filtered}));
+    auto port = take.stream();
+    const auto input = port->subscription();
+    constexpr unsigned frames = 13111;
+    std::vector<float> pcm(2*frames,.25f);
+    port->publish(input,pcm);
+    REQUIRE(waitUntil([&]{return take.frames()==frames;}));
+    // A file dialog or another application takes the name after writing began.
+    std::ofstream(path,std::ios::binary) << "occupied";
+    take.stop();
+    REQUIRE(waitUntil([&]{return take.state()==TapRecorder::State::Done;},std::chrono::seconds(15)));
+    const auto result = take.take();
+    CHECK_FALSE(result.error.empty());
+    CHECK(result.file==recovery);
+    REQUIRE(std::filesystem::file_size(recovery)==96+4*frames);
+    std::ifstream original(path,std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(original),{})=="occupied");
+    CHECK(std::distance(std::filesystem::directory_iterator(folder.directory),std::filesystem::directory_iterator())==2);
+}
+
+#ifdef _WIN32
+TEST_CASE("A fractional second clip keeps its exact duration at 44.1 kHz in FLAC", "[.windows-flac][audio-finalize]") {
+    std::vector<audio::Stereo> pcm(24013);
+    for (std::size_t i=0; i<pcm.size(); ++i) {
+        const auto v = float(.25*std::sin(kTwoPi*880*i/48000.));
+        pcm[i] = {v,-v};
+    }
+    const auto bytes=encodeAudioClip(pcm,44100,true);
+    REQUIRE(bytes.size()>42);
+    std::uint64_t info = 0;
+    for (int i=18;i<26;++i) info=(info<<8)|bytes[i];
+    CHECK((info>>44)==44100);
+    CHECK((info&0xfffffffffull)==22062);
+}
+#endif

@@ -1,9 +1,9 @@
 @echo off
 setlocal
 set "SDRX_EXE=%~dp0build\bin\Release\sdrx.exe"
-if not exist "%SDRX_EXE%" set "SDRX_EXE=%~dp0out\SDRX-2.0.0-x64-portable\sdrx.exe"
-if not exist "%SDRX_EXE%" if exist "%~dp0release\SDRX-2.0.0-x64-portable.zip" (
-    explorer.exe /select,"%~dp0release\SDRX-2.0.0-x64-portable.zip"
+if not exist "%SDRX_EXE%" set "SDRX_EXE=%~dp0out\SDRX-2.2.0-x64-portable\sdrx.exe"
+if not exist "%SDRX_EXE%" if exist "%~dp0release\SDRX-2.2.0-x64-portable.zip" (
+    explorer.exe /select,"%~dp0release\SDRX-2.2.0-x64-portable.zip"
     exit /b 0
 )
 if not exist "%SDRX_EXE%" set "SDRX_EXE=%LOCALAPPDATA%\Programs\SDRX\sdrx.exe"

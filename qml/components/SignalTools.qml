@@ -4,9 +4,18 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import SDRX 1.0
 
-Dialog {
+WorkspaceWindow {
     id: root
     objectName: "signalToolsDialog"
+    title: qsTranslate("SDRX", "信号工具") + "  ·  SDRX  ·  RX" + receiverSlot
+    width: Math.round(1040 * Math.min(1.18, Theme.uiScale))
+    height: Math.round(750 * Math.min(1.18, Theme.uiScale))
+    minimumWidth: 820
+    minimumHeight: 490
+    color: Theme.surface
+    readonly property bool observing: visible && visibility !== Window.Minimized
+    function open() { present(false) }
+    Shortcut { sequence: "Escape"; onActivated: root.close() }
     property int page: 0
     property bool fineEnabled: true
     property bool diagEnabled: true
@@ -24,19 +33,20 @@ Dialog {
     readonly property bool crossInput: app.analysisInput !== app.activeVfo
     readonly property string targetName: "VFO " + String.fromCharCode(65 + app.activeVfo)
     readonly property bool showPlot: page <= 5 || (page === 6 && notchPreview)
-    readonly property int tap: page === 15 ? 3 : page === 13 ? (metricSource.currentIndex===0 ? 1 : 4) : page === 12 ? 3 : page === 11 ? 3 : page === 0 ? 6 : page === 1 ? diagSource.currentIndex+1 : page === 2 ? 4 : page === 4 ? 5 : (page === 3 || (page === 6 && notchPreview)) ? (showBefore ? 2 : 3) : 0
-    readonly property var allPages: pages.concat([qsTranslate("SDRX","比特切片器"),qsTranslate("SDRX","宽带捕获"),qsTranslate("SDRX","密度与占用率"),qsTranslate("SDRX","IQ 触发")])
-    function route() { app.selectProbe(visible && (page > 1 || measuring) ? tap : 0, visible && page === 1 && measuring) }
+    readonly property int tap: page === 22 ? 9 : page === 19 ? 8 : page === 20 ? 7 : page === 15 ? 3 : page === 13 ? (metricSource.currentIndex===0 ? 1 : 4) : page === 12 ? 3 : page === 11 ? 3 : page === 0 ? 6 : page === 1 ? diagSource.currentIndex+1 : page === 2 ? 4 : page === 4 ? 5 : (page === 3 || (page === 6 && notchPreview)) ? (showBefore ? 2 : 3) : 0
+    readonly property var allPages: pages.concat([qsTranslate("SDRX","比特切片器"),qsTranslate("SDRX","宽带捕获"),qsTranslate("SDRX","密度与占用率"),qsTranslate("SDRX","IQ 触发"),qsTranslate("SDRX","局部频谱 · Zoom FFT"),qsTranslate("SDRX","矢量分析 · VSA"),qsTranslate("SDRX","频谱事件 · CFAR"),qsTranslate("SDRX","OFDM 与循环谱"),qsTranslate("SDRX","双路相干")])
+    readonly property var order: [0,19,20,22,21,23,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]
+    function route() { app.selectProbe(observing && (page > 1 || measuring) ? tap : 0, observing && page === 1 && measuring) }
     function format(v, places) { return v === undefined ? "—" : Number(v).toFixed(places) }
     function set(key, value) { message = app.setIfOption(key, value) ? "" : qsTranslate("SDRX", "参数无效，请检查范围和通带上下限。") }
-    onVisibleChanged: route()
-    onTapChanged: if (visible) route()
-    onMeasuringChanged: if (visible) route()
+    onObservingChanged: route()
+    onTapChanged: if (observing) route()
+    onMeasuringChanged: if (observing) route()
     onPageChanged: {
         message = ""
-        if (visible) route()
+        if (observing) route()
         Qt.callLater(function() {
-            const row = toolButtons.itemAt(root.page)
+            const row = toolButtons.itemAt(root.order.indexOf(root.page))
             if (!row || !toolNavigation.contentItem) return
             const list = toolNavigation.contentItem
             if (row.y < list.contentY) list.contentY = row.y
@@ -45,12 +55,6 @@ Dialog {
             scroll.contentItem.contentY = 0
         })
     }
-    modal: false; focus: true; dim: false; padding: 14
-    anchors.centerIn: Overlay.overlay
-    width: Math.min(900 * Math.min(1.18,Theme.uiScale), Overlay.overlay ? Overlay.overlay.width-32 : 900)
-    height: Math.min(670 * Math.min(1.18,Theme.uiScale), Overlay.overlay ? Overlay.overlay.height-36 : 670)
-    closePolicy: Popup.CloseOnEscape
-    background: Rectangle { color: Theme.surface; border.color: Theme.border; radius: 8 }
     component Note: Text {
         color: Theme.textMuted; font.pixelSize: Theme.bodySize; wrapMode: Text.WordWrap
         Layout.fillWidth: true; textFormat: Text.PlainText
@@ -73,12 +77,39 @@ Dialog {
             onValueModified: root.set(row.key, value)
         }
     }
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 14
+        visible: root.observing
         spacing: 10
         RowLayout {
             Layout.fillWidth: true
-            Text { text: qsTranslate("SDRX", "信号工具"); color: Theme.text; font.pixelSize: Theme.headingSize; font.bold: true }
-            Item { Layout.fillWidth: true }
+            Item {
+                Layout.fillWidth: true
+                implicitHeight: heading.implicitHeight
+                Text { id: heading; text: qsTranslate("SDRX", "信号工具"); color: Theme.text; font.pixelSize: Theme.headingSize; font.bold: true }
+                // The native frame handles system dragging and snapping.
+                // Also support the large blank area alongside the heading.
+                MouseArea {
+                    objectName: "signalToolDragArea"
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    preventStealing: true
+                    property point grabOffset
+                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                    onPressed: mouse => {
+                        const p = mapToGlobal(mouse.x, mouse.y)
+                        grabOffset = Qt.point(p.x - root.x, p.y - root.y)
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed || root.visibility !== Window.Windowed) return
+                        const p = mapToGlobal(mouse.x, mouse.y)
+                        root.x = Math.round(p.x - grabOffset.x)
+                        root.y = Math.round(p.y - grabOffset.y)
+                    }
+                    onDoubleClicked: root.visibility === Window.Maximized ? root.showNormal() : root.showMaximized()
+                }
+            }
             Text { text: app.formatFrequency(app.activeFrequency) + "   ·   " + root.modeName; color: Theme.textMuted; font.pixelSize: Theme.bodySize }
             SelectField {
                 Layout.preferredWidth: 95 * Theme.uiScale
@@ -104,16 +135,15 @@ Dialog {
                     spacing: 3
                     Repeater {
                         id: toolButtons
-                        model: root.allPages
+                        model: root.order
                         delegate: FlatButton {
-                            required property int index
-                            required property string modelData
-                            objectName: "signalToolPage" + index
+                            required property int modelData
+                            objectName: "signalToolPage" + modelData
                             Layout.fillWidth: true
-                            label: modelData
+                            label: root.allPages[modelData]
                             compact: true
-                            checked: root.page === index
-                            onClicked: root.page = index
+                            checked: root.page === modelData
+                            onClicked: root.page = modelData
                         }
                     }
                 }
@@ -141,6 +171,11 @@ Dialog {
                                 + (root.crossInput ? "    " + qsTranslate("SDRX", "操作目标 %1").arg(root.targetName) : "") : ""
                         }
                     }
+                    PairView { visible: root.page===23; Layout.fillWidth: true }
+                    OfdmView { visible: root.page===22; Layout.fillWidth: true }
+                    SpectrumEventsView { visible: root.page===21; Layout.fillWidth: true }
+                    ZoomView { visible: root.page===19; Layout.fillWidth: true }
+                    VectorView { visible: root.page===20; Layout.fillWidth: true }
                     SpectrumDensityView { visible: root.page===17; Layout.fillWidth:true }
                     TriggerView { visible: root.page===18; Layout.fillWidth:true }
                     ColumnLayout {
@@ -183,7 +218,8 @@ Dialog {
                             }
                         }
                         TextArea { Layout.fillWidth:true; Layout.maximumHeight:130; readOnly:true; selectByMouse:true; wrapMode:TextEdit.WrapAnywhere; font.family:Theme.fontMono; text:slicer.frame.bits||"" }
-                        FlatButton {label:qsTranslate("SDRX","设为对比帧");enabled:!!slicer.frame.bits;onClicked:slicer.reference=slicer.frame.bits}
+                        FlatButton {label:qsTranslate("SDRX","设为对比帧");enabled:!!slicer.frame.bits;onClicked:{slicer.reference=slicer.frame.bits;bitComparison.known=slicer.reference}}
+                        BitComparison { id: bitComparison; Layout.fillWidth: true; received: slicer.frame.bits || "" }
                         Note {font.family:Theme.fontMono; wrapMode:Text.WrapAnywhere; text:{const a=slicer.reference,b=slicer.frame.bits||"";if(!a)return "";let d="";for(let i=0;i<Math.max(a.length,b.length);++i)d+=a[i]===b[i]?"·":b[i]||"−";return d}}
                     }
                     ColumnLayout {visible:root.page===16; Layout.fillWidth:true

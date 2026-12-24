@@ -51,24 +51,25 @@ set(SDRX_CORE_SOURCES
     core/BurstCapture.cpp
     core/IqTrigger.cpp
     core/CoherentCapture.cpp
+    core/PairSpectrum.cpp
     core/SoapySource.cpp
     core/RtlTcpSource.cpp
     core/NetworkIqSource.cpp
     core/AorIqSource.cpp
     core/SharedIq.cpp
     core/ReceiverEngine.cpp
-    dsp/DspUtil.cpp
-    dsp/Fft.cpp
-    dsp/StreamAvx2.cpp
-    dsp/StreamScalar.cpp
     dsp/Simd.cpp
     dsp/SimdAvx2.cpp
     dsp/GpuFft.cpp
     dsp/SpectrumEngine.cpp
     dsp/SpectrumDensity.cpp
+    dsp/SpectrumEvents.cpp
     dsp/Fir.cpp
     dsp/Resampler.cpp
     dsp/ChannelProbe.cpp
+    dsp/ZoomSpectrum.cpp
+    dsp/VectorAnalyzer.cpp
+    dsp/OfdmAnalyzer.cpp
     dsp/IfProcessor.cpp
     dsp/Demodulator.cpp
     dsp/LiquidDsp.cpp
@@ -78,6 +79,10 @@ set(SDRX_CORE_SOURCES
     dsp/RdsGroups.cpp
     dsp/SignalClassifier.cpp
     audio/AudioOutput.cpp
+    audio/AudioStreamBus.cpp
+    audio/AnalysisInput.cpp
+    audio/TapRecorder.cpp
+    audio/AudioClip.cpp
     audio/AudioIqSource.cpp
     audio/VstEffect.cpp
     audio/FuncubeControl.cpp
@@ -90,10 +95,11 @@ set(SDRX_CORE_SOURCES
 )
 
 find_package(xsimd CONFIG REQUIRED)
+add_subdirectory(analysis)
 add_library(sdrx_core STATIC ${SDRX_CORE_SOURCES})
 target_include_directories(sdrx_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${CMAKE_SOURCE_DIR}/third_party/vst3-api")
-target_link_libraries(sdrx_core PUBLIC spdlog::spdlog tomlplusplus::tomlplusplus
-                                  PRIVATE xsimd FFTW3::fftw3f Qt6::Network sdrx_orbit sdrx_ft8)
+target_link_libraries(sdrx_core PUBLIC spdlog::spdlog tomlplusplus::tomlplusplus sdrx_audio_analysis
+                                  PRIVATE xsimd Qt6::Network sdrx_orbit sdrx_ft8)
 if(SDRX_WITH_LIQUID AND WIN32)
     target_compile_definitions(sdrx_core PRIVATE SDRX_WITH_LIQUID=1)
 else()
@@ -110,9 +116,9 @@ find_path(MINIAUDIO_INCLUDE_DIR NAMES miniaudio.h REQUIRED)
 target_include_directories(sdrx_core PRIVATE "${MINIAUDIO_INCLUDE_DIR}")
 
 if(MSVC)
-    set_source_files_properties(dsp/SimdAvx2.cpp dsp/StreamAvx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2;$<$<CONFIG:Release>:/GL->")
+    set_source_files_properties(dsp/SimdAvx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2;$<$<CONFIG:Release>:/GL->")
 else()
-    set_source_files_properties(dsp/SimdAvx2.cpp dsp/StreamAvx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;$<$<CONFIG:Release>:-fno-lto>")
+    set_source_files_properties(dsp/SimdAvx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;$<$<CONFIG:Release>:-fno-lto>")
 endif()
 
 if(WIN32)
@@ -121,7 +127,7 @@ if(WIN32)
         target_include_directories(sdrx_core SYSTEM PRIVATE "${SDRX_CUDA_HEADERS}")
         target_compile_definitions(sdrx_core PRIVATE SDRX_CUFFT_HEADERS=1)
     endif()
-    target_link_libraries(sdrx_core PRIVATE ole32 winmm setupapi hid avrt)
+    target_link_libraries(sdrx_core PRIVATE ole32 winmm setupapi hid avrt windowsapp)
 endif()
 
 set(SDRX_QML_FILES
@@ -141,11 +147,22 @@ set(SDRX_QML_FILES
     "${CMAKE_SOURCE_DIR}/qml/components/NumberField.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/InputField.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/SignalTools.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/ZoomView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/VectorView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/OfdmView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/PairView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/BitComparison.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/AudioAnalyzer.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/AudioInputPanel.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/SpectrumDensityView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/SpectrumEventsView.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/TriggerView.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/ProbePlot.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/ChannelPlot.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/SettingsDialog.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/WorkspaceWindow.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/NetworkCheckPanel.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/ReleasePanel.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/RadioWorkbench.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/RotatorControls.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/StationHardware.qml"
@@ -173,7 +190,13 @@ set(SDRX_QML_FILES
 
 qt_add_executable(sdrx
     app/main.cpp
+    app/ReceiverBenchmark.cpp
+    app/AudioBenchmark.cpp
     app/AppController.cpp
+    app/AudioAnalyzerModel.cpp
+    app/NetworkCheck.cpp
+    app/ReleaseCheck.cpp
+    app/PairAnalyzer.cpp
     app/StationInstruments.cpp
     app/AppControllerDevice.cpp
     app/ReceiverCheck.cpp
@@ -194,6 +217,8 @@ qt_add_executable(sdrx
     app/RemoteControl.cpp
     app/AppControllerTdoa.cpp
     app/AppControllerAnalysis.cpp
+    app/AppControllerInstruments.cpp
+    app/SpectrumMonitor.cpp
     app/AppControllerTrigger.cpp
     app/AppControllerSettings.cpp
     app/SmokeTest.cpp
@@ -201,6 +226,8 @@ qt_add_executable(sdrx
     ui/EarthSurface.cpp
     ui/RasterTiles.cpp
     ui/ProgrammeGuide.cpp
+    ui/AudioPlot.cpp
+    ui/AudioWaterfall.cpp
     ui/SpectrumItem.cpp
     ui/Palette.cpp
     ui/Theme.cpp
@@ -277,6 +304,7 @@ qt6_add_shaders(sdrx "sdrx_shaders"
     FILES
         "${CMAKE_SOURCE_DIR}/shaders/panadapter.vert"
         "${CMAKE_SOURCE_DIR}/shaders/panadapter.frag"
+        "${CMAKE_SOURCE_DIR}/shaders/audio-waterfall.frag"
     GLSL 440
     HLSL 50
 )

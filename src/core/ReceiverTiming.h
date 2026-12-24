@@ -23,6 +23,11 @@ struct LatencyStats {
     double spanMs=0,p50Ms=0,p95Ms=0,p99Ms=0,maxMs=0;
 };
 
+struct FrameCadence {
+    double fps = 0;
+    unsigned gapP95Ms = 0, gapMaxMs = 0;
+};
+
 // One writer per checkpoint. The callback only stores an atomic pair of
 // 32-bit millisecond time and microsecond duration. Readers sort a local copy.
 class LatencyWindow {
@@ -56,6 +61,32 @@ public:
             const auto rank=[&](unsigned p) { return sorted[(n*p+99)/100-1]*.001; };
             result.p50Ms=rank(50);result.p95Ms=rank(95);result.p99Ms=rank(99);result.maxMs=rank(100);
             return result;
+        }
+        return {};
+    }
+    // Derive cadence from the existing end timestamps, so the render thread
+    // never has to record a second event or calculate a rate. Ignore old
+    // frames after a pause, even if the 512-slot ring has not filled up yet.
+    FrameCadence recentCadence(std::int64_t nowNs = 0) const {
+        std::array<unsigned, capacity> gaps;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            const auto total = published_.load(std::memory_order_acquire);
+            if (total < 2) return {};
+            const auto now = std::uint32_t((nowNs ? nowNs : monotonicNs()) / 1000000);
+            const auto limit = std::min<std::uint64_t>(total, capacity);
+            unsigned count = 0, newest = 0, previous = 0;
+            for (unsigned i = 0; i < limit; ++i) {
+                const auto pair = values_[(total - 1 - i) % values_.size()].load(std::memory_order_relaxed);
+                const auto age = std::uint32_t(now - std::uint32_t(pair >> 32));
+                if (age > 2000) break;
+                if (i) gaps[count++] = age - previous;
+                else newest = age;
+                previous = age;
+            }
+            if (total != published_.load(std::memory_order_acquire)) continue;
+            if (!count || previous == newest) return {};
+            std::sort(gaps.begin(), gaps.begin() + count);
+            return {1000. * count / (previous - newest), gaps[(count * 95 + 99) / 100 - 1], gaps[count - 1]};
         }
         return {};
     }

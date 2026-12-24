@@ -24,7 +24,9 @@ Rectangle {
             visible: root.width >= 1100 * Theme.uiScale
             text: app.receiveReady && windowSeconds >= 1
                 ? qsTranslate("SDRX", "FFT 窗长 %1 s").arg(windowSeconds.toFixed(2))
-                : "FFT %1 fps".arg(app.fftFps.toFixed(1))
+                : root.width >= 1250 * Theme.uiScale
+                  ? qsTranslate("SDRX", "FFT %1 · 画面 %2 fps").arg(app.fftFps.toFixed(1)).arg(app.spectrumFps.toFixed(1))
+                  : qsTranslate("SDRX", "画面 %1 fps").arg(app.spectrumFps.toFixed(1))
             color: Theme.textMuted; font.family: Theme.fontMono; renderType: Text.NativeRendering; font.pixelSize: Theme.smallSize
         }
         Text { text: qsTranslate("SDRX", "解调 DSP ") + app.dspLoad.toFixed(1) + "%"; color: app.dspLoad > 85 ? Theme.warning : Theme.textMuted; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize }

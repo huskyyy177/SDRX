@@ -26,6 +26,7 @@ public:
     State state() const {return state_.load();}
     void gap();
     Coherence estimate() const;
+    static Coherence estimate(std::span<const cf32> interleaved);
     QString save(const QString& path,int primary,int reference,const Coherence& result) const;
 private:
     std::atomic<State> state_{State::Recording};

@@ -8807,5 +8807,1563 @@ Wheel to tune; Ctrl + wheel to zoom; right-drag to pan</translation></message>
       <source>接收状态或插件已改变，保留原设置</source>
       <translation>Receiver or plugin changed. Previous settings retained.</translation>
     </message>
+    <message>
+      <source>音频分析</source>
+      <translation>Audio analyzer</translation>
+    </message>
+    <message>
+      <source>射频频谱</source>
+      <translation>RF spectrum</translation>
+    </message>
+    <message>
+      <source>已触发</source>
+      <translation>Triggered</translation>
+    </message>
+    <message>
+      <source>等待触发</source>
+      <translation>Waiting for trigger</translation>
+    </message>
+    <message>
+      <source>不对比</source>
+      <translation>No reference</translation>
+    </message>
+    <message>
+      <source>A · 解调</source>
+      <translation>A · Demod</translation>
+    </message>
+    <message>
+      <source>B · 滤波</source>
+      <translation>B · Filter</translation>
+    </message>
+    <message>
+      <source>C · 增益</source>
+      <translation>C · Gain</translation>
+    </message>
+    <message>
+      <source>D · 监听</source>
+      <translation>D · Monitor</translation>
+    </message>
+    <message>
+      <source>示波器</source>
+      <translation>Scope</translation>
+    </message>
+    <message>
+      <source>单音测试</source>
+      <translation>Tone test</translation>
+    </message>
+    <message>
+      <source>相关分析</source>
+      <translation>Correlation</translation>
+    </message>
+    <message>
+      <source>频响</source>
+      <translation>Response</translation>
+    </message>
+    <message>
+      <source>开始接收后显示音频</source>
+      <translation>Start reception to see audio</translation>
+    </message>
+    <message>
+      <source>音频流已中断</source>
+      <translation>Audio stream interrupted</translation>
+    </message>
+    <message>
+      <source>所选通道未启用或输出为 RAW I/Q</source>
+      <translation>Channel disabled or carrying RAW I/Q</translation>
+    </message>
+    <message>
+      <source>两路无法对齐，请将监听路由切到所选 VFO</source>
+      <translation>Cannot align taps. Monitor the selected VFO alone.</translation>
+    </message>
+    <message>
+      <source>参考</source>
+      <translation>Reference</translation>
+    </message>
+    <message>
+      <source>冻结</source>
+      <translation>Freeze</translation>
+    </message>
+    <message>
+      <source>参数</source>
+      <translation>Setup</translation>
+    </message>
+    <message>
+      <source>浮动</source>
+      <translation>Float</translation>
+    </message>
+    <message>
+      <source>停靠</source>
+      <translation>Dock</translation>
+    </message>
+    <message>
+      <source>还原</source>
+      <translation>Restore</translation>
+    </message>
+    <message>
+      <source>全屏</source>
+      <translation>Full screen</translation>
+    </message>
+    <message>
+      <source>关闭音频分析</source>
+      <translation>Close audio analyzer</translation>
+    </message>
+    <message>
+      <source>切换单边功率谱密度与幅度谱</source>
+      <translation>Switch between one-sided power spectral density and amplitude</translation>
+    </message>
+    <message>
+      <source>导出当前频谱</source>
+      <translation>Export current spectrum</translation>
+    </message>
+    <message>
+      <source>传递函数</source>
+      <translation>Transfer function</translation>
+    </message>
+    <message>
+      <source>实倒谱</source>
+      <translation>Real cepstrum</translation>
+    </message>
+    <message>
+      <source>自相关</source>
+      <translation>Autocorrelation</translation>
+    </message>
+    <message>
+      <source>倒频率 · ms</source>
+      <translation>Quefrency · ms</translation>
+    </message>
+    <message>
+      <source>延迟 · ms</source>
+      <translation>Lag · ms</translation>
+    </message>
+    <message>
+      <source>倒谱</source>
+      <translation>Cepstrum</translation>
+    </message>
+    <message>
+      <source>矢量示波器</source>
+      <translation>Vectorscope</translation>
+    </message>
+    <message>
+      <source>历史切片</source>
+      <translation>History</translation>
+    </message>
+    <message>
+      <source>幅度频谱</source>
+      <translation>Amplitude</translation>
+    </message>
+    <message>
+      <source>恢复全部频率</source>
+      <translation>Reset frequency span</translation>
+    </message>
+    <message>
+      <source>清除峰值保持</source>
+      <translation>Clear held peaks</translation>
+    </message>
+    <message>
+      <source>清除标记</source>
+      <translation>Clear markers</translation>
+    </message>
+    <message>
+      <source>瀑布图</source>
+      <translation>Waterfall</translation>
+    </message>
+    <message>
+      <source>瀑布回看</source>
+      <translation>Review</translation>
+    </message>
+    <message>
+      <source>最新</source>
+      <translation>Latest</translation>
+    </message>
+    <message>
+      <source>此处为采样缺口</source>
+      <translation>Gap in samples</translation>
+    </message>
+    <message>
+      <source>请选择参考点并至少平均两帧</source>
+      <translation>Select a reference and average at least two frames</translation>
+    </message>
+    <message>
+      <source>开始接收</source>
+      <translation>Start receiving</translation>
+    </message>
+    <message>
+      <source>冻结读数</source>
+      <translation>Frozen levels</translation>
+    </message>
+    <message>
+      <source>指定单音 · 估算</source>
+      <translation>Single-tone estimate</translation>
+    </message>
+    <message>
+      <source>停止测试</source>
+      <translation>End test</translation>
+    </message>
+    <message>
+      <source>启用单音测试</source>
+      <translation>Enable tone test</translation>
+    </message>
+    <message>
+      <source>仅适用于已知、稳定的单一正弦信号。</source>
+      <translation>Use a known, steady sine wave only.</translation>
+    </message>
+    <message>
+      <source>分辨率不足，请增加 FFT 点数。</source>
+      <translation>Increase the FFT size for this frequency.</translation>
+    </message>
+    <message>
+      <source>检测到削波，读数无效。</source>
+      <translation>Clipping detected. Invalid measurement.</translation>
+    </message>
+    <message>
+      <source>未找到指定测试音</source>
+      <translation>Test tone not detected</translation>
+    </message>
+    <message>
+      <source>等待连续三窗稳定</source>
+      <translation>Waiting for three stable windows</translation>
+    </message>
+    <message>
+      <source>杂散过强，未锁定</source>
+      <translation>Excess interference</translation>
+    </message>
+    <message>
+      <source>单音已锁定</source>
+      <translation>Tone locked</translation>
+    </message>
+    <message>
+      <source>基波</source>
+      <translation>Fundamental</translation>
+    </message>
+    <message>
+      <source>20 Hz 至 20 kHz，不加权。测量带内第 2 至 10 次谐波。锁定容差 ±1%，THD+N 不超过 10%。</source>
+      <translation>20 Hz to 20 kHz, unweighted. Includes in-band harmonics 2 to 10. Lock requires ±1% frequency tolerance and THD+N ≤ 10%.</translation>
+    </message>
+    <message>
+      <source>边沿触发</source>
+      <translation>Edge trigger</translation>
+    </message>
+    <message>
+      <source>自由运行</source>
+      <translation>Free run</translation>
+    </message>
+    <message>
+      <source>触发源</source>
+      <translation>Trigger</translation>
+    </message>
+    <message>
+      <source>阈值</source>
+      <translation>Threshold</translation>
+    </message>
+    <message>
+      <source>同步对比</source>
+      <translation>Tap comparison</translation>
+    </message>
+    <message>
+      <source>延迟补偿</source>
+      <translation>Delay correction</translation>
+    </message>
+    <message>
+      <source>主峰频率</source>
+      <translation>Peak frequency</translation>
+    </message>
+    <message>
+      <source>主峰</source>
+      <translation>Peak</translation>
+    </message>
+    <message>
+      <source>底噪</source>
+      <translation>Floor</translation>
+    </message>
+    <message>
+      <source>相位相关</source>
+      <translation>Correlation</translation>
+    </message>
+    <message>
+      <source>平衡</source>
+      <translation>Balance</translation>
+    </message>
+    <message>
+      <source>响度</source>
+      <translation>Loudness</translation>
+    </message>
+    <message>
+      <source>积分响度</source>
+      <translation>Integrated</translation>
+    </message>
+    <message>
+      <source>滚轮缩放频轴，单击添加标记，右击清除。单击瀑布图冻结并查看历史切片。</source>
+      <translation>Scroll to zoom. Click to mark a frequency and right-click to clear. Click the waterfall to freeze and inspect a slice.</translation>
+    </message>
+    <message>
+      <source>已冻结</source>
+      <translation>Frozen</translation>
+    </message>
+    <message>
+      <source>实时</source>
+      <translation>Live</translation>
+    </message>
+    <message>
+      <source>等待</source>
+      <translation>Waiting</translation>
+    </message>
+    <message>
+      <source>缺口 %1  ·  分析丢帧 %2  ·  跳过显示 %3</source>
+      <translation>Gaps %1  ·  Dropped PCM frames %2  ·  Skipped rows %3</translation>
+    </message>
+    <message>
+      <source>回看仅改变频谱切片</source>
+      <translation>Review changes the spectrum slice only</translation>
+    </message>
+    <message>
+      <source>分析参数</source>
+      <translation>Analyzer setup</translation>
+    </message>
+    <message>
+      <source>窗函数</source>
+      <translation>Window</translation>
+    </message>
+    <message>
+      <source>功率平均 · 帧</source>
+      <translation>Power averaging · frames</translation>
+    </message>
+    <message>
+      <source>显示范围</source>
+      <translation>Display range</translation>
+    </message>
+    <message>
+      <source>频谱与瀑布图上限</source>
+      <translation>Spectrum and waterfall ceiling</translation>
+    </message>
+    <message>
+      <source>频谱按线性功率滑动平均，窗重叠 50%。底噪为单边 PSD 的中位数。瀑布图使用未平均的短时频谱。</source>
+      <translation>Power is averaged over windows with 50% overlap. The noise floor is the median one-sided PSD. The waterfall shows individual STFT frames.</translation>
+    </message>
+    <message>
+      <source>采样位置</source>
+      <translation>Audio taps</translation>
+    </message>
+    <message>
+      <source>A  解调后、去加重和静噪前的 48 kHz 音频
+B  滤波和降噪后，AGC 前
+C  AGC 后，声道效果和混音前
+D  监听音量与平衡后，送入播放队列前</source>
+      <translation>A  After demodulation, before de-emphasis and squelch at 48 kHz
+B  After filters and noise reduction, before AGC
+C  After AGC, before channel effects and mixing
+D  After volume and balance, before the playback queue</translation>
+    </message>
+    <message>
+      <source>D 跟随监听路由和静音。与 D 对比时请单独监听所选 VFO。更改测量条件会重置历史和响度积分。</source>
+      <translation>D follows the monitor route and mute. Monitor one VFO to compare with D. Changes to measurement settings reset history and integrated loudness.</translation>
+    </message>
+    <message>
+      <source>重置测量</source>
+      <translation>Reset readings</translation>
+    </message>
+    <message>
+      <source>恢复频轴</source>
+      <translation>Reset span</translation>
+    </message>
+    <message>
+      <source>已导出频谱</source>
+      <translation>Spectrum exported</translation>
+    </message>
+    <message>
+      <source>未能导出频谱</source>
+      <translation>Could not export spectrum</translation>
+    </message>
+    <message>
+      <source>音频片段已保存</source>
+      <translation>Audio clip saved</translation>
+    </message>
+    <message>
+      <source>片段</source>
+      <translation>Clips</translation>
+    </message>
+    <message>
+      <source>保存所选采样点的 WAV 或 FLAC</source>
+      <translation>Save WAV or FLAC from the selected tap</translation>
+    </message>
+    <message>
+      <source>传输监测</source>
+      <translation>Transport</translation>
+    </message>
+    <message>
+      <source>IQ 序号缺失率</source>
+      <translation>Missing IQ packets</translation>
+    </message>
+    <message>
+      <source>调谐往返</source>
+      <translation>Tune round trip</translation>
+    </message>
+    <message>
+      <source>UDP 本机排队</source>
+      <translation>Local UDP queue</translation>
+    </message>
+    <message>
+      <source>UDP 发送 / 出错</source>
+      <translation>UDP sent / errors</translation>
+    </message>
+    <message>
+      <source>跳过音频块</source>
+      <translation>Skipped blocks</translation>
+    </message>
+    <message>
+      <source>播放缓冲</source>
+      <translation>Playback buffer</translation>
+    </message>
+    <message>
+      <source>音频片段</source>
+      <translation>Audio clips</translation>
+    </message>
+    <message>
+      <source>缓存所选采样点的双声道音频</source>
+      <translation>Buffer stereo audio at the selected tap</translation>
+    </message>
+    <message>
+      <source>仅在工作区打开时缓存，最长 45 秒。以当前帧或选中的瀑布行为终点，遇到缺口会缩短片段。保存为双声道 PCM16，超过满刻度的样本会限幅。</source>
+      <translation>Keep up to 45 seconds while the workspace is open. Clips end at the current frame or selected waterfall row and stop at gaps. Stereo PCM16 clips samples above full scale.</translation>
+    </message>
+    <message>
+      <source>连续可用</source>
+      <translation>Continuous audio</translation>
+    </message>
+    <message>
+      <source>正在保存…</source>
+      <translation>Saving…</translation>
+    </message>
+    <message>
+      <source>没有可保存的音频或文件格式无效</source>
+      <translation>No audio to save or invalid file format</translation>
+    </message>
+    <message>
+      <source>音频导出失败 · %1</source>
+      <translation>Audio export failed · %1</translation>
+    </message>
+    <message>
+      <source>内部参考</source>
+      <translation>Internal reference</translation>
+    </message>
+    <message>
+      <source>内部信号源</source>
+      <translation>Internal signal source</translation>
+    </message>
+    <message>
+      <source>峰值</source>
+      <translation>Peak</translation>
+    </message>
+    <message>
+      <source>噪声</source>
+      <translation>Noise</translation>
+    </message>
+    <message>
+      <source>二次谐波</source>
+      <translation>2nd harmonic</translation>
+    </message>
+    <message>
+      <source>内部参考只供分析。峰值和宽带白噪声 RMS 均以 dBFS 设置，不送入播放、录制或网络。</source>
+      <translation>For analysis only. Set peak and broadband white noise RMS in dBFS. The signal cannot reach playback, recording or network outputs.</translation>
+    </message>
+    <message>
+      <source>录音失败 · %1</source>
+      <translation>Recording failed · %1</translation>
+    </message>
+    <message>
+      <source>处理条件改变，录音已结束</source>
+      <translation>Processing changed. Recording stopped.</translation>
+    </message>
+    <message>
+      <source>采样中断，录音已结束</source>
+      <translation>Audio was interrupted. Recording stopped.</translation>
+    </message>
+    <message>
+      <source>%1 帧达到满刻度</source>
+      <translation>%1 frames reached full scale</translation>
+    </message>
+    <message>
+      <source>录音文件 · %1</source>
+      <translation>Recording file · %1</translation>
+    </message>
+    <message>
+      <source>录音已保存</source>
+      <translation>Recording saved</translation>
+    </message>
+    <message>
+      <source>停止录音</source>
+      <translation>Stop recording</translation>
+    </message>
+    <message>
+      <source>录音</source>
+      <translation>Record</translation>
+    </message>
+    <message>
+      <source>连续录音</source>
+      <translation>Continuous</translation>
+    </message>
+    <message>
+      <source>连续录制所选采样点，48 kHz 双声道 PCM16。切换分析视图或冻结读数不影响录音。停收、关闭工作区、处理条件改变或采样中断时结束。请选择新文件名。</source>
+      <translation>Record the selected tap in 48 kHz stereo PCM16. Changing the view or freezing the display leaves recording active. Stopping reception, closing the workspace, a processing change or a sample gap ends the take. Choose a new file name.</translation>
+    </message>
+    <message>
+      <source>先写同目录临时 WAV，停止后由 Windows 转为 FLAC。请留出两份文件的空间。转换失败时保留 WAV。</source>
+      <translation>Windows converts a temporary WAV in the same folder to FLAC when recording stops. Leave space for both files. The WAV is kept if conversion fails.</translation>
+    </message>
+    <message>
+      <source>请在实时接收且未冻结时开始录音</source>
+      <translation>Start recording with reception active and the display unfrozen.</translation>
+    </message>
+    <message>
+      <source>开始连续录音</source>
+      <translation>Start recording</translation>
+    </message>
+    <message>
+      <source>无法开始录音，请检查采样点和文件格式</source>
+      <translation>Unable to record. Check the tap and file format.</translation>
+    </message>
+    <message>
+      <source>增益</source>
+      <translation>Gain</translation>
+    </message>
+    <message>
+      <source>相位</source>
+      <translation>Phase</translation>
+    </message>
+    <message>
+      <source>相干性</source>
+      <translation>Coherence</translation>
+    </message>
+    <message>
+      <source>H1 为当前点相对参考点的频响。增益和相位仅显示参考能量充足且相干性 ≥ 0.60 的频点。请使用宽带激励。</source>
+      <translation>H1 is the frequency response of the selected tap relative to the reference. Gain and phase require sufficient reference energy and coherence ≥ 0.60. Use broadband excitation.</translation>
+    </message>
+    <message>
+      <source>低通</source>
+      <translation>Low-pass</translation>
+    </message>
+    <message>
+      <source>高通</source>
+      <translation>High-pass</translation>
+    </message>
+    <message>
+      <source>带通</source>
+      <translation>Band-pass</translation>
+    </message>
+    <message>
+      <source>分析滤波</source>
+      <translation>Analysis filter</translation>
+    </message>
+    <message>
+      <source>高通截止 · Hz</source>
+      <translation>High-pass cutoff · Hz</translation>
+    </message>
+    <message>
+      <source>低通截止 · Hz</source>
+      <translation>Low-pass cutoff · Hz</translation>
+    </message>
+    <message>
+      <source>陷波中心 · Hz</source>
+      <translation>Notch center · Hz</translation>
+    </message>
+    <message>
+      <source>带宽 · Hz</source>
+      <translation>Width · Hz</translation>
+    </message>
+    <message>
+      <source>单音测试期间自动旁路分析滤波，保留带内谐波和噪声。</source>
+      <translation>The tone test bypasses the analysis filter to preserve harmonics and in-band noise.</translation>
+    </message>
+    <message>
+      <source>只处理分析主路和回看片段。参考路、监听、网络及连续录音保持原始采样点的信号。</source>
+      <translation>Filters the measurement signal and history clips only. The reference, monitor, network and continuous recordings retain their original signals.</translation>
+    </message>
+    <message>
+      <source>连续录音将旁路分析滤波</source>
+      <translation>Continuous recording bypasses the analysis filter</translation>
+    </message>
+    <message>
+      <source>片段将包含分析滤波</source>
+      <translation>Clip includes the analysis filter</translation>
+    </message>
+    <message>
+      <source>联网检测</source>
+      <translation>Network check</translation>
+    </message>
+    <message>
+      <source>FFT / 画面刷新</source>
+      <translation>FFT / live display</translation>
+    </message>
+    <message>
+      <source>近 2 秒帧间隔</source>
+      <translation>Frame intervals over 2 s</translation>
+    </message>
+    <message>
+      <source>FFT %1 · 画面 %2 fps</source>
+      <translation>FFT %1 · Display %2 fps</translation>
+    </message>
+    <message>
+      <source>画面 %1 fps</source>
+      <translation>Display %1 fps</translation>
+    </message>
+    <message>
+      <source>短波时刻表</source>
+      <translation>Shortwave schedule</translation>
+    </message>
+    <message>
+      <source>时刻表镜像</source>
+      <translation>Schedule mirror</translation>
+    </message>
+    <message>
+      <source>机场频率</source>
+      <translation>Airport frequencies</translation>
+    </message>
+    <message>
+      <source>中继台目录</source>
+      <translation>Repeater directory</translation>
+    </message>
+    <message>
+      <source>在线街道图</source>
+      <translation>Street map</translation>
+    </message>
+    <message>
+      <source>卫星下行频率</source>
+      <translation>Satellite downlinks</translation>
+    </message>
+    <message>
+      <source>飞机资料</source>
+      <translation>Aircraft details</translation>
+    </message>
+    <message>
+      <source>船舶资料</source>
+      <translation>Vessel details</translation>
+    </message>
+    <message>
+      <source>正在检测 · 已完成 %1 / %2</source>
+      <translation>Checking · %1 of %2 complete</translation>
+    </message>
+    <message>
+      <source>尚未检测</source>
+      <translation>No checks yet</translation>
+    </message>
+    <message>
+      <source>未能连接在线服务，请检查网络或代理</source>
+      <translation>No service responded. Check your network or proxy.</translation>
+    </message>
+    <message>
+      <source>%1 / %2 个服务连接成功</source>
+      <translation>Connected to %1 of %2 services</translation>
+    </message>
+    <message>
+      <source>本机接收、音频分析和录制可离线使用。</source>
+      <translation>Local reception, audio analysis and recording work offline.</translation>
+    </message>
+    <message>
+      <source>取消检测</source>
+      <translation>Cancel check</translation>
+    </message>
+    <message>
+      <source>重新检测</source>
+      <translation>Check again</translation>
+    </message>
+    <message>
+      <source>开始检测</source>
+      <translation>Check now</translation>
+    </message>
+    <message>
+      <source>检测中</source>
+      <translation>Checking</translation>
+    </message>
+    <message>
+      <source>连接成功</source>
+      <translation>Connected</translation>
+    </message>
+    <message>
+      <source>域名解析失败</source>
+      <translation>DNS failed</translation>
+    </message>
+    <message>
+      <source>TLS 连接失败</source>
+      <translation>TLS failed</translation>
+    </message>
+    <message>
+      <source>连接被拒绝</source>
+      <translation>Refused</translation>
+    </message>
+    <message>
+      <source>代理异常</source>
+      <translation>Proxy error</translation>
+    </message>
+    <message>
+      <source>连接超时</source>
+      <translation>Timed out</translation>
+    </message>
+    <message>
+      <source>连接失败</source>
+      <translation>Failed</translation>
+    </message>
+    <message>
+      <source>未检测</source>
+      <translation>Not checked</translation>
+    </message>
+    <message>
+      <source>仅在点击后检查以上服务的 DNS 和 TLS 连接，最长等待 8 秒。耗时包含域名解析和握手，不发送位置、频点或设备标识。连接成功不保证接口返回有效数据。</source>
+      <translation>This manual check allows up to 8 seconds for DNS lookup and a TLS handshake. It sends no location, frequency or device ID. A successful connection does not guarantee valid API data.</translation>
+    </message>
+    <message>
+      <source>原始输入</source>
+      <translation>Original input</translation>
+    </message>
+    <message>
+      <source>失真测试</source>
+      <translation>Distortion</translation>
+    </message>
+    <message>
+      <source>文件已结束，可减小 FFT 或从头读取</source>
+      <translation>End of file. Reduce the FFT size or restart the file.</translation>
+    </message>
+    <message>
+      <source>群延迟</source>
+      <translation>Group delay</translation>
+    </message>
+    <message>
+      <source>脉冲响应</source>
+      <translation>Impulse response</translation>
+    </message>
+    <message>
+      <source>输入</source>
+      <translation>Input</translation>
+    </message>
+    <message>
+      <source>导出脉冲响应</source>
+      <translation>Export impulse response</translation>
+    </message>
+    <message>
+      <source>从头读取</source>
+      <translation>Restart file</translation>
+    </message>
+    <message>
+      <source>双音 IM3</source>
+      <translation>Two-tone IM3</translation>
+    </message>
+    <message>
+      <source>三阶互调 · 估算</source>
+      <translation>Estimated third-order IMD</translation>
+    </message>
+    <message>
+      <source>启用双音测试</source>
+      <translation>Start two-tone test</translation>
+    </message>
+    <message>
+      <source>指定两个稳定测试音，f1 低于 f2。</source>
+      <translation>Set two stable tones with f1 below f2.</translation>
+    </message>
+    <message>
+      <source>频率重叠或超出量程，请调整频率或增加 FFT 点数。</source>
+      <translation>Frequencies overlap or fall outside the passband. Change the tones or increase the FFT size.</translation>
+    </message>
+    <message>
+      <source>未找到两条稳定主线</source>
+      <translation>Two stable tones required</translation>
+    </message>
+    <message>
+      <source>双音已锁定</source>
+      <translation>Both tones locked</translation>
+    </message>
+    <message>
+      <source>每侧以对应主音为参考。合计为两侧三阶产物与两主音的总功率比开方，含同频噪声和杂散。</source>
+      <translation>Each product is relative to its tone. Total IMD is the square root of total IM3 power divided by total tone power. It includes noise and spurs at those frequencies.</translation>
+    </message>
+    <message>
+      <source>20 Hz 至 20 kHz，不超过奈奎斯特频率。测量带内第 2 至 10 次谐波。锁定容差 ±1%，THD+N 不超过 10%。</source>
+      <translation>20 Hz to 20 kHz, limited by Nyquist. Measures in-band harmonics 2–10. Lock requires ±1% frequency accuracy and THD+N at or below 10%.</translation>
+    </message>
+    <message>
+      <source>分析输出</source>
+      <translation>Analysis output</translation>
+    </message>
+    <message>
+      <source>自动延迟补偿</source>
+      <translation>Auto-align delay</translation>
+    </message>
+    <message>
+      <source>相关峰 %1 · %2 帧</source>
+      <translation>Correlation %1 · %2 frames</translation>
+    </message>
+    <message>
+      <source>相关峰不明确，沿用已知延迟</source>
+      <translation>Ambiguous peak. Using the known delay.</translation>
+    </message>
+    <message>
+      <source>有效频点不足，请检查宽带参考信号和平均次数。</source>
+      <translation>Too few valid bins. Check the wideband reference and averaging.</translation>
+    </message>
+    <message>
+      <source>真峰值估计</source>
+      <translation>Est. true peak</translation>
+    </message>
+    <message>
+      <source>失真测试期间自动旁路分析滤波，保留带内谐波和噪声。</source>
+      <translation>Distortion tests bypass the analysis filter to retain in-band harmonics and noise.</translation>
+    </message>
+    <message>
+      <source>已导出脉冲响应</source>
+      <translation>Impulse response exported</translation>
+    </message>
+    <message>
+      <source>未能导出脉冲响应</source>
+      <translation>Could not export impulse response</translation>
+    </message>
+    <message>
+      <source>接收机</source>
+      <translation>Receiver</translation>
+    </message>
+    <message>
+      <source>文件 · WAV / FLAC</source>
+      <translation>File · WAV / FLAC</translation>
+    </message>
+    <message>
+      <source>声卡输入</source>
+      <translation>Audio input device</translation>
+    </message>
+    <message>
+      <source>系统回环</source>
+      <translation>System loopback</translation>
+    </message>
+    <message>
+      <source>正弦</source>
+      <translation>Sine</translation>
+    </message>
+    <message>
+      <source>对数扫频</source>
+      <translation>Log sweep</translation>
+    </message>
+    <message>
+      <source>双音</source>
+      <translation>Two-tone</translation>
+    </message>
+    <message>
+      <source>多音 · 8 音</source>
+      <translation>Multitone · 8 tones</translation>
+    </message>
+    <message>
+      <source>白噪声</source>
+      <translation>White noise</translation>
+    </message>
+    <message>
+      <source>粉红噪声</source>
+      <translation>Pink noise</translation>
+    </message>
+    <message>
+      <source>上限频率需高于下限频率</source>
+      <translation>The upper frequency must exceed the lower frequency.</translation>
+    </message>
+    <message>
+      <source>选择文件</source>
+      <translation>Choose file</translation>
+    </message>
+    <message>
+      <source>默认设备</source>
+      <translation>Default device</translation>
+    </message>
+    <message>
+      <source>等待所选设备</source>
+      <translation>Waiting for selected device</translation>
+    </message>
+    <message>
+      <source>循环读取</source>
+      <translation>Loop file</translation>
+    </message>
+    <message>
+      <source>格式</source>
+      <translation>Format</translation>
+    </message>
+    <message>
+      <source>采样率 · Hz</source>
+      <translation>Sample rate · Hz</translation>
+    </message>
+    <message>
+      <source>通道关系</source>
+      <translation>Channel routing</translation>
+    </message>
+    <message>
+      <source>R 测量 / L 参考</source>
+      <translation>R signal / L reference</translation>
+    </message>
+    <message>
+      <source>滤波后 / 原始输入</source>
+      <translation>Filtered / original</translation>
+    </message>
+    <message>
+      <source>通道 · L / R</source>
+      <translation>Channels · L / R</translation>
+    </message>
+    <message>
+      <source>测试信号</source>
+      <translation>Test signal</translation>
+    </message>
+    <message>
+      <source>下限 · Hz</source>
+      <translation>Start · Hz</translation>
+    </message>
+    <message>
+      <source>频率 · Hz</source>
+      <translation>Frequency · Hz</translation>
+    </message>
+    <message>
+      <source>上限 · Hz</source>
+      <translation>End · Hz</translation>
+    </message>
+    <message>
+      <source>扫频时长 · s</source>
+      <translation>Sweep length · s</translation>
+    </message>
+    <message>
+      <source>电平 · dBFS</source>
+      <translation>Level · dBFS</translation>
+    </message>
+    <message>
+      <source>允许局域网输入</source>
+      <translation>Allow LAN input</translation>
+    </message>
+    <message>
+      <source>选择接收机后，可在顶部切换 VFO、采样点与参考点。</source>
+      <translation>Select the VFO, signal tap and reference tap at the top of the workspace.</translation>
+    </message>
+    <message>
+      <source>按文件原始采样率读取。多通道文件可任选两路，单声道默认复制到两路。</source>
+      <translation>Reads at the native file rate. Choose any two channels. Mono is copied to both channels by default.</translation>
+    </message>
+    <message>
+      <source>共享模式使用设备时钟。独占模式要求设备支持所选采样率。</source>
+      <translation>Shared mode follows the device clock. Exclusive mode requires hardware support for the selected rate.</translation>
+    </message>
+    <message>
+      <source>采集所选播放设备的系统回环。关闭工作区即释放设备。</source>
+      <translation>Capture the selected playback device. Closing the workspace releases the device.</translation>
+    </message>
+    <message>
+      <source>每包为无头、小端、交错双声道 PCM。默认仅接收来自本机的输入。</source>
+      <translation>Each packet contains headerless interleaved stereo PCM in little-endian order. Only local input is accepted by default.</translation>
+    </message>
+    <message>
+      <source>仅用于内部测量，不送往扬声器。可用 MLS 或噪声比较分析滤波前后的频响。</source>
+      <translation>For internal measurement only. The speakers stay silent. Use MLS or noise to measure the analysis filter response.</translation>
+    </message>
+    <message>
+      <source>应用输入</source>
+      <translation>Apply input</translation>
+    </message>
+    <message>
+      <source>粘贴已知参考比特，按相同起点比较</source>
+      <translation>Paste reference bits aligned to the received sequence</translation>
+    </message>
+    <message>
+      <source>跳过接收位数</source>
+      <translation>Skip received bits</translation>
+    </message>
+    <message>
+      <source>每帧位数</source>
+      <translation>Bits per frame</translation>
+    </message>
+    <message>
+      <source>需两段有效的二进制比特</source>
+      <translation>Enter two valid binary sequences</translation>
+    </message>
+    <message>
+      <source>已导出分析结果</source>
+      <translation>Analysis exported</translation>
+    </message>
+    <message>
+      <source>无法写入，请选择新的文件名</source>
+      <translation>Could not write file. Choose a new name.</translation>
+    </message>
+    <message>
+      <source>循环前缀</source>
+      <translation>Cyclic prefix</translation>
+    </message>
+    <message>
+      <source>循环前缀至少需要 4 个样本</source>
+      <translation>A cyclic prefix needs at least 4 samples.</translation>
+    </message>
+    <message>
+      <source>等待 32768 个连续的滤波后中频样本</source>
+      <translation>Waiting for 32,768 consecutive filtered IF samples</translation>
+    </message>
+    <message>
+      <source>未发现稳定的循环前缀，可在下方检查循环相关谱。</source>
+      <translation>No stable cyclic prefix detected. Inspect the cyclic spectrum below.</translation>
+    </message>
+    <message>
+      <source>FFT %1   ·   CP %2   ·   %3 个完整符号   ·   相关系数 %4</source>
+      <translation>FFT %1   ·   CP %2   ·   %3 full symbols   ·   Correlation %4</translation>
+    </message>
+    <message>
+      <source>子载波间隔 %1 Hz   ·   符号率 %2 Bd   ·   分数频偏 %3 Hz   ·   PAPR %4 dB</source>
+      <translation>Spacing %1 Hz   ·   %2 Bd   ·   Fractional offset %3 Hz   ·   PAPR %4 dB</translation>
+    </message>
+    <message>
+      <source>已校正分数频偏，显示每个子载波的平均功率。频偏以子载波间隔为模，未估计整数偏移或导频信道响应。</source>
+      <translation>Average subcarrier power after fractional frequency correction. The offset is modulo one subcarrier spacing. Integer offsets and pilot channel response are not estimated.</translation>
+    </message>
+    <message>
+      <source>时延跟随 FFT 长度</source>
+      <translation>Use FFT length for lag</translation>
+    </message>
+    <message>
+      <source>时延 · 样本</source>
+      <translation>Lag · samples</translation>
+    </message>
+    <message>
+      <source>归一化循环相关谱</source>
+      <translation>Normalized cyclic correlation spectrum</translation>
+    </message>
+    <message>
+      <source>对延迟共轭乘积去均值并加 Hann 窗，取正负循环频率中较强的一侧。时延为 0 时分析功率周期。单个峰不能确定调制方式。</source>
+      <translation>The lagged conjugate product is centered and Hann windowed. The stronger of the two signed cyclic frequencies is shown. Zero lag measures power periodicity. A single peak cannot identify a modulation.</translation>
+    </message>
+    <message>
+      <source>正在查询 GitHub 最新正式版…</source>
+      <translation>Checking GitHub for the latest stable release…</translation>
+    </message>
+    <message>
+      <source>发现新版本 %1</source>
+      <translation>Version %1 is available</translation>
+    </message>
+    <message>
+      <source>已是最新正式版</source>
+      <translation>You have the latest stable release</translation>
+    </message>
+    <message>
+      <source>当前版本高于 GitHub 最新正式版</source>
+      <translation>This build is newer than the latest stable release on GitHub</translation>
+    </message>
+    <message>
+      <source>未找到公开的正式版</source>
+      <translation>No public stable release found</translation>
+    </message>
+    <message>
+      <source>GitHub 请求受限，请稍后再试</source>
+      <translation>GitHub rate limit reached. Try again later.</translation>
+    </message>
+    <message>
+      <source>无法连接 GitHub，请检查网络或代理</source>
+      <translation>Cannot reach GitHub. Check the network or proxy.</translation>
+    </message>
+    <message>
+      <source>检查更新超时，请稍后再试</source>
+      <translation>Update check timed out. Try again later.</translation>
+    </message>
+    <message>
+      <source>与 GitHub 的安全连接失败，请检查系统时间和网络设置</source>
+      <translation>Could not establish a secure connection to GitHub. Check your system clock and network settings.</translation>
+    </message>
+    <message>
+      <source>无法识别 GitHub 返回的正式版信息</source>
+      <translation>GitHub returned unrecognized release data</translation>
+    </message>
+    <message>
+      <source>尚未检查更新</source>
+      <translation>No update check yet</translation>
+    </message>
+    <message>
+      <source>当前版本</source>
+      <translation>Current version</translation>
+    </message>
+    <message>
+      <source>取消检查</source>
+      <translation>Cancel check</translation>
+    </message>
+    <message>
+      <source>检查更新</source>
+      <translation>Check for updates</translation>
+    </message>
+    <message>
+      <source>最新正式版 %1</source>
+      <translation>Latest stable release %1</translation>
+    </message>
+    <message>
+      <source>上次检查 %1</source>
+      <translation>Last checked %1</translation>
+    </message>
+    <message>
+      <source>下载 x64 便携版</source>
+      <translation>Download portable x64</translation>
+    </message>
+    <message>
+      <source>打开 GitHub 发布页</source>
+      <translation>Open GitHub Releases</translation>
+    </message>
+    <message>
+      <source>无法启动默认浏览器，请手动打开 %1</source>
+      <translation>Could not start the default browser. Open %1 manually.</translation>
+    </message>
+    <message>
+      <source>仅在点击检查时访问 huskyyy177/SDRX 的公开发布信息。跳过预发布版，下载由浏览器处理，程序不会自动安装。</source>
+      <translation>SDRX checks public releases of huskyyy177/SDRX only when you click Check for updates. It skips pre-releases and opens downloads in your browser. Installation is manual.</translation>
+    </message>
+    <message>
+      <source>发布说明</source>
+      <translation>Release notes</translation>
+    </message>
+    <message>
+      <source>局部频谱 · Zoom FFT</source>
+      <translation>Zoom FFT</translation>
+    </message>
+    <message>
+      <source>矢量分析 · VSA</source>
+      <translation>Vector analysis · VSA</translation>
+    </message>
+    <message>
+      <source>频谱事件 · CFAR</source>
+      <translation>Spectrum events · CFAR</translation>
+    </message>
+    <message>
+      <source>OFDM 与循环谱</source>
+      <translation>OFDM &amp; cyclic spectrum</translation>
+    </message>
+    <message>
+      <source>邻道间距 Hz</source>
+      <translation>Spacing Hz</translation>
+    </message>
+    <message>
+      <source>邻道带宽 Hz</source>
+      <translation>Bandwidth Hz</translation>
+    </message>
+    <message>
+      <source>邻道参数为 0 时采用主通带宽度。ACPR 按邻道与主通带的平均功率比计算，ACLR 取反。重叠、越界或不足一个频点时不报告。</source>
+      <translation>Zero uses the main passband width. ACPR is the adjacent-to-main mean power ratio. ACLR has the opposite sign in dB. Overlapping, partial or sub-bin bands are excluded.</translation>
+    </message>
+    <message>
+      <source>已保存事件</source>
+      <translation>Events saved</translation>
+    </message>
+    <message>
+      <source>每侧参考</source>
+      <translation>Training per side</translation>
+    </message>
+    <message>
+      <source>保护单元</source>
+      <translation>Guard cells</translation>
+    </message>
+    <message>
+      <source>最少命中</source>
+      <translation>Min. hits</translation>
+    </message>
+    <message>
+      <source>停止监测</source>
+      <translation>Stop monitoring</translation>
+    </message>
+    <message>
+      <source>开始监测</source>
+      <translation>Start monitoring</translation>
+    </message>
+    <message>
+      <source>已分析 %1 窗 · 跳过 %2 窗 · 丢弃 %3 项 · 待保存 %4 项</source>
+      <translation>%1 windows analyzed · %2 skipped · %3 dropped · %4 pending</translation>
+    </message>
+    <message>
+      <source>当前</source>
+      <translation>Live</translation>
+    </message>
+    <message>
+      <source>历史</source>
+      <translation>History</translation>
+    </message>
+    <message>
+      <source>全部时间</source>
+      <translation>All time</translation>
+    </message>
+    <message>
+      <source>当前频段</source>
+      <translation>Current band</translation>
+    </message>
+    <message>
+      <source>带宽 %1 Hz · 跨时 %2 s · 覆盖 %3 s · 命中 %4 窗</source>
+      <translation>BW %1 Hz · Span %2 s · Coverage %3 s · %4 hits</translation>
+    </message>
+    <message>
+      <source>快照</source>
+      <translation>Snapshot</translation>
+    </message>
+    <message>
+      <source>没有匹配的历史事件</source>
+      <translation>No matching events</translation>
+    </message>
+    <message>
+      <source>暂无达到门限的信号</source>
+      <translation>No detections above threshold</translation>
+    </message>
+    <message>
+      <source>CA-CFAR 在当前接收范围内逐窗估计局部噪声。Pfa 为理论单元虚警率。监测开启后可关闭窗口，停收时自动结束。历史从本机数据库查询最近 250 条，UTC 为首次发现时间。</source>
+      <translation>CA-CFAR estimates local noise for each window in the receive band. Pfa is the theoretical per-cell false alarm rate. Monitoring continues when this window closes and ends when reception stops. History shows up to 250 local events by first detection time in UTC.</translation>
+    </message>
+    <message>
+      <source>信号过弱或样本无效</source>
+      <translation>Signal too weak or samples invalid</translation>
+    </message>
+    <message>
+      <source>未检出稳定时钟，请输入符号率</source>
+      <translation>No stable clock. Enter a symbol rate.</translation>
+    </message>
+    <message>
+      <source>至少需要 69 个符号，每符号至少 2 个采样点</source>
+      <translation>At least 69 symbols and 2 samples per symbol required</translation>
+    </message>
+    <message>
+      <source>星座未锁定，请检查调制、频偏与通带</source>
+      <translation>No constellation lock. Check modulation, frequency offset and passband.</translation>
+    </message>
+    <message>
+      <source>已保存符号</source>
+      <translation>Symbols saved</translation>
+    </message>
+    <message>
+      <source>符号率 Bd · 0 自动</source>
+      <translation>Baud · 0 auto</translation>
+    </message>
+    <message>
+      <source>五抽头均衡</source>
+      <translation>5-tap EQ</translation>
+    </message>
+    <message>
+      <source>%1  ·  %2 Bd  ·  频偏 %3 Hz  ·  %4 个符号</source>
+      <translation>%1  ·  %2 Bd  ·  Offset %3 Hz  ·  %4 symbols</translation>
+    </message>
+    <message>
+      <source>等待 16384 个连续的滤波后 IQ 样本</source>
+      <translation>Waiting for 16,384 consecutive filtered IQ samples</translation>
+    </message>
+    <message>
+      <source>峰值 EVM</source>
+      <translation>Peak EVM</translation>
+    </message>
+    <message>
+      <source>相位误差 RMS</source>
+      <translation>RMS phase error</translation>
+    </message>
+    <message>
+      <source>幅度误差 RMS</source>
+      <translation>RMS gain error</translation>
+    </message>
+    <message>
+      <source>均衡前 EVM</source>
+      <translation>Pre-EQ EVM</translation>
+    </message>
+    <message>
+      <source>＋  理想符号</source>
+      <translation>＋  Ideal</translation>
+    </message>
+    <message>
+      <source>●  接收符号</source>
+      <translation>●  Received</translation>
+    </message>
+    <message>
+      <source>─  误差矢量</source>
+      <translation>─  Error</translation>
+    </message>
+    <message>
+      <source>眼图 · 均衡前两个符号周期</source>
+      <translation>Eye diagram · Two symbol periods before EQ</translation>
+    </message>
+    <message>
+      <source>按最近理想符号计算 EVM 和 MER，不能代替已知序列对比。均衡需至少 160 个符号，只统计未参与训练的后段。</source>
+      <translation>EVM and MER use the nearest ideal symbol. Validate with a known sequence. Equalization requires 160 symbols or more and scores only the section after training.</translation>
+    </message>
+    <message>
+      <source>Gray 判决比特 · 载波可能有旋转歧义，请先对齐参考序列</source>
+      <translation>Gray decisions · Resolve carrier rotation and align the reference first</translation>
+    </message>
+    <message>
+      <source>已保存频谱</source>
+      <translation>Spectrum saved</translation>
+    </message>
+    <message>
+      <source>中心偏移 Hz</source>
+      <translation>Offset Hz</translation>
+    </message>
+    <message>
+      <source>跨度 Hz</source>
+      <translation>Span Hz</translation>
+    </message>
+    <message>
+      <source>检波</source>
+      <translation>Detector</translation>
+    </message>
+    <message>
+      <source>采样</source>
+      <translation>Sample</translation>
+    </message>
+    <message>
+      <source>平均幅度</source>
+      <translation>Mean amplitude</translation>
+    </message>
+    <message>
+      <source>频率计与相噪</source>
+      <translation>Counter &amp; phase noise</translation>
+    </message>
+    <message>
+      <source>平均谱密度</source>
+      <translation>Mean density</translation>
+    </message>
+    <message>
+      <source>滤波前中频 · 在概览上点击选取中心，橙色为分析范围</source>
+      <translation>Unfiltered IF · Click to center the orange analysis band</translation>
+    </message>
+    <message>
+      <source>等待连续的中频样本</source>
+      <translation>Waiting for continuous IF samples</translation>
+    </message>
+    <message>
+      <source>分析范围超出中频，请减小跨度或调整中心偏移</source>
+      <translation>Band outside IF. Reduce the span or change the offset.</translation>
+    </message>
+    <message>
+      <source>抽取 ×%1   ·   %2 点 Hann   ·   实际 RBW %3 Hz   ·   窗长 %4 s</source>
+      <translation>Decimation ×%1   ·   %2-point Hann   ·   Actual RBW %3 Hz   ·   Window %4 s</translation>
+    </message>
+    <message>
+      <source>正在积累局部频谱…</source>
+      <translation>Collecting zoom spectrum…</translation>
+    </message>
+    <message>
+      <source>峰值 %1 Hz   ·   %2 dBFS   ·   频点间隔 %3 Hz   ·   VBW %4 Hz</source>
+      <translation>Peak %1 Hz   ·   %2 dBFS   ·   Bin spacing %3 Hz   ·   VBW %4 Hz</translation>
+    </message>
+    <message>
+      <source>未找到占主导的稳定载波，请缩小跨度或调整中心。</source>
+      <translation>No dominant steady carrier. Narrow or recenter the span.</translation>
+    </message>
+    <message>
+      <source>载波 %1 Hz   ·   %2 dBFS   ·   功率占比 %3%</source>
+      <translation>Carrier %1 Hz   ·   %2 dBFS   ·   %3% of total power</translation>
+    </message>
+    <message>
+      <source>请保留两条稳定主线和两侧 IM3，主线间距至少 8 个频点。</source>
+      <translation>Include both tones and both IM3 products. Space the tones at least 8 bins apart.</translation>
+    </message>
+    <message>
+      <source>双音 %1 / %2 Hz   ·   左右 IM3 %3 / %4 dBc   ·   合计 %5%</source>
+      <translation>Tones %1 / %2 Hz   ·   Lower / upper IM3 %3 / %4 dBc   ·   Total %5%</translation>
+    </message>
+    <message>
+      <source>平均谱密度 %1 dBFS/Hz，含带内信号。测底噪时请接匹配负载。</source>
+      <translation>Mean density %1 dBFS/Hz including in-band signals. Use a matched load to measure the noise floor.</translation>
+    </message>
+    <message>
+      <source>横轴为距载波的频偏。相噪取单窗小相位估计，含接收机与时钟贡献。频率精度取决于采样时钟。</source>
+      <translation>Horizontal axis shows offset from carrier. This single-window, small-angle phase noise estimate includes receiver and clock noise. The sample clock limits frequency accuracy.</translation>
+    </message>
+    <message>
+      <source>相噪估计需要稳定的单载波和足够的双侧频偏范围。</source>
+      <translation>Phase noise requires a stable carrier and enough span on both sides.</translation>
+    </message>
+    <message>
+      <source>RBW 取 Hann 等效噪声带宽，受 128–16384 点限制。VBW 为线性功率低通的 −3 dB 带宽，0 表示关闭。检波方式用于合并同一显示列的频点。</source>
+      <translation>RBW is the Hann equivalent noise bandwidth for 128–16,384 points. VBW is the −3 dB bandwidth of the linear power filter. Zero disables it. The detector combines bins in each display column.</translation>
+    </message>
+    <message>
+      <source>请先结束连续录音</source>
+      <translation>Stop continuous recording first</translation>
+    </message>
+    <message>
+      <source>无效的分析输入参数</source>
+      <translation>Invalid analysis input settings</translation>
+    </message>
+    <message>
+      <source>请选择 WAV 或 FLAC 音频文件</source>
+      <translation>Select a WAV or FLAC audio file</translation>
+    </message>
+    <message>
+      <source> · 原输入已不可用</source>
+      <translation> · Previous input unavailable</translation>
+    </message>
+    <message>
+      <source>无法打开分析输入 · %1</source>
+      <translation>Could not open analysis input · %1</translation>
+    </message>
+    <message>
+      <source>无法移动到指定音频位置</source>
+      <translation>Cannot seek to this position</translation>
+    </message>
+    <message>
+      <source>事件写入积压，部分记录未保存</source>
+      <translation>Event queue full. Some records were not saved.</translation>
+    </message>
+    <message>
+      <source>粘贴包含前导和载荷的 Gray 参考比特</source>
+      <translation>Paste Gray-coded reference bits including preamble and payload</translation>
+    </message>
+    <message>
+      <source>自动对齐参考序列</source>
+      <translation>Auto-align reference</translation>
+    </message>
+    <message>
+      <source>前导符号数</source>
+      <translation>Preamble symbols</translation>
+    </message>
+    <message>
+      <source>匹配前导</source>
+      <translation>Match preamble</translation>
+    </message>
+    <message>
+      <source>请输入二进制 Gray 码，长度须为完整符号。</source>
+      <translation>Use binary Gray codes for whole symbols.</translation>
+    </message>
+    <message>
+      <source>前导后至少保留 16 个符号，参考序列需完整落入冻结区间。</source>
+      <translation>Include at least 16 payload symbols. The complete sequence must fit in the frozen capture.</translation>
+    </message>
+    <message>
+      <source>未找到匹配的前导，请核对调制与比特顺序。</source>
+      <translation>No preamble match. Check modulation and bit order.</translation>
+    </message>
+    <message>
+      <source>前导存在歧义，请改用更长或不重复的序列。</source>
+      <translation>Ambiguous preamble. Use a longer or nonrepeating sequence.</translation>
+    </message>
+    <message>
+      <source>起始符号 %1 · 相关峰 %2 · 旋转 %3° · 载荷 EVM %4% · MER %5 dB</source>
+      <translation>Start symbol %1 · Correlation %2 · Rotation %3° · Payload EVM %4% · MER %5 dB</translation>
+    </message>
+    <message>
+      <source>前导用于确定起点、相位和增益。只测量其后的载荷，FER 排除末尾不完整帧。</source>
+      <translation>The preamble sets timing, phase and gain. Only the payload is scored. FER excludes incomplete trailing frames.</translation>
+    </message>
+    <message>
+      <source>请按升序输入频率范围，单位 Hz。</source>
+      <translation>Enter an increasing frequency range in Hz.</translation>
+    </message>
+    <message>
+      <source>请检查 UTC 日期和先后顺序，可用 YYYY-MM-DD 或 YYYY-MM-DD hh:mm:ss。</source>
+      <translation>Check UTC dates and order. Use YYYY-MM-DD or YYYY-MM-DD hh:mm:ss.</translation>
+    </message>
+    <message>
+      <source>指定时间段</source>
+      <translation>UTC interval</translation>
+    </message>
+    <message>
+      <source>全部频率</source>
+      <translation>All frequencies</translation>
+    </message>
+    <message>
+      <source>本页 CSV</source>
+      <translation>Page CSV</translation>
+    </message>
+    <message>
+      <source>起始 · 含</source>
+      <translation>Start · inclusive</translation>
+    </message>
+    <message>
+      <source>截止 · 不含</source>
+      <translation>End · exclusive</translation>
+    </message>
+    <message>
+      <source>较新记录</source>
+      <translation>Newer</translation>
+    </message>
+    <message>
+      <source>第 %1 页</source>
+      <translation>Page %1</translation>
+    </message>
+    <message>
+      <source>更早记录</source>
+      <translation>Older</translation>
+    </message>
+    <message>
+      <source>本页时间线 · 点击信号查看记录</source>
+      <translation>Page timeline · Click a signal to inspect it</translation>
+    </message>
+    <message>
+      <source>CA-CFAR 逐窗估计局部噪声，Pfa 为理论单元虚警率。关闭窗口后继续监测，停收时结束。按首次发现时间查询本机历史，每页 250 条。时间线横轴为经过时间，纵轴为峰值频率，线长为事件跨度。</source>
+      <translation>CA-CFAR estimates local noise per window. Pfa is the nominal false alarm probability per cell. Monitoring continues until reception stops. History holds 250 events per page by first detection time. The timeline shows elapsed time versus peak frequency. Line length shows event duration.</translation>
+    </message>
+    <message>
+      <source>交叉谱幅度</source>
+      <translation>Cross magnitude</translation>
+    </message>
+    <message>
+      <source>和波束</source>
+      <translation>Sum beam</translation>
+    </message>
+    <message>
+      <source>差波束</source>
+      <translation>Difference beam</translation>
+    </message>
+    <message>
+      <source>打开双 RX 录制</source>
+      <translation>Open dual RX capture</translation>
+    </message>
+    <message>
+      <source>选择分路标定</source>
+      <translation>Splitter calibration</translation>
+    </message>
+    <message>
+      <source>未标定 · 仅显示原始双路与交叉谱</source>
+      <translation>Uncalibrated · Raw channels and cross-spectrum</translation>
+    </message>
+    <message>
+      <source>移除标定</source>
+      <translation>Remove calibration</translation>
+    </message>
+    <message>
+      <source>正在计算双路交叉谱…</source>
+      <translation>Computing cross-spectrum…</translation>
+    </message>
+    <message>
+      <source>使用同一时钟的双通道采集。用宽带分路信号另录一次标定，保持硬件、通道顺序、时钟、增益和中心频率不变。重新调谐或重启硬件后请重新标定。</source>
+      <translation>Use two channels on one clock. Record a separate broadband splitter signal with identical hardware, channel order, clock, gain and center frequency. Recalibrate after retuning or restarting the hardware.</translation>
+    </message>
+    <message>
+      <source>RX %1 / %2 · 中心 %3 Hz · 采样率 %4 Hz · %5 个 Hann 窗</source>
+      <translation>RX %1 / %2 · Center %3 Hz · Rate %4 Hz · %5 Hann windows</translation>
+    </message>
+    <message>
+      <source>标定 B / A · 延迟 %1 样本 · 增益差 %2 dB · 相位差 %3° · 相关度 %4 · 最大相位偏差 %5°</source>
+      <translation>B / A calibration · Lag %1 samples · Gain %2 dB · Phase %3° · Correlation %4 · Max phase drift %5°</translation>
+    </message>
+    <message>
+      <source>天线间距 mm</source>
+      <translation>Spacing mm</translation>
+    </message>
+    <message>
+      <source>指向角 °</source>
+      <translation>Steer °</translation>
+    </message>
+    <message>
+      <source>频段含零频或间距达到半波长，无法唯一确定方向，已停用波束合成。</source>
+      <translation>Band crosses zero or spacing reaches half a wavelength. Steering disabled due to ambiguity.</translation>
+    </message>
+    <message>
+      <source>主峰方向不可用</source>
+      <translation>Peak angle unavailable</translation>
+    </message>
+    <message>
+      <source>主峰候选角 %1°</source>
+      <translation>Peak angle estimate %1°</translation>
+    </message>
+    <message>
+      <source>以阵列法线为 0°，B 较晚收到为正。仅适用于单一远场来波，双阵元有前后歧义。</source>
+      <translation>Broadside is 0°. Positive angles reach B later. Assumes a single far-field source. Two elements have front/back ambiguity.</translation>
+    </message>
+    <message>
+      <source>打开 SDRX 同步采集的双通道 .sigmf-meta 文件</source>
+      <translation>Open a synchronized SDRX dual-channel .sigmf-meta file</translation>
+    </message>
+    <message>
+      <source>点击曲线查看频点。横轴为相对中心频偏，MSC 小于 0.60 时隐藏相位。和、差波束为按频点移相后的平均功率，不改变接收或录制。</source>
+      <translation>Click a frequency bin. The axis shows offset from center. Phase is hidden below 0.60 MSC. Sum and difference show average power after per-bin steering. Reception and recording are unaffected.</translation>
+    </message>
+    <message>
+      <source>双路相干</source>
+      <translation>Coherent RX pair</translation>
+    </message>
+    <message>
+      <source>请选择本地双通道 SigMF 元数据</source>
+      <translation>Choose a local dual-channel SigMF metadata file</translation>
+    </message>
+    <message>
+      <source>无法分析双路采集 · %1</source>
+      <translation>Could not analyze RX pair · %1</translation>
+    </message>
   </context>
 </TS>

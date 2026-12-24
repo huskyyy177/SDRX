@@ -5,7 +5,7 @@
 #include "audio/VstEffect.h"
 #include "core/TuningLimits.h"
 #include "dsp/LoadGuard.h"
-#include "audio/MonitorGain.h"
+#include "audio/AudioStreamBus.h"
 #include <spdlog/spdlog.h>
 #include <algorithm>
 #include <chrono>
@@ -22,7 +22,7 @@
 
 namespace sdrx {
 namespace {
-constexpr std::size_t kSourceBlock = 4096;
+constexpr auto kSourceBlock = IqBlockPool::maxRead;
 
 #ifdef _WIN32
 class AudioWorkerPriority {
@@ -152,12 +152,13 @@ bool ReceiverEngine::start(bool enableAudio) {
         timing_=std::make_shared<SpectrumTiming>();
         startedNs_=monotonicNs();stoppedNs_=0;lastBlockNs_=lastBlockUtcMs_=0;lastLoss_=0;fftWorkers_=0;
         blocks_.reset(); pendingRfGap_={}; ++rfRevision_; rfBarrier_=++dspVersion_;
+        bankChannels_=0; bankBins_=0; bankOversampling_=0;
         staleIq_=0; dspResets_=0; iqGaps_=0; appliedRf_=0;controlPeakNs_=readWaitPeakNs_=0;
-        ring_.reset(); iqCorrection_.reset(); history_.reset(); historySeconds_=0;
+        iqCorrection_.reset(); history_.reset(); historySeconds_=0;
         iqPrefix_.clear(); audioPrefix_.clear(); iqPrefixSeconds_=audioPrefixSeconds_=0; displayGuard_=0;
         queuedDspFrames_=audioPrefixAfter_=0;
         for (const auto& c : snapshotChannels()) if (c) { c->applied = 0; c->published=0; c->pending.clear(); if (auto m=c->native.load()) m->discontinuity(); }
-        spectrumInput_.reset(); spectrumMarks_.reset();
+        spectrumInput_.reset();
         spectrumRate_ = 0.0;
         ++spectrumEpoch_; spectrumHasBase_=false;
         spectrumGapSamples_ = 0;
@@ -222,7 +223,9 @@ void ReceiverEngine::setFrameCallback(FrameCallback callback) {
 void ReceiverEngine::setDemodParams(const DemodParams& params) {
     auto& primary=*channels_[0];
     std::unique_lock control(primary.control);
-    const auto previous = primary.demod.params();
+    auto previous = primary.demod.params();
+    previous.volume = params.volume; // Listener gain only affects tap D.
+    if (previous != params) ++primary.audioRevision;
     masterVolume_.store(std::clamp(params.volume, 0.0, 1.5), std::memory_order_release);
     primary.demod.setParams(params);
     if (previous.offsetHz!=params.offsetHz || previous.mode!=params.mode || previous.tunedHz!=params.tunedHz ||
@@ -251,14 +254,15 @@ bool ReceiverEngine::setNativeChannel(int id, std::shared_ptr<radio::NativeChann
     std::lock_guard lock(c->control);
     if (module && !c->enabled) return false;
     c->native.store(std::move(module));
+    ++c->audioRevision;
     c->moduleFrom=++dspVersion_;
     return true;
 }
 std::shared_ptr<radio::NativeChannel> ReceiverEngine::nativeChannel(int id) const {
     auto c = channel(id); return c ? c->native.load() : nullptr;
 }
-void ReceiverEngine::requestProbe(int id, unsigned mask, ProbeTap tap) {
-    if (auto c = channel(id)) c->demod.probe().request(mask, tap);
+void ReceiverEngine::requestProbe(int id, unsigned mask, ProbeTap tap, ZoomSettings zoom) {
+    if (auto c = channel(id)) c->demod.probe().request(mask, tap, zoom);
 }
 ProbeReading ReceiverEngine::takeProbe(int id, ProbeTap tap) {
     if (appliedRf_.load()!=rfRevision_.load()) return {};
@@ -297,7 +301,9 @@ bool ReceiverEngine::setChannelParams(int id, const DemodParams& params, double 
         c = channels_[id];
     }
     std::lock_guard control(c->control);
-    const auto before = c->demod.params();
+    auto before = c->demod.params();
+    const auto previousVolume = std::exchange(before.volume, adjusted.volume);
+    if (before != adjusted) ++c->audioRevision;
     c->demod.setParams(adjusted);
     c->weight = adjusted.volume;
     c->pan = std::clamp(pan, -1.0, 1.0);
@@ -308,7 +314,7 @@ bool ReceiverEngine::setChannelParams(int id, const DemodParams& params, double 
         audioRecorder_.annotate(key + ".parameters", std::string(demodModeName(adjusted.mode)) + ",offset_hz="
             + std::to_string(adjusted.offsetHz) + ",bandwidth_hz=" + std::to_string(adjusted.bandwidthHz));
     }
-    if (before.volume != adjusted.volume)
+    if (previousVolume != adjusted.volume)
         audioRecorder_.annotate(key + ".volume", std::to_string(adjusted.volume));
     return true;
 }
@@ -356,7 +362,7 @@ void ReceiverEngine::setSpectrumConfig(const SpectrumConfig& config) {
     std::lock_guard lock(spectrumMutex_);
     if (config == spectrumConfig_) return;
     if (!spectrumConfig_.sameTransform(config)) {
-        spectrumInput_.reset(); spectrumMarks_.reset();
+        spectrumInput_.reset();
         spectrumGapSamples_ = 0; spectrumHasBase_=false;
         ++spectrumRevision_;
     }
@@ -594,17 +600,17 @@ IqHistory::Frozen ReceiverEngine::freezeHistory() {
 }
 void ReceiverEngine::sourceLoop(std::stop_token stop) {
     try {
-        // Keep file pacing/control latency near 20 ms even for low-rate IQ WAVs.
-        const auto blockSize = std::clamp<std::size_t>(
+        // Use a fixed application read limit for hardware. USB transfers are
+        // entirely driver-owned, including at low rates and after decimation.
+        const auto* hardware=dynamic_cast<const SoapySource*>(source_.get());
+        const auto blockSize = hardware ? kSourceBlock : std::clamp<std::size_t>(
             static_cast<std::size_t>(std::llround(source_->info().sampleRate * 0.020)), 16, kSourceBlock);
-        std::vector<cf32> block(blockSize);
         std::uint64_t position=0,sequence=0,previousCount=0,utcPosition=0;
         std::optional<std::int64_t> liveAnchor;
         const bool playback=source_->playback();
         double lastRate=0,lastCenter=0;
         bool exact=true;
         SampleGap dspGap;
-        const auto* hardware=dynamic_cast<const SoapySource*>(source_.get());
         std::optional<std::int64_t> previousStamp;
         auto lastDrops = source_->droppedSamples();
         auto lastOverflows = source_->overflowEvents();
@@ -620,6 +626,7 @@ void ReceiverEngine::sourceLoop(std::stop_token stop) {
                 if (stop.stop_requested() || !running()) break;
                 observeWait(readWaitPeakNs_,waiting);
                 const auto version=dspVersion_.load(std::memory_order_acquire);
+                auto block=iqBlocks_.writable(blockSize);
                 count = source_->readBlock(block.data(), block.size());
                 const auto inputNs=monotonicNs();
                 if (count > static_cast<std::ptrdiff_t>(block.size()))
@@ -713,18 +720,17 @@ void ReceiverEngine::sourceLoop(std::stop_token stop) {
                     if (feeds_) feeds_->iq.publish(block.data(),size,rate,center,rf,size,rate);
                     if (iqTrigger_) iqTrigger_->push(std::span(block).first(size),rate,rf);
                     if (burstCapture_) burstCapture_->push(std::span(block).first(size),rate,rf);
-                    feedSpectrum(block.data(),size,rate,rf,inputNs);
+                    const auto batch=iqBlocks_.seal(size);
+                    feedSpectrum(batch,rate,rf,inputNs);
                     // Recording sees the actual source block even if the DSP is congested.
                     if (iqRecorder_.active()) iqRecorder_.pushIq(block.data(),size,rf);
                     lastBlockUtcMs_=std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::system_clock::now().time_since_epoch()).count();
                     lastBlockNs_=inputNs;
                     samplesRead_.fetch_add(size,std::memory_order_relaxed);
-                    if (ring_.writeAvailable()>=size && blocks_.writeAvailable()) {
-                        rf.gap.merge(std::exchange(dspGap,{}));
-                        const DspBlock tag{rf,rate,version,queuedDspFrames_,size,clipped,inputNs};
-                        ring_.write(block.data(),size);
-                        blocks_.write(&tag,1);
+                    rf.gap.merge(dspGap);
+                    if (blocks_.push(batch,{rf,rate,version,queuedDspFrames_,clipped,inputNs})) {
+                        dspGap={};
                         queuedDspFrames_+=size;
                     } else {
                         noteLoss(unsigned(Gap::DspQueue));
@@ -774,12 +780,12 @@ void ReceiverEngine::resetRfConsumers() {
 }
 void ReceiverEngine::resetSpectrumInput() {
     const std::lock_guard lock(spectrumMutex_);
-    spectrumInput_.reset(); spectrumMarks_.reset();
+    spectrumInput_.reset();
     spectrumGapSamples_ = 0; spectrumHasBase_=false;
     ++spectrumRevision_;
 }
 
-void ReceiverEngine::feedSpectrum(const cf32* samples, std::size_t count, double rate, const RfBlockState& rf,std::int64_t inputNs) {
+void ReceiverEngine::feedSpectrum(const IqBlockPool::Block& samples, double rate, const RfBlockState& rf,std::int64_t inputNs) {
     const double center=rf.centerHz;
     {
         const std::lock_guard lock(spectrumMutex_);
@@ -787,7 +793,7 @@ void ReceiverEngine::feedSpectrum(const cf32* samples, std::size_t count, double
             spectrumRate_ = rate;
             spectrumCenter_ = center;
             spectrumGapSamples_ = 0;
-            spectrumInput_.reset(); spectrumMarks_.reset();
+            spectrumInput_.reset();
             ++spectrumRevision_;
         }
         if (!spectrumHasBase_ || spectrumRfRevision_!=rf.revision) {
@@ -798,15 +804,14 @@ void ReceiverEngine::feedSpectrum(const cf32* samples, std::size_t count, double
             if (spectrumUnknown_) ++spectrumEpoch_;
             spectrumBase_=rf.sourceIndex.value_or(0);
         }
-        if (spectrumInput_.writeAvailable() < count) {
+        if (!spectrumInput_.push(samples,inputNs)) {
             const auto dropped = spectrumInput_.readAvailable();
             noteLoss(unsigned(Gap::Display));
             spectrumGapSamples_ += dropped;
             spectrumQueueDropped_.fetch_add(dropped, std::memory_order_relaxed);
-            spectrumInput_.reset(); spectrumMarks_.reset();
+            spectrumInput_.reset();
+            if (!spectrumInput_.push(samples,inputNs)) throw std::logic_error("Invalid spectrum block");
         }
-        spectrumMarks_.append(spectrumInput_.published(),count,inputNs);
-        spectrumInput_.write(samples, count);
     }
     spectrumWake_.notify_one();
 }
@@ -832,12 +837,11 @@ void ReceiverEngine::spectrumLoop(std::stop_token stop) {
         std::uint64_t frameIntervals = 0;
         std::uint64_t previousRevision = 0;
         bool missing=false, unknown=false;
-        std::vector<cf32> block(kSourceBlock);
         while (!stop.stop_requested()) {
             SpectrumConfig config;
             std::uint64_t revision;
             double rate, center;
-            std::size_t count;
+            IqBlockPool::Block batch;
             std::uint64_t gapSamples, base, rfRevision, epoch;
             std::int64_t inputNs;
             std::size_t backlog;
@@ -848,10 +852,8 @@ void ReceiverEngine::spectrumLoop(std::stop_token stop) {
                         return spectrumInput_.readAvailable() > 0 || spectrumInputFinished_;
                     })) break;
                 began = std::chrono::steady_clock::now();
-                const auto limit=spectrumMarks_.contiguous(spectrumInput_.consumed(),block.size());
-                count = spectrumInput_.read(block.data(),limit);
-                inputNs=spectrumMarks_.consumeThrough(spectrumInput_.consumed());
-                if (!count) break;
+                batch=spectrumInput_.pop(inputNs);
+                if (batch.samples().empty()) break;
                 rate = spectrumRate_;
                 center = spectrumCenter_;
                 config = spectrumConfig_;
@@ -861,6 +863,8 @@ void ReceiverEngine::spectrumLoop(std::stop_token stop) {
                 gapSamples = std::exchange(spectrumGapSamples_, 0);
                 backlog = spectrumInput_.readAvailable();
             }
+            const auto block=batch.samples();
+            const auto count=block.size();
             LoadGuard guard; guard.level=displayGuard_.load(std::memory_order_relaxed);
             config.maxFrameRate=guard.fps(config.maxFrameRate);
             if (guard.level) config.overlapPercent=0;
@@ -885,7 +889,7 @@ void ReceiverEngine::spectrumLoop(std::stop_token stop) {
             // A single USB transfer can deliver tens of milliseconds of IQ at
             // once. Absorb normal batching before shedding windows. Under load
             // return to the short backlog threshold to protect audio latency.
-            const auto minBacklog = 4 * block.size();
+            const auto minBacklog = 4 * kSourceBlock;
             const auto limit = guard.level ? minBacklog : std::clamp(
                 static_cast<std::size_t>(rate * .064), minBacklog, spectrumInput_.capacity() / 4);
             if (backlog >= limit && static_cast<double>(backlog) >= spectrum->hopSamples()) {
@@ -947,7 +951,6 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
     AudioWorkerPriority priority(audioEnabled_);
 #endif
     try {
-        std::vector<cf32> block(kSourceBlock);
         std::vector<float> audio, mono, side;
         const auto& kernels = detail::streamKernels();
         WorkerLoadWindow load;
@@ -956,11 +959,16 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
         std::array<std::string,kMaxVfos> previousPluginMode;
         std::array<std::shared_ptr<Channel>, kMaxVfos> previous{};
         std::unique_ptr<AnalysisBank> sharedBank;
-        std::array<std::vector<cf32>, AnalysisBank::bins> subbands;
+        std::array<std::vector<cf32>, AnalysisBank::maxBins> subbands;
+        std::array<BankChannel,kMaxVfos> lastLayout{};
+        BankPlan plan;
+        double layoutRate=0;
         std::array<int,kMaxVfos> previousBin;
         previousBin.fill(-1);
         double bankRate = 0, bankCenter = 0;
-        MonitorGain monitorLeft(kAudioSampleRate), monitorRight(kAudioSampleRate);
+        AudioStreamBus audioBus(analysis_.get(), capture_.get());
+        std::array<unsigned,kMaxVfos> previousAudioRevision{};
+        std::array<std::pair<float,float>,kMaxVfos> previousMix{};
         LoadGuard guard;
         std::uint64_t previousLoss=0;
         bool congested=false;
@@ -970,13 +978,13 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
         double holdSeconds=0,clipSeconds=0;
         while (!stop.stop_requested()) {
             DspBlock tag{};
-            if (!blocks_.read(&tag,1)) {
+            const auto batch=blocks_.pop(tag);
+            const auto block=batch.samples();
+            if (block.empty()) {
                 if (sourceFinished_.load(std::memory_order_acquire) && !blocks_.readAvailable()) {eof=running();break;}
                 std::this_thread::sleep_for(std::chrono::milliseconds(1)); continue;
             }
-            const auto count=tag.count;
-            if (!count || count>block.size() || ring_.read(block.data(),count)!=count)
-                throw std::logic_error("IQ 块描述与缓冲区不一致");
+            const auto count=block.size();
             const auto obsolete=[&]{return tag.version<rfBarrier_.load(std::memory_order_acquire);};
             const auto retire=[&]{
                 staleIq_.fetch_add(count,std::memory_order_relaxed);
@@ -989,12 +997,11 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
             const auto blockStart=tag.first;
             auto live=snapshotChannels();
             std::array<DemodParams,kMaxVfos> requests;
-            std::array<unsigned,kMaxVfos> revisions{};
+            std::array<unsigned,kMaxVfos> revisions{}, audioRevisions{};
             std::array<std::shared_ptr<radio::NativeChannel>,kMaxVfos> modules;
             std::array<int,kMaxVfos> bin;
             bin.fill(-1);
-            std::array<bool,AnalysisBank::bins> used{};
-            int eligible = 0;
+            std::array<BankChannel,kMaxVfos> layout{};
             for (int id = 0; id < kMaxVfos; ++id) {
                 const auto c=live[id];
                 if (!c) continue;
@@ -1002,6 +1009,7 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                     std::lock_guard control(c->control);
                     if (!c->enabled || tag.version<c->acceptFrom) { live[id].reset(); continue; }
                     revisions[id]=c->revision;
+                    audioRevisions[id]=c->audioRevision;
                     requests[id]=c->demod.params();
                     if (tag.version>=c->moduleFrom) modules[id]=c->native.load();
                 }
@@ -1009,8 +1017,7 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                 p.tunedHz=center+p.offsetHz;
                 if (p.mode != DemodMode::Am && p.mode != DemodMode::Nfm && p.mode != DemodMode::Cw && p.mode != DemodMode::Dsb) continue;
                 if (p.noiseBlanker || p.snrSquelch) continue;
-                bin[id] = AnalysisBank::channelBin(p.offsetHz, p.bandwidthHz, rate);
-                if (bin[id] >= 0) { ++eligible; used[bin[id]] = true; }
+                layout[id]={p.offsetHz,p.bandwidthHz};
             }
             // LO/rate changes retire the entire run. A changed VFO waits for
             // its next block without interrupting decoders on other channels.
@@ -1044,20 +1051,36 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                 }
                 audioOutput_.discardBuffered();
                 for (auto& endpoint:vfoOutputs_) if (endpoint) endpoint->discardBuffered();
-                monitorLeft=MonitorGain(kAudioSampleRate); monitorRight=MonitorGain(kAudioSampleRate);
             }
+            audioBus.begin(discontinuity);
             lastRevision=tag.rf.revision; lastSequence=tag.rf.sequence;
-            if (eligible >= 4) {
-                if (!sharedBank || bankRate != rate || bankCenter != center) {
-                    sharedBank = std::make_unique<AnalysisBank>(); bankRate = rate; bankCenter = center;
+            if (layoutRate!=rate || lastLayout!=layout) {
+                plan=AnalysisBank::select(rate,layout);
+                layoutRate=rate;
+                lastLayout=layout;
+            }
+            if (plan.bins) {
+                if (!sharedBank || bankRate != rate || bankCenter != center ||
+                    sharedBank->channels()!=plan.bins || sharedBank->hop()!=plan.hop()) {
+                    sharedBank = std::make_unique<AnalysisBank>(plan.bins,plan.oversampling); bankRate = rate; bankCenter = center;
                     previousBin.fill(-1);
                 }
-                for (auto& samples : subbands) samples.clear();
-                sharedBank->process(std::span(block).first(count), [&](const auto& group) {
-                    for (int b = 0; b < AnalysisBank::bins; ++b) if (used[b]) subbands[b].push_back(group[b]);
+                std::array<int,kMaxVfos> used{};
+                int usedCount=0;
+                for (int id=0;id<kMaxVfos;++id) {
+                    const auto b=bin[id]=AnalysisBank::channelBin(layout[id].offset,layout[id].width,rate,plan.bins,plan.oversampling);
+                    if (b<0 || std::find(used.begin(),used.begin()+usedCount,b)!=used.begin()+usedCount) continue;
+                    used[usedCount++]=b;
+                    subbands[b].clear();
+                    subbands[b].reserve(count/plan.hop()+1);
+                }
+                sharedBank->process(block, [&](const auto& group) {
+                    for (int i=0;i<usedCount;++i) subbands[used[i]].push_back(group[used[i]]);
                 });
             } else { bin.fill(-1); sharedBank.reset(); }
-            bankChannels_.store(sharedBank ? eligible : 0, std::memory_order_relaxed);
+            bankChannels_.store(plan.eligible,std::memory_order_relaxed);
+            bankBins_.store(plan.bins,std::memory_order_relaxed);
+            bankOversampling_.store(plan.bins ? plan.oversampling : 0,std::memory_order_relaxed);
             bool resetMix = false, raw = false, builtinAgc = false;
             for (int id = 0; id < kMaxVfos; ++id) {
                 auto& c = live[id];
@@ -1067,8 +1090,9 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                     continue;
                 }
                 const auto revision=revisions[id];
-                const double inputRate = bin[id] >= 0 ? rate / AnalysisBank::bins : rate;
-                if (revision != c->applied || c->demod.sourceRate() != inputRate || previousBin[id] != bin[id]) {
+                const double inputRate = bin[id] >= 0 ? rate / plan.hop() : rate;
+                const bool resetChannel = revision != c->applied || c->demod.sourceRate() != inputRate || previousBin[id] != bin[id];
+                if (resetChannel) {
                     c->demod.setSourceRate(inputRate);
                     c->demod.reset();
                     c->applied = revision;
@@ -1082,11 +1106,11 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                 if (plugins_ && (decode || request.mode==DemodMode::Plugin) && (decode!=decodersWereEnabled || c!=previous[id] || keyed!=decoderFormats[id] || request.pluginMode!=previousPluginMode[id])) plugins_->resetChannel(id);
                 decoderFormats[id]=keyed; previousPluginMode[id]=request.pluginMode;
                 if (bin[id] >= 0) {
-                    const int signedBin = bin[id] < AnalysisBank::bins / 2 ? bin[id] : bin[id] - AnalysisBank::bins;
-                    request.offsetHz -= signedBin * inputRate;
+                    const int signedBin = bin[id] < plan.bins / 2 ? bin[id] : bin[id] - plan.bins;
+                    request.offsetHz -= signedBin * (rate/plan.bins);
                     const auto& subband = subbands[bin[id]];
-                    c->demod.processStereo(subband.data(), subband.size(), c->bus, request);
-                } else c->demod.processStereo(block.data(), count, c->bus, request);
+                    c->demod.processStereo(subband.data(), subband.size(), c->bus, request, audioBus.tapsFor(id));
+                } else c->demod.processStereo(block.data(), count, c->bus, request, audioBus.tapsFor(id));
                 if (obsolete()) break;
                 bool decodedAudio = false;
                 if (revision!=c->revision.load()) { c.reset(); resetMix=true; continue; }
@@ -1125,6 +1149,9 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                     }
                 }
                 raw |= rawBus;
+                audioBus.channel(id, c->bus, rawBus, decodedAudio,
+                                 resetChannel || c != previous[id] || audioRevisions[id] != previousAudioRevision[id]);
+                previousAudioRevision[id] = audioRevisions[id];
                 builtinAgc |= c->demod.processedAgc();
             }
             if (obsolete()) { retire(); continue; }
@@ -1141,13 +1168,17 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
             }
             if (samples == std::numeric_limits<std::size_t>::max()) samples = 0;
             audio.assign(samples, 0.0f);
+            bool mixGap = false, mixGainChanged = false;
             for (int id = 0; id < kMaxVfos; ++id) if (const auto& c = live[id]) {
                 const float weight = static_cast<float>(c->weight.load());
                 const float pan = static_cast<float>(c->pan.load());
                 const float left = weight * (1.0f - std::max(0.0f, pan));
                 const float right = weight * (1.0f + std::min(0.0f, pan));
+                const std::pair gains{left, right};
+                mixGainChanged |= std::exchange(previousMix[id], gains) != gains;
                 totalWeight += weight;
                 if (auto lost = c->pending.mix(c->bus, audio, left, right)) {
+                    mixGap = true;
                     noteLoss(mixLoss);
                     mixDroppedFrames_.fetch_add(lost, std::memory_order_relaxed);
                 }
@@ -1190,16 +1221,18 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
             clean(audio);
             const auto monitorRoute = monitorRoute_.load(std::memory_order_acquire);
             for (const auto& c : live) if (c) clean(c->bus);
+            const auto gain=float(masterVolume_.load(std::memory_order_acquire));
+            const auto pan=float(monitorBalance_.load(std::memory_order_relaxed));
             for (int id=0;id<kMaxVfos;++id) if (live[id] && vfoOutputEnabled_[id].load(std::memory_order_relaxed)) {
-                const auto& bus=live[id]->bus;
+                const auto bus=audioBus.route(vfoRoute(id));
                 side.assign(bus.begin(),bus.end());
-                const auto gain=float(masterVolume_.load(std::memory_order_relaxed));
                 for (auto& v:side) v=std::clamp(v*gain,-1.f,1.f);
                 auto written=vfoOutputs_[id]->push(side.data(),side.size(),tag.inputNs);
                 if (written<side.size()) noteLoss(audioFull);
                 audioDropped_.fetch_add((side.size()-written)/2,std::memory_order_relaxed);
             }
-            if (audioRecorder_.active() || preSeconds_.load(std::memory_order_relaxed)) {
+            const auto record = [&](const AudioStreamBus& buses) {
+                if (!audioRecorder_.active() && !preSeconds_.load(std::memory_order_relaxed)) return;
                 std::lock_guard routeLock(audioRouteMutex_);
                 bool changed=resetMix;
                 for (int id=0;id<kMaxVfos;++id) if (live[id]) {
@@ -1209,41 +1242,32 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                     audioFormats[id]=fmt;
                 }
                 if (changed) audioPrefix_.clear();
-                const auto* bus=preRoute_==AudioRoute::Mix ? &audio : live[int(preRoute_)] ? &live[int(preRoute_)]->bus : nullptr;
-                if (bus && blockStart>=audioPrefixAfter_) audioPrefix_.append(bus->data(),bus->size()/2,kAudioSampleRate,preSeconds_.load());
+                const auto prefix = buses.route(preRoute_);
+                if (!prefix.empty() && blockStart>=audioPrefixAfter_)
+                    audioPrefix_.append(prefix.data(),prefix.size()/2,kAudioSampleRate,preSeconds_.load());
                 audioPrefixSeconds_=audioPrefix_.seconds();
-                if (!audioRecorder_.active()) {} else if (recordingRoute_ == AudioRoute::Mix) audioRecorder_.pushStereo(audio.data(), audio.size());
+                if (!audioRecorder_.active()) return;
+                const auto bus = buses.route(recordingRoute_);
+                if (recordingRoute_ == AudioRoute::Mix) audioRecorder_.pushStereo(bus.data(), bus.size());
                 else if (const auto& c = live[static_cast<int>(recordingRoute_)]; c && c == channel(static_cast<int>(recordingRoute_)) && c->enabled) {
-                    audioRecorder_.pushGatedStereo(c->bus.data(), c->bus.size(), c->demod.squelchOpen());
+                    audioRecorder_.pushGatedStereo(bus.data(), bus.size(), c->demod.squelchOpen());
                 }
-            }
-            if (!audio.empty() || monitorRoute != AudioRoute::Mix) {
-                if (monitorRoute != AudioRoute::Mix) {
-                    const int id = static_cast<int>(monitorRoute);
-                    if (validVfo(id) && live[id]) audio.swap(live[id]->bus);
-                    else std::fill(audio.begin(), audio.end(), 0.0f);
-                }
-                if (feeds_) feeds_->audio.publish(audio.data(),audio.size()/2,kAudioSampleRate,0,tag.rf,count,rate);
-                // Listening gain follows every processor, so AGC cannot undo the slider.
-                const auto gain = static_cast<float>(masterVolume_.load(std::memory_order_acquire));
-                const auto pan = static_cast<float>(monitorBalance_.load(std::memory_order_relaxed));
-                monitorLeft.setTarget(gain * (1.0f - std::max(0.0f, pan)));
-                monitorRight.setTarget(gain * (1.0f + std::min(0.0f, pan)));
-                const auto frames = audio.size()/2;
-                mono.resize(frames); side.resize(frames);
-                kernels.split(audio.data(), mono.data(), side.data(), frames);
-                monitorLeft.process(mono.data(), frames);
-                monitorRight.process(side.data(), frames);
-                kernels.pack(mono.data(), side.data(), audio.data(), frames);
-                if (audioEnabled_ && audioOutput_.running()) {
-                    const auto written = audioOutput_.push(audio.data(), audio.size(),tag.inputNs);
-                    if (written < audio.size()) {
+            };
+            const auto network = [&](AudioStreamBus::Pcm pcm) {
+                if (feeds_) feeds_->audio.publish(pcm.data(),pcm.size()/2,kAudioSampleRate,0,tag.rf,count,rate);
+            };
+            const auto playback = [&](AudioStreamBus::Pcm pcm) {
+                if (!pcm.empty() && audioEnabled_ && audioOutput_.running()) {
+                    const auto written = audioOutput_.push(pcm.data(), pcm.size(),tag.inputNs);
+                    if (written < pcm.size()) {
                         noteLoss(audioFull);
-                        audioDropped_.fetch_add((audio.size() - written) / 2, std::memory_order_relaxed);
+                        audioDropped_.fetch_add((pcm.size() - written) / 2, std::memory_order_relaxed);
                     }
                 }
-            }
-            congested |= ring_.readAvailable() >= (1u<<17);
+            };
+            audioBus.publish(audio, monitorRoute, gain, pan, resetMix || mixGap || mixGainChanged,
+                             tag.clipped, record, network, playback);
+            congested |= blocks_.readAvailable() >= (1u<<17);
             if (load.record(began, dspLoad_) > 0.0) {
                 const auto loss=samplesDropped_.load()+audioDropped_.load()+source_->droppedSamples()+source_->overflowEvents()
                     +spectrumQueueDropped_.load()+mixDroppedFrames_.load()+audioOutput_.underruns();
@@ -1298,6 +1322,7 @@ void ReceiverEngine::noteLoss(unsigned reason) {
 EngineStats ReceiverEngine::stats() const {
     EngineStats result;
     result.receiverId=receiverId_;
+    result.running = running();
     if (const auto received=lastBlockNs_.load()) {
         result.lastBlockAgeMs=double(monotonicNs()-received)*1.e-6;
         result.lastBlockUtcMs=lastBlockUtcMs_;
@@ -1307,14 +1332,17 @@ EngineStats ReceiverEngine::stats() const {
     if (timing_) {
         result.fftPublication=timing_->published.stats();
         result.presentation=timing_->presented.stats();
+        if (result.running) result.spectrumCadence=timing_->presented.recentCadence();
     }
     result.fftResources=Fft::resources();result.fftWorkers=fftWorkers_;
     result.idleSpectrumBytes=SpectrumFramePool::idleBytes();
     result.calibrationHold=calibrationHold_;result.adcOverload=adcOverload_;
     result.bankChannels = bankChannels_.load(std::memory_order_relaxed);
+    result.bankBins = bankBins_.load(std::memory_order_relaxed);
+    result.bankOversampling = bankOversampling_.load(std::memory_order_relaxed);
     result.gpuFft = gpuFft_.load(std::memory_order_relaxed);
     result.displayGuard=displayGuard_; result.iqPrerollSeconds=iqPrefixSeconds_; result.audioPrerollSeconds=audioPrefixSeconds_;
-    result.running = running(); result.audioRunning = audioOutput_.running();
+    result.audioRunning = audioOutput_.running();
     result.sourceReady = result.running && source_->ready();
     result.source = source_->streamInfo();
     result.sourceControlPeakMs=controlPeakNs_.load()*1.e-6;result.sourceReadWaitPeakMs=readWaitPeakNs_.load()*1.e-6;
@@ -1336,10 +1364,10 @@ EngineStats ReceiverEngine::stats() const {
     result.dspLoadPercent = result.running ? dspLoad_.load(std::memory_order_relaxed) : 0.0;
     result.fftLoadPercent = result.running ? fftLoad_.load(std::memory_order_relaxed) : 0.0;
     result.fftFps = result.running ? measuredFftFps() : 0.0;
-    result.ringFillPercent = std::min(100.0, static_cast<double>(ring_.readAvailable()) / ring_.capacity() * 100.0);
+    result.ringFillPercent = std::min(100.0, static_cast<double>(blocks_.readAvailable()) / blocks_.capacity() * 100.0);
     result.audioBufferMs = result.monitor.bufferMs;
     if (result.running && result.source.sampleRate>0) {
-        result.dspHeadroomMs=ring_.writeAvailable()*1000./result.source.sampleRate;
+        result.dspHeadroomMs=blocks_.writeAvailable()*1000./result.source.sampleRate;
         result.spectrumHeadroomMs=spectrumInput_.writeAvailable()*1000./result.source.sampleRate;
     }
     const auto live = snapshotChannels();

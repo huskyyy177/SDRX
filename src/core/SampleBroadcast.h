@@ -22,6 +22,7 @@ public:
         RfBlockState rf{};
         std::size_t inputCount=0;
         double inputRate=0;
+        std::chrono::steady_clock::time_point publishedAt;
     };
     class Reader {
         friend class SampleBroadcast;
@@ -52,6 +53,7 @@ public:
                  const RfBlockState& rf={}, std::size_t inputCount=0, double inputRate=0) {
         if (!readers_.load(std::memory_order_relaxed) || !frames) return;
         auto block=std::make_shared<Block>();
+        block->publishedAt=std::chrono::steady_clock::now();
         block->pairs.resize(frames*2);
         std::memcpy(block->pairs.data(),pairs,frames*2*sizeof(float));
         block->rate=rate; block->center=center;

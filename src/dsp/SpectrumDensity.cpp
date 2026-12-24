@@ -50,10 +50,15 @@ void SpectrumDensity::observe(const SpectrumFrame& f) {
         }
         return 10*std::log10(std::max(1e-20,sum*step/f.enbwHz));
     };
-    const bool lower=low-settings.widthHz>=startHz,upper=high+settings.widthHz<=startHz+f.sampleRate;
+    const auto spacing=settings.adjacentSpacingHz>0 ? settings.adjacentSpacingHz : settings.widthHz;
+    const auto adjacent=settings.adjacentWidthHz>0 ? settings.adjacentWidthHz : settings.widthHz;
+    const auto belowCenter=settings.channelHz-spacing,aboveCenter=settings.channelHz+spacing;
+    const bool valid=spacing>=.5*(adjacent+settings.widthHz) && adjacent>=step;
+    const bool lower=valid && belowCenter-adjacent*.5>=startHz;
+    const bool upper=valid && aboveCenter+adjacent*.5<=startHz+f.sampleRate;
     const double power=integral(low,high,true);
-    const double below=lower ? integral(low-settings.widthHz,low) : -200;
-    const double above=upper ? integral(high,high+settings.widthHz) : -200;
+    const double below=lower ? integral(belowCenter-.5*adjacent,belowCenter+.5*adjacent) : -200;
+    const double above=upper ? integral(aboveCenter-.5*adjacent,aboveCenter+.5*adjacent) : -200;
 
     std::lock_guard lock(mutex_);
     auto& s=data_;
@@ -75,6 +80,11 @@ void SpectrumDensity::observe(const SpectrumFrame& f) {
     ++s.windows;
     s.end=f.sampleEnd;
     s.observed+=weight;
+    const auto fraction=double(weight)/s.observed;
+    auto average=[fraction](double& mean,double db){mean+=fraction*(std::pow(10.,db*.1)-mean);};
+    average(s.meanPower,power);
+    if (lower) average(s.meanLower,below);
+    if (upper) average(s.meanUpper,above);
     s.powerDb=power; s.peakPsd=peak-correction;
     s.lowerDb=below; s.lowerValid=lower;
     s.upperDb=above; s.upperValid=upper;

@@ -396,6 +396,7 @@ QVariantMap AppController::recordingProgress() const {
     return {{"iq", status(lastStats_.iqProgress)}, {"audio", status(lastStats_.audioProgress)},
         {"dailyActive",bool(daily_)},{"preIQ",lastStats_.iqPrerollSeconds},{"preAudio",lastStats_.audioPrerollSeconds},
         {"onceActive",daily_ && daily_->once},
+        {"udpQueueMs",double(udpMonitor_.queueUs.load())/1000.},
         {"displayGuard",lastStats_.displayGuard},{"udpPackets",double(udpMonitor_.packets.load())},{"udpErrors",double(udpMonitor_.errors.load())},{"udpSkipped",double(udpMonitor_.skipped.load())},
         {"startIn", iqScheduleTimer_.isActive() ? (iqScheduleTimer_.remainingTime() + 999) / 1000 : -1},
         {"stopIn", iqLimitTimer_.isActive() ? (iqLimitTimer_.remainingTime() + 999) / 1000 : -1},

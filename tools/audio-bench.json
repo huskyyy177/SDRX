@@ -1,0 +1,20 @@
+{
+  "measurements": [
+    {
+      "name": "Sine sweep with 1 percent H2",
+      "internal": true, "rate": 48000, "fft": 8192, "seconds": 1.0,
+      "harmonic_percent": 1, "noise_dbfs": -90, "level_dbfs": -12,
+      "limits": {"thd_percent": [0.98, 1.02], "thdn_percent": [null, 1.03], "sinad_db": [39.8, 40.2]},
+      "steps": [
+        {"tone_hz": 100}, {"tone_hz": 997.25}, {"tone_hz": 5000}, {"tone_hz": 9000},
+        {"tone_hz": 997.25, "level_dbfs": -24}, {"tone_hz": 997.25, "level_dbfs": -36}
+      ]
+    },
+    {
+      "name": "Two-tone residual",
+      "internal": true, "rate": 96000, "fft": 16384, "seconds": 1,
+      "tones_hz": [1300,1800], "level_dbfs": -9,
+      "limits": {"imd3_percent": [null, 0.001]}
+    }
+  ]
+}

@@ -22,6 +22,7 @@ constexpr ShortcutSpec actions[] = {
     {"open", "打开 IQ 文件", "Ctrl+O"}, {"settings", "设置", "Ctrl+,"},
     {"bookmarks", "频率管理", "Ctrl+B"}, {"frequency", "输入频率", "Ctrl+L"},
     {"receive", "开始 / 停止接收", "F5"}, {"tools", "信号工具", "Ctrl+Shift+T"},
+    {"audioAnalyzer", "音频分析", "Ctrl+Shift+A"},
     {"up", "上调一个步进", "Alt+Up"}, {"down", "下调一个步进", "Alt+Down"},
     {"mark", "收藏当前频率", "Ctrl+Shift+B"}, {"wide", "增大带宽", "Alt+]"}, {"narrow", "减小带宽", "Alt+["},
     {"NFM", "NFM", "Alt+1"}, {"AM", "AM", "Alt+2"}, {"WFM", "WFM", "Alt+3"}, {"USB", "USB", "Alt+4"},

@@ -1,6 +1,7 @@
 #pragma once
 #include "dsp/Fir.h"
 #include "dsp/Fft.h"
+#include "dsp/ZoomSpectrum.h"
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -10,7 +11,7 @@
 #include <span>
 
 namespace sdrx {
-enum class ProbeTap : unsigned { Off, InputIf, FilteredIf, ProcessedIf, Audio, Mpx, Fine, Count };
+enum class ProbeTap : unsigned { Off, InputIf, FilteredIf, ProcessedIf, Audio, Mpx, Fine, Vector, Zoom, Ofdm, Count };
 constexpr unsigned tapBit(ProbeTap tap) { return tap == ProbeTap::Off ? 0 : 1u << static_cast<unsigned>(tap); }
 struct ProbeFormat {
     double rate{}, tunedHz{}, bandwidth{}, shift{};
@@ -21,14 +22,15 @@ struct ProbeReading {
     std::vector<cf32> samples;
     ProbeFormat format;
     double rate{}, energy{};
-    std::uint64_t count{}, generation{};
+    std::uint64_t count{}, generation{}, end{};
 };
 // One DSP writer, one UI reader. Sampling has bounded storage. FFTs run on the
 // reader, and power integration uses all samples from the requested tap.
 class ChannelProbe {
 public:
-    static constexpr std::size_t fftSize = 2048, fineSize = 256;
-    void request(unsigned mask, ProbeTap integrate = ProbeTap::Off);
+    static constexpr std::size_t fftSize = 2048, fineSize = 256, vectorSize = 16384;
+    static constexpr std::size_t ofdmSize = 32768;
+    void request(unsigned mask, ProbeTap integrate = ProbeTap::Off, ZoomSettings zoom = {});
     ProbeReading take(ProbeTap tap);
     void reset(); // DSP thread
     void beginBlock(ProbeFormat format);
@@ -40,6 +42,7 @@ private:
     struct Capture {
         std::vector<cf32> partial;
         std::size_t skip = 0;
+        std::uint64_t cursor = 0;
         ProbeReading ready;
     };
     template<class Sample> void collect(ProbeTap tap, std::size_t count, double rate, Sample sample);
@@ -49,6 +52,8 @@ private:
     std::uint64_t applied_ = 0, streamGeneration_ = 0;
     unsigned active_ = 0;
     ProbeFormat format_;
+    ZoomSettings requestedZoom_;
+    std::optional<ZoomDdc> zoom_;
     Nco fineMixer_;
     std::vector<ComplexDecimator> decimators_;
     std::vector<cf32> scratch_[2];

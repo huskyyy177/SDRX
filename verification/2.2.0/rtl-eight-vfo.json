@@ -1,0 +1,47 @@
+{
+    "audio_output": false,
+    "common_seconds": 12,
+    "os": "Windows 11 Version 26H2",
+    "passed": true,
+    "receivers": [
+        {
+            "center_hz": 90025000,
+            "delivered_sps": 1910719.1774018072,
+            "display_queue_lost": 0,
+            "driver": "RTLSDR",
+            "driver_buffers": "default",
+            "dsp_load_avg_pct": 4.275536115930537,
+            "dsp_load_max_pct": 4.744436874455206,
+            "dsp_queue_max_pct": 50,
+            "elapsed_s": 12.004694500000001,
+            "fft_frames": 1400,
+            "fft_load_avg_pct": 1.1433029149740255,
+            "fft_load_max_pct": 1.2895892157889073,
+            "fft_size": 16384,
+            "hardware": "FC0013",
+            "index": 0,
+            "iq_gaps": 0,
+            "lost_samples": 0,
+            "overflows": 0,
+            "passed": true,
+            "pfb_bins": 32,
+            "pfb_oversampling": 1,
+            "pfb_vfos": 8,
+            "rate": 1920000,
+            "recent_fft_publication_ms": {
+                "count": 512,
+                "p50": 0.374,
+                "p95": 0.759,
+                "p99": 0.872
+            },
+            "requested_center_hz": 90025000,
+            "requested_rate": 1920000,
+            "samples": 22937600,
+            "skipped_fft": 0,
+            "vfos": 8
+        }
+    ],
+    "recording": false,
+    "utc": "2026-12-24T13:14:45.310Z",
+    "version": "2.2.0"
+}

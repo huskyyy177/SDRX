@@ -4,28 +4,27 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import SDRX 1.0
 
-Dialog {
+WorkspaceWindow {
     id: root
     objectName: "settingsDialog"
+    title: qsTranslate("SDRX", "设置") + "  ·  SDRX  ·  RX" + receiverSlot
+    width: 1000; height: 720
+    minimumWidth: 860; minimumHeight: 500
+    color: Theme.surface
     property int pageIndex: 0
     property var workspaceLayout: ({})
     property Item mapHost
     property string validationMessage: ""
-    readonly property var categories: [qsTranslate("SDRX", "界面"), qsTranslate("SDRX", "频谱 / 瀑布"), qsTranslate("SDRX", "音频"), qsTranslate("SDRX", "录制"), qsTranslate("SDRX", "设备 / 高级"), "CAT / Hamlib", qsTranslate("SDRX", "无线电工作台")]
+    readonly property var categories: [qsTranslate("SDRX", "界面"), qsTranslate("SDRX", "频谱 / 瀑布"), qsTranslate("SDRX", "音频"), qsTranslate("SDRX", "录制"), qsTranslate("SDRX", "设备 / 高级"), "CAT / Hamlib", qsTranslate("SDRX", "无线电工作台"), qsTranslate("SDRX", "联网检测"), qsTranslate("SDRX", "检查更新")]
     readonly property var presentVfos: app.vfos.filter(channel => channel.present).map(channel => channel.name)
     readonly property var monitorRoutes: ["mix"].concat(presentVfos)
     readonly property var recordingRoutes: presentVfos.length > 1 && !app.settings["recording.on_squelch"] ? monitorRoutes : presentVfos
     function routeLabel(route) {
         return route === "mix" ? qsTranslate("SDRX", "全部通道混音") : "VFO " + route
     }
-    modal: true
-    focus: true
-    anchors.centerIn: Overlay.overlay
-    width: Math.min(960, Overlay.overlay ? Overlay.overlay.width - 48 : 960)
-    height: Math.min(760, Overlay.overlay ? Overlay.overlay.height - 48 : 760)
-    padding: 0
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    background: Rectangle { color: Theme.surface; radius: Theme.radius; border.width: 1; border.color: Theme.border }
+    function open() { present(false) }
+    Shortcut { sequence: "Escape"; onActivated: root.close() }
+    onActiveChanged: if (!active && pageIndex === 6) app.releasePtt()
 
     function setting(key, fallback) {
         var value = app.settings[key]
@@ -35,15 +34,14 @@ Dialog {
         validationMessage = ""
         return app.setSetting(key, value)
     }
-    onOpened: {
+    function refreshPage() {
         validationMessage = ""
         if (pageIndex === 2) app.refreshAudioOutputs()
         if (pageIndex === 5) app.refreshCatPorts()
     }
+    onVisibleChanged: if (visible) refreshPage()
     onPageIndexChanged: {
-        validationMessage = ""
-        if (opened && pageIndex === 2) app.refreshAudioOutputs()
-        if (opened && pageIndex === 5) app.refreshCatPorts()
+        if (visible) refreshPage()
         Qt.callLater(function() {
             if (settingsScroll.contentItem && settingsScroll.contentItem.contentY !== undefined)
                 settingsScroll.contentItem.contentY = 0
@@ -155,19 +153,10 @@ Dialog {
         onMoved: root.apply(settingKey, value)
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
+        visible: root.visible
         spacing: 0
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 24
-            Layout.rightMargin: 18
-            Layout.topMargin: 16
-            Layout.bottomMargin: 16
-            Text { text: qsTranslate("SDRX", "设置"); color: Theme.text; font.family: Theme.fontSans; font.pixelSize: Theme.headingSize + 4; font.weight: Font.DemiBold }
-            Item { Layout.fillWidth: true }
-            FlatButton { label: qsTranslate("SDRX", "关闭"); compact: true; onClicked: root.close() }
-        }
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.border }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -176,23 +165,28 @@ Dialog {
                 Layout.preferredWidth: Math.min(220, 166 + Theme.bodySize * 2)
                 Layout.fillHeight: true
                 color: Theme.bg
-                ColumnLayout {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.margins: 12
-                    spacing: 8
-                    Repeater {
-                        model: root.categories
-                        delegate: FlatButton {
-                            required property int index
-                            required property string modelData
-                            objectName: "settingsCategory" + index
-                            Layout.fillWidth: true
-                            label: modelData
-                            checked: root.pageIndex === index
-                            ghost: true
-                            onClicked: root.pageIndex = index
+                ScrollView {
+                    id: navigation
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    clip: true
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ColumnLayout {
+                        width: navigation.availableWidth
+                        spacing: 6
+                        Repeater {
+                            model: root.categories
+                            delegate: FlatButton {
+                                required property int index
+                                required property string modelData
+                                objectName: "settingsCategory" + index
+                                Layout.fillWidth: true
+                                label: modelData
+                                checked: root.pageIndex === index
+                                ghost: true
+                                onClicked: root.pageIndex = index
+                            }
                         }
                     }
                 }
@@ -219,6 +213,16 @@ Dialog {
                         Layout.margins: 24
                         spacing: 14
                         Text { text: root.categories[root.pageIndex]; color: Theme.text; font.family: Theme.fontSans; font.pixelSize: Theme.headingSize + 2; font.weight: Font.DemiBold; Layout.fillWidth: true }
+
+                        ReleasePanel {
+                            visible: root.pageIndex === 8
+                            Layout.fillWidth: true
+                        }
+
+                        NetworkCheckPanel {
+                            visible: root.pageIndex === 7
+                            Layout.fillWidth: true
+                        }
 
                         ColumnLayout {
                             visible: root.pageIndex === 0

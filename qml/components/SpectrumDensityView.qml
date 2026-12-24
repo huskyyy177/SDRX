@@ -10,7 +10,7 @@ ColumnLayout {
     property var frame: ({})
     readonly property bool ready: !!frame.windows
     function update(reset) {
-        frame = app.densityMeasurement(visible, threshold.value, mask.value, lifetime.value, reset)
+        frame = app.densityMeasurement(visible, threshold.value, mask.value, lifetime.value, reset, separation.value, adjacent.value)
     }
     function db(value) { return value === undefined ? "—" : value.toFixed(1) }
     onVisibleChanged: if (!visible) app.densityMeasurement(false, 0, 0, 1, false)
@@ -38,6 +38,14 @@ ColumnLayout {
             NumberField { id: lifetime; from: 1; to: 120; value: 3 }
         }
         FlatButton { label: qsTranslate("SDRX","重置"); compact: true; onClicked: root.update(true) }
+        RowLayout {
+            LabelText { text: qsTranslate("SDRX","邻道间距 Hz") }
+            NumberField { id: separation; from: 0; to: 50000000; stepSize: 1000; value: 0; implicitWidth: 145*Theme.uiScale }
+        }
+        RowLayout {
+            LabelText { text: qsTranslate("SDRX","邻道带宽 Hz") }
+            NumberField { id: adjacent; from: 0; to: 50000000; stepSize: 1000; value: 0; implicitWidth: 145*Theme.uiScale }
+        }
     }
     LabelText {
         Layout.fillWidth: true; wrapMode: Text.Wrap
@@ -91,6 +99,9 @@ ColumnLayout {
                 [qsTranslate("SDRX","峰值密度"), root.db(root.frame.peak) + " dBFS/Hz"],
                 [qsTranslate("SDRX","下邻道"), root.db(root.frame.lower) + " dBFS"],
                 [qsTranslate("SDRX","上邻道"), root.db(root.frame.upper) + " dBFS"],
+                ["ACPR ↓ / ↑", root.db(root.frame.lowerRatio)+" / "+root.db(root.frame.upperRatio)+" dBc"],
+                ["ACLR ↓ / ↑", (root.frame.lowerRatio===undefined ? "—" : root.db(-root.frame.lowerRatio))+" / "+
+                    (root.frame.upperRatio===undefined ? "—" : root.db(-root.frame.upperRatio))+" dB"],
                 [qsTranslate("SDRX","有效时长 / 窗数"), root.frame.time.toFixed(2) + " s / " + root.frame.windows]
             ]
             delegate: ColumnLayout {
@@ -100,6 +111,10 @@ ColumnLayout {
                 LabelText { text: modelData[1]; color: Theme.text; font.family: Theme.fontMono }
             }
         }
+    }
+    LabelText {
+        Layout.fillWidth: true; wrapMode: Text.Wrap
+        text: qsTranslate("SDRX","邻道参数为 0 时采用主通带宽度。ACPR 按邻道与主通带的平均功率比计算，ACLR 取反。重叠、越界或不足一个频点时不报告。")
     }
     LabelText {
         Layout.fillWidth: true; wrapMode: Text.Wrap

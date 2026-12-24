@@ -1,3 +1,13 @@
+add_executable(sdrx_audio_tests test_audio_analysis.cpp)
+target_link_libraries(sdrx_audio_tests PRIVATE sdrx_audio_analysis Catch2::Catch2WithMain)
+set_target_properties(sdrx_audio_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+add_test(NAME sdrx_audio_tests COMMAND sdrx_audio_tests)
+
+add_executable(sdrx_instrument_tests test_instruments.cpp)
+target_link_libraries(sdrx_instrument_tests PRIVATE sdrx_core Catch2::Catch2WithMain Qt6::Core)
+set_target_properties(sdrx_instrument_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+add_test(NAME sdrx_instrument_tests COMMAND sdrx_instrument_tests)
+
 # Keep the test processor out of the application's plugin search path.
 add_executable(sdrx_spectrum_bench EXCLUDE_FROM_ALL "${CMAKE_SOURCE_DIR}/tools/spectrum_bench.cpp")
 target_link_libraries(sdrx_spectrum_bench PRIVATE sdrx_core FFTW3::fftw3f)
@@ -68,7 +78,7 @@ set_target_properties(sdrx_tests PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>"
 )
 
-add_dependencies(sdrx_tests sdrx sdrx_test_gain sdrx_test_decoder sdrx_test_slow)
+add_dependencies(sdrx_tests sdrx sdrx_audio_tests sdrx_instrument_tests sdrx_test_gain sdrx_test_decoder sdrx_test_slow)
 
 add_test(NAME sdrx_tests COMMAND sdrx_tests)
 add_test(NAME sdrx_controller_tests COMMAND sdrx --self-test -platform offscreen)
@@ -86,14 +96,37 @@ if(WIN32)
 endif()
 
 add_test(NAME sdrx_analysis_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/analysis-ui" --verify-analysis -platform offscreen)
-set_tests_properties(sdrx_analysis_ui PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QUICK_BACKEND=software")
-add_test(NAME sdrx_receiver_settings_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/receiver-settings-ui" --verify-receiver-settings -platform offscreen)
-set_tests_properties(sdrx_receiver_settings_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QUICK_BACKEND=software")
+add_test(NAME sdrx_ofdm_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/ofdm-ui" --verify-ofdm -platform offscreen)
+add_test(NAME sdrx_update_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/update-ui" --verify-releases -platform offscreen)
+add_test(NAME sdrx_instrument_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/instrument-ui" --verify-instruments -platform offscreen)
+add_test(NAME sdrx_external_audio COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/external-audio-ui" --verify-external-audio -platform offscreen)
+add_test(NAME sdrx_coherent_pair COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/coherent-pair-ui" --verify-coherent-pair -platform offscreen)
+add_test(NAME sdrx_event_archive COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/event-archive-ui" --verify-event-archive -platform offscreen)
+add_test(NAME sdrx_reference_vsa COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/reference-vsa" --verify-reference-vsa -platform offscreen)
+add_test(NAME sdrx_metrology_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/metrology-ui" --verify-metrology -platform offscreen)
+set_tests_properties(sdrx_instrument_ui sdrx_external_audio sdrx_update_ui sdrx_ofdm_ui sdrx_metrology_ui sdrx_reference_vsa sdrx_event_archive sdrx_coherent_pair PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_property(TEST sdrx_receiver_settings_ui sdrx_analysis_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    set_property(TEST sdrx_instrument_ui sdrx_external_audio sdrx_update_ui sdrx_ofdm_ui sdrx_metrology_ui sdrx_reference_vsa sdrx_event_archive sdrx_coherent_pair APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+endif()
+add_test(NAME sdrx_audio_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-ui" --verify-audio-analyzer -platform offscreen)
+add_test(NAME sdrx_audio_reference COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-reference" --verify-audio-reference -platform offscreen)
+add_test(NAME sdrx_audio_response COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-response" --verify-audio-response -platform offscreen)
+set_tests_properties(sdrx_analysis_ui sdrx_audio_ui sdrx_audio_reference sdrx_audio_response PROPERTIES TIMEOUT 45 ENVIRONMENT "QT_QUICK_BACKEND=software")
+add_test(NAME sdrx_receiver_settings_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/receiver-settings-ui" --verify-receiver-settings -platform offscreen)
+add_test(NAME sdrx_network_timeout_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/network-timeout-ui" --verify-network-timeout -platform offscreen)
+set_tests_properties(sdrx_receiver_settings_ui sdrx_network_timeout_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QUICK_BACKEND=software")
+if(WIN32)
+    add_test(NAME sdrx_audio_clips COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-clips" --verify-audio-clips -platform offscreen)
+    add_test(NAME sdrx_audio_capture COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-capture" --verify-tap-recording -platform offscreen)
+    set_tests_properties(sdrx_audio_clips sdrx_audio_capture PROPERTIES TIMEOUT 45
+        ENVIRONMENT "QT_QUICK_BACKEND=software;QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    set_property(TEST sdrx_receiver_settings_ui sdrx_network_timeout_ui sdrx_analysis_ui sdrx_audio_ui sdrx_audio_reference sdrx_audio_response APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
     # The software Qt Quick backend skips QQuickRhiItem and never uploads rows.
     add_test(NAME sdrx_waterfall_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/waterfall-ui" --verify-waterfall -platform offscreen)
-    set_tests_properties(sdrx_waterfall_ui PROPERTIES TIMEOUT 30
+    add_test(NAME sdrx_audio_gpu COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-gpu" --verify-audio-gpu -platform offscreen)
+    add_test(NAME sdrx_audio_palette COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-palette" --verify-audio-palette -platform offscreen)
+    add_test(NAME sdrx_measurement_filter COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/audio-filter" --verify-measurement-filter -platform offscreen)
+    set_tests_properties(sdrx_waterfall_ui sdrx_audio_gpu sdrx_audio_palette sdrx_measurement_filter PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QUICK_BACKEND=rhi;QSG_RHI_BACKEND=d3d11;QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
 endif()
 
@@ -103,7 +136,7 @@ if(WIN32 AND NOT SDRX_DEPLOY_QT)
     get_target_property(sdrx_test_qmake Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(sdrx_test_bin "${sdrx_test_qmake}" DIRECTORY)
     get_filename_component(sdrx_test_qt "${sdrx_test_bin}" DIRECTORY)
-    set_property(TEST sdrx_tests sdrx_controller_tests sdrx_workbench_ui sdrx_receiver_settings_ui sdrx_analysis_ui sdrx_waterfall_ui
+    set_property(TEST sdrx_tests sdrx_controller_tests sdrx_workbench_ui sdrx_receiver_settings_ui sdrx_network_timeout_ui sdrx_analysis_ui sdrx_instrument_ui sdrx_external_audio sdrx_update_ui sdrx_ofdm_ui sdrx_metrology_ui sdrx_reference_vsa sdrx_event_archive sdrx_coherent_pair sdrx_audio_ui sdrx_audio_reference sdrx_audio_response sdrx_audio_clips sdrx_audio_capture sdrx_waterfall_ui sdrx_audio_gpu sdrx_audio_palette sdrx_measurement_filter
         APPEND PROPERTY ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:${sdrx_test_bin}"
         "QT_PLUGIN_PATH=path_list_prepend:${sdrx_test_qt}/plugins"

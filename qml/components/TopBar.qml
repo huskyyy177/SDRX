@@ -7,6 +7,7 @@ Rectangle {
     id: root
     signal openWavRequested()
     signal signalToolsRequested()
+    signal audioAnalyzerRequested()
     signal diagnosticsRequested()
     signal settingsRequested()
     signal mapToggleRequested()
@@ -119,6 +120,7 @@ Rectangle {
             Menu { id: commands; y: parent.height
                 MenuItem { text: qsTranslate("SDRX", "打开 IQ 文件…"); onTriggered: root.openWavRequested() }
                 MenuItem { objectName: "openSignalTools"; text: qsTranslate("SDRX", "信号工具"); onTriggered: root.signalToolsRequested() }
+                MenuItem { objectName: "openAudioAnalyzer"; text: qsTranslate("SDRX", "音频分析"); onTriggered: root.audioAnalyzerRequested() }
                 MenuItem { objectName: "toggleTargetMap"; text: root.mapDocked ? qsTranslate("SDRX", "收起目标地图") : qsTranslate("SDRX", "显示目标地图"); onTriggered:root.mapToggleRequested() }
                 MenuItem { text: qsTranslate("SDRX", "诊断…"); onTriggered: root.diagnosticsRequested() }
             }

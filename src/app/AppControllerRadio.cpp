@@ -94,7 +94,9 @@ QObject* AppController::aprsNetwork() const { return aprsNetwork_; }
 QObject* AppController::shuttle() const { return shuttle_; }
 QObject* AppController::instruments() const { return instruments_; }
 bool AppController::eventFilter(QObject* watched,QEvent* event) {
-    if (!txBusy_ || !spectrumItem_ || watched!=spectrumItem_->window()) return false;
+    // The transmitter controls can live in this receiver's separate settings
+    // window. Never route a key from the analyzer or a different receiver.
+    if (!txBusy_ || (watched!=workbenchWindow_ && (!spectrumItem_ || watched!=spectrumItem_->window()))) return false;
     if (event->type()==QEvent::WindowDeactivate) { releasePtt(); return false; }
     if (event->type()!=QEvent::KeyPress && event->type()!=QEvent::KeyRelease) return false;
     auto* key=static_cast<QKeyEvent*>(event);

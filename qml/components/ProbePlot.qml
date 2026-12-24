@@ -7,7 +7,10 @@ Rectangle {
     property var history: []
     property bool timeline: false
     property bool multiplex: false
+    property string unit: "dBFS"
     property real floorDb: -120
+    property real ceilingDb: 0
+    property real cursorHz: NaN
     property var notches: []
     property string emptyText: qsTranslate("SDRX", "等待完整采样窗…")
     readonly property bool hasData: timeline ? history.length > 0 : !!frame.trace && frame.trace.length > 1
@@ -21,6 +24,9 @@ Rectangle {
     onTimelineChanged: paint()
     onMultiplexChanged: paint()
     onFloorDbChanged: paint()
+    onCeilingDbChanged: paint()
+    onCursorHzChanged: paint()
+    onUnitChanged: paint()
     onVisibleChanged: paint()
     Canvas {
         id: plot
@@ -32,9 +38,9 @@ Rectangle {
             if (w < 20 || h < 10) return
             const f = root.frame, hist = root.history, timed = root.timeline
             let x0 = timed && hist.length ? hist[0].time : Number(f.firstHz || 0)
-            let x1 = timed && hist.length ? hist[hist.length-1].time : Number(f.lastHz || 1)
+            let x1 = timed && hist.length ? hist[hist.length-1].time : Number(f.lastHz ?? 1)
             if (x1 <= x0) x1 = x0 + 1
-            let y0 = root.floorDb, y1 = 0
+            let y0 = root.floorDb, y1 = Math.max(y0+.001,root.ceilingDb)
             if (timed) {
                 y0 = 0; y1 = 20
                 for (const point of hist) if (point.valid) { y0 = Math.min(y0, 10*Math.floor(point.db/10)); y1 = Math.max(y1, 10*Math.ceil(point.db/10)) }
@@ -44,10 +50,11 @@ Rectangle {
             function line(ax,ay,bx,by) { ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke() }
             ctx.font = Math.max(11, Theme.smallSize) + "px '" + Theme.fontMono + "'"; ctx.lineWidth = 1; ctx.fillStyle = Theme.textMuted.toString()
             ctx.textAlign = "left"
-            ctx.fillText(timed ? "SNR · dB" : "dBFS", 2, 12)
+            ctx.fillText(timed ? "SNR · dB" : root.unit, 2, 12)
             ctx.textAlign = "right"
-            for (let i=0; i<=4; ++i) {
-                const v = y0 + (y1-y0)*i/4
+            const divisions = Math.max(1, Math.min(4, Math.floor(h / (Math.max(11, Theme.smallSize)+3))))
+            for (let i=0; i<=divisions; ++i) {
+                const v = y0 + (y1-y0)*i/divisions
                 ctx.strokeStyle = Theme.border.toString(); line(left,y(v),left+w,y(v)); ctx.fillText(Math.round(v),left-6,y(v)+4)
             }
             if (!root.hasData) return
@@ -56,11 +63,14 @@ Rectangle {
                 const step = 19000 * Math.max(1, Math.ceil(x1 / (19000 * 8)))
                 for (let v=0; v<=x1; v+=step) ticks.push(v)
             }
-            else for (let j=0;j<=4;++j) ticks.push(x0+(x1-x0)*j/4)
+            else {
+                const count = Math.min(4,Math.max(1,Math.floor(w/(95*Theme.uiScale))))
+                for (let j=0;j<=count;++j) ticks.push(x0+(x1-x0)*j/count)
+            }
             for (const v of ticks) {
                 const px=x(v)
                 ctx.strokeStyle=Theme.border.toString(); line(px,top,px,top+h)
-                const label=timed ? v.toFixed(x1-x0 < 5 ? 1 : 0)+" s" : Math.abs(x1-x0)>3000 ? (v/1000).toFixed(1)+" k" : Math.round(v)+" Hz"
+                const label=timed ? v.toFixed(x1-x0 < 5 ? 1 : 0)+" s" : Math.abs(x1-x0)>3000 ? (Math.abs(v)<50 ? 0 : v/1000).toFixed(1)+" kHz" : v.toFixed(x1-x0 < 4 ? 2 : x1-x0<40 ? 1 : 0)+" Hz"
                 ctx.textAlign=px>left+w-28 ? "right" : px<left+16 ? "left" : "center"
                 ctx.fillText(label,px,top+h+18)
             }
@@ -84,7 +94,12 @@ Rectangle {
                     const px=left+w*i/(f.trace.length-1), py=y(f.trace[i]); if (i) ctx.lineTo(px,py); else ctx.moveTo(px,py)
                 }
             }
-            ctx.stroke(); ctx.restore()
+            ctx.stroke()
+            if (!timed && isFinite(root.cursorHz)) {
+                ctx.strokeStyle=Theme.warning.toString()
+                line(x(root.cursorHz),top,x(root.cursorHz),top+h)
+            }
+            ctx.restore()
         }
     }
     Text {

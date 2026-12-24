@@ -1,0 +1,345 @@
+{
+  "version": "2.2.0",
+  "mode": "Qt offscreen, software backend, simulated inputs. GitHub responses are fixtures in update-ui.",
+  "case_count": 40,
+  "scenarios": [
+    {
+      "scenario": "instrument-ui",
+      "created_utc": "2026-12-24T12:52:11.323Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "open independent signal window on a QPSK file with an adjacent carrier",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "inspect synchronized VFO symbols and export the frozen decision table",
+          "passed": true,
+          "values": {
+            "baud": 5999.999952246508,
+            "evm": 2.752908544454406,
+            "mer": 31.20416432497421,
+            "offset": 105.7504223623098
+          }
+        },
+        {
+          "case": "inspect independent zoom window alongside the overview",
+          "passed": true,
+          "values": {
+            "peak": 15120.255744855727,
+            "rbw_hz_from_export": 4.39882697947214,
+            "note": "The smoke reporter read the RBW field after changing views. This value is from the captured zoom CSV. The reporter now reads it before leaving the view."
+          }
+        },
+        {
+          "case": "close the window without interrupting reception or armed monitoring",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "query the recorded adjacent carrier using a frequency and time range",
+          "passed": true,
+          "values": {
+            "rows": 1
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "ofdm-ui",
+      "created_utc": "2026-12-24T13:23:01.448Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "open a band-limited OFDM recording in the filtered IF",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "drag the Signal Tools heading with the mouse without moving the receiver",
+          "passed": true,
+          "values": {
+            "dx": 71,
+            "dy": 37
+          }
+        },
+        {
+          "case": "measure CP, recover the subcarrier grid and save its rows",
+          "passed": true,
+          "values": {
+            "correlation": 0.99595622561209,
+            "offset_hz": 42.46748937557561,
+            "spacing_hz": 187.5,
+            "symbols": 102
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "metrology-ui",
+      "created_utc": "2026-12-24T13:32:44.426Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "set up the internal two-tone source through the English input picker",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "estimate IMD at 44.1 kHz and recover the previous input after a failed UDP bind",
+          "passed": true,
+          "values": {
+            "f1_hz": 1300.000003821054,
+            "f2_hz": 1800.0000064632877,
+            "imd3_percent": 7.551503036934518e-08
+          }
+        },
+        {
+          "case": "capture a narrow carrier with sinusoidal phase modulation",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "freeze the IF, change detector and open phase noise on the same samples",
+          "passed": true,
+          "values": {
+            "carrier_hz": 100007130.37500003,
+            "rbw_hz": 4.39882697947214,
+            "vbw_hz": 1
+          }
+        },
+        {
+          "case": "save phase offset in hertz, reject a false second tone and read power density",
+          "passed": true,
+          "values": {
+            "density_dbfs_per_hz": -43.1851892814814,
+            "pm_hz": 164.0625
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "external-audio-ui",
+      "created_utc": "2026-12-24T13:07:04.265Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "open a native stereo file while the receiver is stopped",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "measure uncorrected group delay at 96 kHz and preserve the valid input on a rejected file",
+          "passed": true,
+          "values": {
+            "bin_hz": 23.4375,
+            "delay_ms": 0.25030362606048584
+          }
+        },
+        {
+          "case": "export a compensated H1 impulse, seek and capture a bounded clip",
+          "passed": true,
+          "values": {
+            "compensated_frames": 23.999912335414855
+          }
+        },
+        {
+          "case": "retain the last frame at end of file and reopen the converted FLAC",
+          "passed": true,
+          "values": {
+            "rate": 44100
+          }
+        },
+        {
+          "case": "receive little-endian stereo PCM from a local process without opening an audio device",
+          "passed": true,
+          "values": {
+            "peak_hz": 3125
+          }
+        },
+        {
+          "case": "measure a low-pass filter against the internal MLS, then release the input",
+          "passed": true,
+          "values": {
+            "cutoff_db": -3.017730474472046
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "event-archive-ui",
+      "created_utc": "2026-12-24T13:45:21.920Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "create 260 events in a local capture and open the time-frequency history",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "page past tied detection timestamps and retain stable row identities",
+          "passed": true,
+          "values": {
+            "unique_events": 260
+          }
+        },
+        {
+          "case": "filter by frequency and reject reversed UTC intervals",
+          "passed": true,
+          "values": {
+            "filtered_events": 26
+          }
+        }
+      ]
+    },
+    {
+      "scenario": "reference-vsa",
+      "created_utc": "2026-12-24T13:40:24.989Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "open the vector tool with a clean 8PSK test signal",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "match a known preamble and measure an intentional error outside it",
+          "passed": true,
+          "values": {
+            "bits": 576,
+            "correlation": 0.9999544435085896,
+            "errors": 1,
+            "evm": 13.352221860578886,
+            "failed": 1,
+            "frames": 4,
+            "mer": 17.488929200595578,
+            "phase": 0.04133997398416153,
+            "start": 27,
+            "state": 4
+          }
+        },
+        {
+          "case": "discard stale reference metrics after an edit",
+          "passed": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "scenario": "detached-analysis-ui",
+      "created_utc": "2026-12-24T13:32:58.212Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "cancel a stale layer and apply the latest local band plan",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "inspect receiver and masked sample clock",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "inspect installed plugins",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "spectrum density receives raw FFT windows",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "aligned trigger tracks share a cursor and survive changing language",
+          "passed": true,
+          "values": {
+            "sample": "420736"
+          }
+        },
+        {
+          "case": "English IQ controls",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "English density controls",
+          "passed": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "scenario": "coherent-pair-ui",
+      "created_utc": "2026-12-24T13:50:22.742Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "write two synthetic dual-RX snapshots and inspect the uncalibrated cross-spectrum",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "resolve the path imbalance and steer toward a 30-degree synthetic wave",
+          "passed": true,
+          "values": {
+            "direction_deg": 30.005801687011115,
+            "lag_samples": 7,
+            "path_gain_db": -3.741720902615426,
+            "path_phase_deg": 26.356454165673565,
+            "sum_minus_difference_db": 63.43732592993104
+          }
+        },
+        {
+          "case": "hide spatial aliases and reject a narrow tone used as calibration",
+          "passed": true,
+          "values": {}
+        }
+      ]
+    },
+    {
+      "scenario": "update-ui",
+      "created_utc": "2026-12-24T13:19:27.372Z",
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "case": "show the update tab without making a request",
+          "passed": true,
+          "values": {
+            "version": "2.2.0"
+          }
+        },
+        {
+          "case": "offer only the official portable asset of a newer numeric release",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "reject other hosts and ignore drafts and prereleases",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "distinguish the current and local-ahead builds and handle API limits",
+          "passed": true,
+          "values": {}
+        },
+        {
+          "case": "cancel a pending lookup without stale version or download data",
+          "passed": true,
+          "values": {}
+        }
+      ]
+    }
+  ]
+}

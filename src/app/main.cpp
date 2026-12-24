@@ -1,17 +1,24 @@
 #include "app/AppController.h"
+#include "app/NetworkCheck.h"
+#include "app/ReleaseCheck.h"
+#include "app/PairAnalyzer.h"
 #include "plugin/PluginWorker.h"
 #include "app/RemoteControl.h"
 #include "app/ReceiverWindows.h"
+#include "app/ReceiverBenchmark.h"
+#include "app/AudioBenchmark.h"
 #include <QTranslator>
 #include <QLocale>
 #include "app/SmokeTest.h"
 #include "log/Log.h"
 #include "ui/SpectrumItem.h"
+#include "ui/AudioPlot.h"
 #include "ui/EarthSurface.h"
 #include "ui/ProgrammeGuide.h"
 #include "ui/Theme.h"
 
 #include <QDir>
+#include <QTemporaryDir>
 #include <QFileInfo>
 #if defined(_WIN32) && SDRX_HAS_SOAPY
 #include <SoapySDR/Modules.hpp>
@@ -79,6 +86,12 @@ int runHeadless(QGuiApplication& application, const QString& configDirectory, co
 } // namespace
 
 int main(int argc, char* argv[]) {
+    if (argc>1 && std::strcmp(argv[1],"--audio-bench")==0) {
+        QCoreApplication batch(argc,argv);
+        batch.setApplicationVersion(QStringLiteral(SDRX_VERSION));
+        const auto args=batch.arguments();
+        return args.size()==4 ? sdrx::runAudioBenchmark(args[2],args[3]) : 2;
+    }
     if (argc == 5 && std::strcmp(argv[1], "--plugin-worker") == 0) {
         QCoreApplication worker(argc, argv);
         const auto args = worker.arguments();
@@ -86,7 +99,8 @@ int main(int argc, char* argv[]) {
     }
     bool headless = false;
     for (int i = 1; i < argc; ++i) if (std::strcmp(argv[i], "--headless") == 0) headless = true;
-    if (headless && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
+    const bool benchmark=argc>1 && std::strcmp(argv[1],"--rx-bench")==0;
+    if ((headless || benchmark) && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SDRX"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("sdrx.local"));
@@ -113,13 +127,21 @@ int main(int argc, char* argv[]) {
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     const auto arguments = QCoreApplication::arguments();
+    if (benchmark) return arguments.size()==4 ? sdrx::runReceiverBenchmark(arguments[2],arguments[3]) : 2;
     const auto optionValue = [&arguments](const QString& name) {
         const auto index = arguments.indexOf(name);
         return index >= 0 && index + 1 < arguments.size() ? arguments[index + 1] : QString{};
     };
     const bool selfTest = arguments.contains(QStringLiteral("--self-test"));
     const QString smokeDirectory = optionValue(QStringLiteral("--smoke-test"));
+    if (!smokeDirectory.isEmpty() && !QDir().mkpath(smokeDirectory)) return 2;
     QString configDirectory = optionValue(QStringLiteral("--config-dir"));
+    std::unique_ptr<QTemporaryDir> eventTestProfile;
+    if (!smokeDirectory.isEmpty() && arguments.contains("--verify-event-archive")) {
+        eventTestProfile=std::make_unique<QTemporaryDir>();
+        if (!eventTestProfile->isValid()) return 2;
+        configDirectory=eventTestProfile->path();
+    }
     if (configDirectory.isEmpty() && !smokeDirectory.isEmpty())
         configDirectory = QDir(smokeDirectory).filePath(QStringLiteral("profile"));
     if (configDirectory.isEmpty() && selfTest)
@@ -191,7 +213,12 @@ int main(int argc, char* argv[]) {
         qmlRegisterType<sdrx::ProgrammeGuide>("SDRX", 1, 0, "ProgrammeGuide");
         qmlRegisterType<sdrx::EarthSurface>("SDRX", 1, 0, "EarthSurface");
         qmlRegisterType<sdrx::SpectrumItem>("SDRX", 1, 0, "SpectrumItem");
+        qmlRegisterType<sdrx::AudioPlot>("SDRX", 1, 0, "AudioPlot");
+        qmlRegisterType<sdrx::NetworkCheck>("SDRX", 1, 0, "NetworkCheck");
+        qmlRegisterType<sdrx::PairAnalyzer>("SDRX", 1, 0, "PairAnalyzer");
 
+        sdrx::ReleaseCheck releases;
+        qmlRegisterSingletonInstance("SDRX", 1, 0, "ReleaseCheck", &releases);
         QTranslator english;
         if (!english.load(":/i18n/sdrx_en.qm")) spdlog::error("Cannot load the bundled English catalog");
         bool hasQmlWarnings = false;

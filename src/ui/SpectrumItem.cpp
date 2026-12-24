@@ -1,6 +1,6 @@
 #include "ui/SpectrumItem.h"
 
-#include "ui/Palette.h"
+#include "ui/PlotResources.h"
 #include "core/TuningLimits.h"
 #include "dsp/StreamKernels.h"
 
@@ -9,7 +9,6 @@
 #include <QCoreApplication>
 #include <QPointer>
 #include <QQuickWindow>
-#include <QFile>
 #include <QPoint>
 #include <QSize>
 #include <QtCore/qfloat16.h>
@@ -78,19 +77,6 @@ bool spectrumUpdateDue(double time, double rate, double& nextTime) {
     const double period = 1.0 / rate;
     nextTime += (std::floor((time - nextTime + epsilon) / period) + 1.0) * period;
     return true;
-}
-
-QByteArray paletteBytes(int index, const QColor& low, const QColor& high) {
-    auto colors = makeColormap(index);
-    if (index == 5 && low.isValid() && high.isValid()) {
-        for (int i = 0; i < 256; ++i) {
-            const double t = i / 255.0;
-            colors[4 * i] = static_cast<std::uint8_t>(std::lround(std::lerp(low.red(), high.red(), t)));
-            colors[4 * i + 1] = static_cast<std::uint8_t>(std::lround(std::lerp(low.green(), high.green(), t)));
-            colors[4 * i + 2] = static_cast<std::uint8_t>(std::lround(std::lerp(low.blue(), high.blue(), t)));
-        }
-    }
-    return QByteArray(reinterpret_cast<const char*>(colors.data()), static_cast<qsizetype>(colors.size()));
 }
 
 // A display column represents a frequency interval, not one arbitrarily sampled
@@ -162,19 +148,6 @@ void appendQuad(std::vector<Vertex>& vertices, float yTop, float yBottom, float 
     appendVertex(vertices, -1.0f, yTop, 0.0f, uvTop, mode);
     appendVertex(vertices, 1.0f, yBottom, 1.0f, uvBottom, mode);
     appendVertex(vertices, -1.0f, yBottom, 0.0f, uvBottom, mode);
-}
-
-QShader loadShader(const QString& path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        spdlog::error("Failed to open shader resource: {}", path.toStdString());
-        return {};
-    }
-    QShader shader = QShader::fromSerialized(file.readAll());
-    if (!shader.isValid()) {
-        spdlog::error("Invalid shader resource: {}", path.toStdString());
-    }
-    return shader;
 }
 
 } // namespace

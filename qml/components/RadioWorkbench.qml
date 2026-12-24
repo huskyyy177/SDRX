@@ -14,6 +14,8 @@ ColumnLayout {
     property Flickable settingsViewport
     signal dockRequested()
     property int page: 0
+    readonly property var keyWindow: visible && page === 1 ? root.Window.window : null
+    onKeyWindowChanged: app.attachWorkbenchWindow(keyWindow)
     onPageChanged: if (page!==1) app.releasePtt()
     onVisibleChanged: if (!visible) app.releasePtt()
     // Include draft edits too, even before the operator presses Add.
