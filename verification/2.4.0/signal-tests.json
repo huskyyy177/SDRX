@@ -1,0 +1,213 @@
+{
+  "version": "2.4.0",
+  "kind": "staged Catch2 instrument measurements",
+  "platform": "Windows x64 Release",
+  "source": "Synthetic IQ and test fixtures",
+  "unique_cases": 31,
+  "latest_per_case_passed": 31,
+  "full_suite_rerun": false,
+  "runs": [
+    {
+      "stage": "initial instrument suite before the capture origin fix",
+      "utc": "2026-12-25T09:38:19Z",
+      "parameters": {
+        "random-seed": "2400"
+      },
+      "assertions": 606,
+      "failed_assertions": 2,
+      "cases": 26,
+      "cases_passed": 25,
+      "results": [
+        {
+          "name": "A known PSK burst uses its preamble to resolve phase and evaluates only the payload",
+          "passed": true
+        },
+        {
+          "name": "Reference QAM uses Gray-coded I then Q and detects payload errors after decision lock",
+          "passed": true
+        },
+        {
+          "name": "IQ consumers share short reads and pin in-flight samples through a display flush",
+          "passed": true
+        },
+        {
+          "name": "Zoom mixes fractional IF offset, rejects a folded carrier and reports physical RBW",
+          "passed": true
+        },
+        {
+          "name": "Zoom display detectors and time-domain video smoothing have distinct units",
+          "passed": true
+        },
+        {
+          "name": "Blind VSA identifies clock, constellation and carrier for five modulations",
+          "passed": true
+        },
+        {
+          "name": "QPSK fractional clock and decision directed equalizer on held-out symbols",
+          "passed": true
+        },
+        {
+          "name": "Noise, an unmodulated carrier and invalid IQ cannot produce locked VSA results",
+          "passed": true
+        },
+        {
+          "name": "Guarded CA-CFAR follows a local floor, merges neighbors and stops at a gap",
+          "passed": true
+        },
+        {
+          "name": "CFAR renews the training sum after a high dynamic range blocker",
+          "passed": true
+        },
+        {
+          "name": "A ten hertz span keeps usable resolution with coarse RBW and non-binary decimation",
+          "passed": true
+        },
+        {
+          "name": "OFDM recovers symbol origin, fractional CFO and signed bins from an unaligned record",
+          "passed": true
+        },
+        {
+          "name": "Cyclic power reveals periodic AM and refuses a carrier-only OFDM lock",
+          "passed": true
+        },
+        {
+          "name": "Zoom resolves a coherent carrier and normalizes integrated SSB phase modulation",
+          "passed": true
+        },
+        {
+          "name": "Complex IM3 uses signed IF offsets and noise density integrates in linear power",
+          "passed": true
+        },
+        {
+          "name": "Adjacent-channel ratios use independent spacing and mean linear power",
+          "passed": true
+        },
+        {
+          "name": "Variable analysis banks preserve positive and negative residual phase through uneven blocks",
+          "passed": true
+        },
+        {
+          "name": "Resolve dense QAM and score Gray payloads across the old 64 point boundary",
+          "passed": true
+        },
+        {
+          "name": "The VSA reports physical IQ imbalance and an internally consistent error trace on a burst",
+          "passed": false
+        },
+        {
+          "name": "16APSK inner and outer rings, and half-symbol OQPSK arms",
+          "passed": true
+        },
+        {
+          "name": "Frequency discriminator fits FSK levels and the Gaussian MSK pulse",
+          "passed": true
+        },
+        {
+          "name": "Pulse-shaped QPSK tracks timing drift and a slow phase wobble on a fractional clock",
+          "passed": true
+        },
+        {
+          "name": "Raised cosine reference resolves an impulse train and the clock guard rejects invalid inputs",
+          "passed": true
+        },
+        {
+          "name": "Signed pilot CFO, frequency-selective H and common phase are estimated without decisions",
+          "passed": true
+        },
+        {
+          "name": "Pilot aliases must remain unresolved when two compatible grids exist",
+          "passed": true
+        },
+        {
+          "name": "Complex SCF preserves phase at odd alpha, integrated PSD and independent noise floor",
+          "passed": true
+        }
+      ],
+      "findings": [
+        "I/Q gain error was 1.3363 dB instead of < 0.03 dB.",
+        "Quadrature error differed from the reference by 5.99998 degrees instead of < 0.08 degrees."
+      ]
+    },
+    {
+      "stage": "burst and known-preamble regression after the fix",
+      "utc": "2026-12-25T09:40:32Z",
+      "parameters": {
+        "random-seed": "1054151519",
+        "filters": "[vsa-burst]"
+      },
+      "assertions": 21,
+      "failed_assertions": 0,
+      "cases": 1,
+      "cases_passed": 1,
+      "results": [
+        {
+          "name": "The VSA reports physical IQ imbalance and an internally consistent error trace on a burst",
+          "passed": true
+        }
+      ],
+      "correction": "Reference the carrier phase to sample zero of the original window. A known preamble defines the two axes unambiguously.",
+      "preamble_absolute_errors": {
+        "gain_db": 0.00026345596866084,
+        "quadrature_deg": 3.53734507996e-06
+      }
+    },
+    {
+      "stage": "adaptive fades, 4FSK and alternating pilot polarity",
+      "utc": "2026-12-25T09:45:02Z",
+      "parameters": {
+        "random-seed": "952688359",
+        "filters": "[ofdm-polarity],[vsa-fading],[vsa-hz]"
+      },
+      "assertions": 17,
+      "failed_assertions": 0,
+      "cases": 3,
+      "cases_passed": 3,
+      "results": [
+        {
+          "name": "The decision-directed equalizer follows a change in multipath after training",
+          "passed": true
+        },
+        {
+          "name": "4FSK residuals retain signed Hz errors instead of vector EVM",
+          "passed": true
+        },
+        {
+          "name": "Sign-changing comb pilots follow the first complete symbol, not capture sample zero",
+          "passed": true
+        }
+      ],
+      "held_out_decision_evm_percent": {
+        "without_equalizer": 16.609593760320703,
+        "adaptive": 3.488099471239213
+      }
+    },
+    {
+      "stage": "fine cycle frequency, normalization and band edges",
+      "utc": "2026-12-25T09:54:55Z",
+      "parameters": {
+        "random-seed": "2401",
+        "filters": "[scf-focus],[scf-limits]"
+      },
+      "assertions": 22,
+      "failed_assertions": 0,
+      "cases": 2,
+      "cases_passed": 2,
+      "results": [
+        {
+          "name": "Frequency smoothing resolves a fine odd cycle bin with a nonzero origin",
+          "passed": true
+        },
+        {
+          "name": "Focused PSD integrates both edges on a non-power-of-two observation",
+          "passed": true
+        }
+      ],
+      "tone_pair": {
+        "cycle_frequency_hz": 4800.29296875,
+        "offset_hz": 2250,
+        "reference_phase_rad": -0.8,
+        "reference_cross_magnitude_times_bin_width": 0.15
+      }
+    }
+  ]
+}

@@ -1,0 +1,297 @@
+{
+  "utc": "2026-12-25T10:44:28.983882+00:00",
+  "tuner": "FC0013",
+  "source": "librtlsdr direct",
+  "sample_rate": 2400000,
+  "recording": false,
+  "audio_output": false,
+  "measurements": [
+    {
+      "center": 100490000,
+      "tuner_db": 7.1,
+      "rtl_agc": false,
+      "rms_dbfs": -45.54,
+      "adc_iq_std": [
+        0.48,
+        0.476
+      ],
+      "clipped": 0,
+      "band_contrast_db": 2.56,
+      "peak25k_mid_hz": 100477500,
+      "peak1k_mid_hz": 100800000,
+      "peak1k_over_median_db": 13.3,
+      "channels": [
+        {
+          "dial_hz": 100500000,
+          "rf_dbfs": -55.55,
+          "pilot_hz": 19013.33,
+          "pilot_min_margin_db": 3.22,
+          "deviation_peak_hz": 1321.6,
+          "candidate": false
+        },
+        {
+          "dial_hz": 100800000,
+          "rf_dbfs": -56.51,
+          "pilot_hz": 19013.33,
+          "pilot_min_margin_db": -5.75,
+          "deviation_peak_hz": 704.3,
+          "candidate": false
+        },
+        {
+          "dial_hz": 101100000,
+          "rf_dbfs": -56.98,
+          "pilot_hz": 19000.0,
+          "pilot_min_margin_db": 1.16,
+          "deviation_peak_hz": 900.8,
+          "candidate": false
+        }
+      ]
+    },
+    {
+      "center": 100490000,
+      "tuner_db": 19.7,
+      "rtl_agc": false,
+      "rms_dbfs": -45.48,
+      "adc_iq_std": [
+        0.484,
+        0.48
+      ],
+      "clipped": 0,
+      "band_contrast_db": 4.69,
+      "peak25k_mid_hz": 100802500,
+      "peak1k_mid_hz": 100800000,
+      "peak1k_over_median_db": 16.96,
+      "channels": [
+        {
+          "dial_hz": 100500000,
+          "rf_dbfs": -55.45,
+          "pilot_hz": 19006.67,
+          "pilot_min_margin_db": 4.17,
+          "deviation_peak_hz": 1088.0,
+          "candidate": false
+        },
+        {
+          "dial_hz": 100800000,
+          "rf_dbfs": -55.89,
+          "pilot_hz": 18986.67,
+          "pilot_min_margin_db": 1.58,
+          "deviation_peak_hz": 775.7,
+          "candidate": false
+        },
+        {
+          "dial_hz": 101100000,
+          "rf_dbfs": -56.93,
+          "pilot_hz": 18993.33,
+          "pilot_min_margin_db": 4.05,
+          "deviation_peak_hz": 1225.6,
+          "candidate": false
+        }
+      ]
+    },
+    {
+      "center": 100490000,
+      "tuner_db": "auto",
+      "rtl_agc": false,
+      "rms_dbfs": -45.82,
+      "adc_iq_std": [
+        0.468,
+        0.459
+      ],
+      "clipped": 0,
+      "band_contrast_db": 3.52,
+      "peak25k_mid_hz": 100502500,
+      "peak1k_mid_hz": 100800000,
+      "peak1k_over_median_db": 8.75,
+      "channels": [
+        {
+          "dial_hz": 100500000,
+          "rf_dbfs": -55.54,
+          "pilot_hz": 18986.67,
+          "pilot_min_margin_db": 4.72,
+          "deviation_peak_hz": 1032.9,
+          "candidate": false
+        },
+        {
+          "dial_hz": 100800000,
+          "rf_dbfs": -57.15,
+          "pilot_hz": 18993.33,
+          "pilot_min_margin_db": 0.93,
+          "deviation_peak_hz": 1197.7,
+          "candidate": false
+        },
+        {
+          "dial_hz": 101100000,
+          "rf_dbfs": -57.24,
+          "pilot_hz": 19000.0,
+          "pilot_min_margin_db": 3.64,
+          "deviation_peak_hz": 1175.2,
+          "candidate": false
+        }
+      ]
+    },
+    {
+      "center": 100490000,
+      "tuner_db": 19.7,
+      "rtl_agc": true,
+      "rms_dbfs": -32.29,
+      "adc_iq_std": [
+        2.264,
+        2.131
+      ],
+      "clipped": 0,
+      "band_contrast_db": 5.99,
+      "peak25k_mid_hz": 100802500,
+      "peak1k_mid_hz": 100800000,
+      "peak1k_over_median_db": 18.79,
+      "channels": [
+        {
+          "dial_hz": 100500000,
+          "rf_dbfs": -41.23,
+          "pilot_hz": 18993.33,
+          "pilot_min_margin_db": 1.92,
+          "deviation_peak_hz": 884.5,
+          "candidate": false
+        },
+        {
+          "dial_hz": 100800000,
+          "rf_dbfs": -42.19,
+          "pilot_hz": 19000.0,
+          "pilot_min_margin_db": -3.95,
+          "deviation_peak_hz": 559.1,
+          "candidate": false
+        },
+        {
+          "dial_hz": 101100000,
+          "rf_dbfs": -43.75,
+          "pilot_hz": 19000.0,
+          "pilot_min_margin_db": 2.09,
+          "deviation_peak_hz": 858.8,
+          "candidate": false
+        }
+      ]
+    },
+    {
+      "center": 100490000,
+      "tuner_db": "auto",
+      "rtl_agc": true,
+      "rms_dbfs": -34.49,
+      "adc_iq_std": [
+        1.782,
+        1.627
+      ],
+      "clipped": 0,
+      "band_contrast_db": 5.08,
+      "peak25k_mid_hz": 100502500,
+      "peak1k_mid_hz": 100800000,
+      "peak1k_over_median_db": 10.8,
+      "channels": [
+        {
+          "dial_hz": 100500000,
+          "rf_dbfs": -43.1,
+          "pilot_hz": 19013.33,
+          "pilot_min_margin_db": 0.2,
+          "deviation_peak_hz": 913.1,
+          "candidate": false
+        },
+        {
+          "dial_hz": 100800000,
+          "rf_dbfs": -45.66,
+          "pilot_hz": 18993.33,
+          "pilot_min_margin_db": -1.02,
+          "deviation_peak_hz": 693.7,
+          "candidate": false
+        },
+        {
+          "dial_hz": 101100000,
+          "rf_dbfs": -45.88,
+          "pilot_hz": 18993.33,
+          "pilot_min_margin_db": 1.33,
+          "deviation_peak_hz": 895.4,
+          "candidate": false
+        }
+      ]
+    },
+    {
+      "center": 101130000,
+      "tuner_db": "auto",
+      "rtl_agc": true,
+      "rms_dbfs": -34.6,
+      "adc_iq_std": [
+        1.746,
+        1.622
+      ],
+      "clipped": 0,
+      "band_contrast_db": 3.98,
+      "peak25k_mid_hz": 101142500,
+      "peak1k_mid_hz": 100800000,
+      "peak1k_over_median_db": 11.19,
+      "channels": [
+        {
+          "dial_hz": 100500000,
+          "rf_dbfs": -45.82,
+          "pilot_hz": 19013.33,
+          "pilot_min_margin_db": -1.77,
+          "deviation_peak_hz": 850.9,
+          "candidate": false
+        },
+        {
+          "dial_hz": 100800000,
+          "rf_dbfs": -45.71,
+          "pilot_hz": 19013.33,
+          "pilot_min_margin_db": 1.01,
+          "deviation_peak_hz": 785.4,
+          "candidate": false
+        },
+        {
+          "dial_hz": 101100000,
+          "rf_dbfs": -43.75,
+          "pilot_hz": 18993.33,
+          "pilot_min_margin_db": -1.61,
+          "deviation_peak_hz": 1201.7,
+          "candidate": false
+        }
+      ]
+    },
+    {
+      "center": 94325000,
+      "tuner_db": "auto",
+      "rtl_agc": true,
+      "rms_dbfs": -34.58,
+      "adc_iq_std": [
+        1.749,
+        1.628
+      ],
+      "clipped": 0,
+      "band_contrast_db": 4.27,
+      "peak25k_mid_hz": 94337500,
+      "peak1k_mid_hz": 94324000,
+      "peak1k_over_median_db": 7.98,
+      "channels": [
+        {
+          "dial_hz": 94000000,
+          "rf_dbfs": -45.96,
+          "pilot_hz": 18986.67,
+          "pilot_min_margin_db": 2.54,
+          "deviation_peak_hz": 1492.5,
+          "candidate": false
+        },
+        {
+          "dial_hz": 94025000,
+          "rf_dbfs": -45.92,
+          "pilot_hz": 19000.0,
+          "pilot_min_margin_db": 2.21,
+          "deviation_peak_hz": 1051.1,
+          "candidate": false
+        },
+        {
+          "dial_hz": 94100000,
+          "rf_dbfs": -45.76,
+          "pilot_hz": 19006.67,
+          "pilot_min_margin_db": 1.48,
+          "deviation_peak_hz": 1081.0,
+          "candidate": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,275 @@
+{
+  "version": "2.4.0",
+  "kind": "Qt offscreen, software rendering, staged functional checks",
+  "source": "Synthetic IQ only",
+  "hardware": false,
+  "checks": 25,
+  "scenarios": [
+    {
+      "argument": "--verify-ofdm",
+      "utc": "2026-12-25T09:46:01.212Z",
+      "source": "Synthetic 256/64 QPSK OFDM, 417.5 Hz offset",
+      "executable": "Release build",
+      "checks": 6,
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "name": "open a band-limited OFDM recording in the filtered IF",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "drag the Signal Tools heading with the mouse without moving the receiver",
+          "passed": true,
+          "details": {
+            "dx": 71,
+            "dy": 37
+          }
+        },
+        {
+          "name": "measure CP, recover the subcarrier grid and save its rows",
+          "passed": true,
+          "details": {
+            "correlation": 0.9959803191502963,
+            "data_evm_pct": 1.0923739196875273,
+            "integer_bins": 2,
+            "offset_hz": 42.493138852204076,
+            "spacing_hz": 187.5,
+            "symbols": 102,
+            "total_hz_from_components": 417.4931388522041
+          }
+        },
+        {
+          "name": "inspect the selected carrier and switch to the SCF of the held window",
+          "passed": true,
+          "details": {
+            "alpha_step": 93.75,
+            "frames": 511,
+            "rbw_hz": 566.9291354548076
+          }
+        },
+        {
+          "name": "capture the two-dimensional density surface",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "carry the same 32768 complex IF samples to the VSA without reacquiring",
+          "passed": true,
+          "details": {
+            "end_sample": 32768,
+            "samples": 32768,
+            "vsa_state": 3
+          }
+        }
+      ],
+      "visual_review": "The original MSC screenshot was blank despite valid numeric values. This run covered data, export and held IF only. The separate instruments and scf-focus scenarios checked rendered pixels after the layer selection fix."
+    },
+    {
+      "argument": "--verify-reference-vsa",
+      "utc": "2026-12-25T09:41:21.142Z",
+      "source": "Synthetic 8PSK. One intentional error in the payload.",
+      "executable": "Release build",
+      "checks": 3,
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "name": "open the vector tool with a clean 8PSK test signal",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "match a known preamble and measure an intentional error outside it",
+          "passed": true,
+          "details": {
+            "bits": 576,
+            "correlation": 0.9999581889173175,
+            "errors": 1,
+            "evm": 13.356873656559776,
+            "failed": 1,
+            "frames": 4,
+            "iqGain": -0.00730416641502086,
+            "iqSkew": 0.004443264515785472,
+            "mer": 17.485903640490676,
+            "phase": -0.06562752898705135,
+            "start": 27,
+            "state": 4
+          }
+        },
+        {
+          "name": "discard stale reference metrics after an edit",
+          "passed": true,
+          "details": {}
+        }
+      ]
+    },
+    {
+      "argument": "--verify-instruments",
+      "utc": "2026-12-25T09:49:33.875Z",
+      "source": "Synthetic 6000 Bd QPSK and adjacent carrier",
+      "executable": "Release build",
+      "checks": 7,
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "name": "open independent signal window on a QPSK file with an adjacent carrier",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "inspect synchronized VFO symbols and export the frozen decision table",
+          "passed": true,
+          "details": {
+            "baud": 5999.999952246507,
+            "end_sample": 32768,
+            "evm": 2.752908544222402,
+            "mer": 31.204164325706223,
+            "offset": 105.75042236231046,
+            "samples": 16384
+          }
+        },
+        {
+          "name": "check the rendered SCF of the QPSK window before changing layers",
+          "passed": true,
+          "details": {
+            "colors": 198,
+            "layer": "density",
+            "matched": 3525,
+            "sampled": 3525
+          }
+        },
+        {
+          "name": "compare the frozen MSC heatmap against the expected screen pixels",
+          "passed": true,
+          "details": {
+            "colors": 180,
+            "layer": "coherence",
+            "matched": 2276,
+            "sampled": 2276
+          }
+        },
+        {
+          "name": "inspect independent zoom window alongside the overview",
+          "passed": true,
+          "details": {
+            "peak": 15120.230888547416,
+            "rbw": 4.39882697947214
+          }
+        },
+        {
+          "name": "close the window without interrupting reception or armed monitoring",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "query the recorded adjacent carrier using a frequency and time range",
+          "passed": true,
+          "details": {
+            "rows": 1
+          }
+        }
+      ]
+    },
+    {
+      "argument": "--verify-scf-focus",
+      "utc": "2026-12-25T09:55:17.557Z",
+      "source": "Synthetic 4800 Bd QPSK, 82.75 Hz carrier offset",
+      "executable": "Release build",
+      "checks": 5,
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "name": "open a 4800 Bd source between the coarse cycle-frequency rows",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "focus on 4800 Hz and check the slice and CSV origin",
+          "passed": true,
+          "details": {
+            "alpha_hz": 4800.29296875,
+            "coarse_hz": 93.75,
+            "end_sample": 32768,
+            "first_hz": 4706.54296875,
+            "msc": 0.9632411003112793,
+            "step_hz": 1.46484375
+          }
+        },
+        {
+          "name": "pin the central cycle peak on the rendered map",
+          "passed": true,
+          "details": {
+            "colors": 132,
+            "layer": "coherence",
+            "matched": 630,
+            "sampled": 630
+          }
+        },
+        {
+          "name": "send the selected cycle frequency to the VSA and recover the carrier",
+          "passed": true,
+          "details": {
+            "baud": 4800,
+            "end_sample": 32768,
+            "evm_pct": 2.3943242277885686,
+            "offset_hz": 82.74994824451703
+          }
+        },
+        {
+          "name": "report a missing OQPSK symbol rate instead of waiting for more IQ",
+          "passed": true,
+          "details": {
+            "message": "请为 OQPSK、FSK 或 GMSK 输入符号率"
+          }
+        }
+      ]
+    },
+    {
+      "argument": "--verify-signal-examples",
+      "utc": "2026-12-25T10:00:29.015Z",
+      "source": "Installed SigMF examples. 16QAM +73 Hz, 16QAM OFDM -347 Hz.",
+      "executable": "installed portable",
+      "checks": 4,
+      "passed": true,
+      "application_errors": 0,
+      "cases": [
+        {
+          "name": "load the bundled pulse-shaped 16QAM via SigMF",
+          "passed": true,
+          "details": {}
+        },
+        {
+          "name": "measure the matched RRC example and change to the multicarrier source",
+          "passed": true,
+          "details": {
+            "baud": 4800,
+            "evm_pct": 0.1952042918662935,
+            "offset_hz": 73.00005408503611,
+            "symbols": 1617
+          }
+        },
+        {
+          "name": "recover the negative two-bin offset and exclude the nulls from 16QAM data",
+          "passed": true,
+          "details": {
+            "bins": 43,
+            "evm_pct": 1.1733223614652983,
+            "fractional_hz": 27.96088071419911,
+            "integer": -2,
+            "symbols": 113,
+            "total_hz": -347.0391192858009
+          }
+        },
+        {
+          "name": "capture the pilot controls and channel profile in English",
+          "passed": true,
+          "details": {}
+        }
+      ]
+    }
+  ]
+}

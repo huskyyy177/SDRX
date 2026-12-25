@@ -118,6 +118,8 @@ void AppController::clearIfNotches() {
 void AppController::clearProbeReading() {
     ++instrumentRevision_;
     instrumentHold_=false;
+    instrumentPending_=false;
+    instrumentReading_.reset();
     vectorResult_={};
     ofdmResult_={};
     zoomSpectrum_.reset();
@@ -149,8 +151,17 @@ void AppController::resetProbe() {
 void AppController::selectProbe(int tap, bool integrate) {
     if (tap < 0 || tap >= static_cast<int>(ProbeTap::Count)) return;
     if (displayTap_ == static_cast<ProbeTap>(tap) && integrate_ == integrate) return;
+    const auto vectorOrOfdm=[](ProbeTap t){return t==ProbeTap::Vector || t==ProbeTap::Ofdm;};
+    const bool share=instrumentHold_ && instrumentReading_ && vectorOrOfdm(displayTap_)
+        && vectorOrOfdm(static_cast<ProbeTap>(tap)) && !integrate;
     displayTap_ = static_cast<ProbeTap>(tap);
     integrate_ = integrate;
+    if (share) {
+        // Both instruments observe the same filtered IF. VFO/tuning changes
+        // still invalidate it in updateProbeRouting, including while held.
+        updateProbeRouting();
+        if (instrumentHold_ && instrumentReading_) return refreshInstrument();
+    }
     resetProbe();
 }
 void AppController::updateProbeRouting() {

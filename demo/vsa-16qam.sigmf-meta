@@ -1,0 +1,15 @@
+{
+  "global": {
+    "core:datatype": "ci16_le",
+    "core:version": "1.0.0",
+    "core:sample_rate": 48000,
+    "core:description": "Synthetic 16QAM, 4800 Bd, RRC 0.35, +73 Hz offset. Tune to the center, NFM 16 kHz IF."
+  },
+  "captures": [
+    {
+      "core:sample_start": 0,
+      "core:frequency": 95000000
+    }
+  ],
+  "annotations": []
+}

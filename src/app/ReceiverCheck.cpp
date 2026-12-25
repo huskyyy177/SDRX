@@ -88,6 +88,19 @@ QVariantMap AppController::receiverCheck() const {
         data["biasT"]=config_.source.bias_tee;
         if (engine_ && caps.known && sourceOpenError_.isEmpty()) {
             const auto hardwareRate=sampleRate()*config_.source.decimation;
+            const auto& b = caps.buffers;
+            if (b.available()) {
+                data["bufferMode"] = int(b.request.mode);
+                data["bufferFallback"] = b.fallback;
+                if (b.size) {
+                    data["bufferSize"] = b.size;
+                    data["bufferUnit"] = b.bytes ? "B" : "Sa";
+                }
+                if (b.depth) data["bufferCount"] = b.depth;
+                if (b.mtu) data["streamMtuSamples"] = b.mtu;
+                if (b.rtl && b.mtu) data["rtlBufferReadbackBytes"] = 2 * b.mtu;
+                if (b.intervalMs > 0) data["estimatedBufferMs"] = b.intervalMs;
+            }
             data["readbackRate"]=hardwareRate;
             data["loHz"]=centerFrequency()-(config_.source.frequency_shift_enabled ? config_.source.frequency_shift_hz : 0.);
             if (caps.gainSupported && !hardwareAgc()) data["gainDb"]=deviceGain();

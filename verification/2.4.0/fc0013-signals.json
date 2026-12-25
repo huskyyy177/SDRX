@@ -1,0 +1,110 @@
+{
+    "audio_output": false,
+    "common_seconds": 30,
+    "os": "Windows 11 Version 26H2",
+    "passed": true,
+    "process": {
+        "avg_cpu_cores": 0.1801766558748751,
+        "private_max_mib": 30.828125,
+        "working_set_max_mib": 53.42578125,
+        "working_set_min_mib": 52.91796875
+    },
+    "receivers": [
+        {
+            "avx2": true,
+            "bandwidth_hz": 180000,
+            "bias_tee": false,
+            "buffer_fallback": false,
+            "center_hz": 94770000,
+            "delivered_sps": 2047576.7249394206,
+            "dial_hz": 95000000,
+            "display_queue_lost": 0,
+            "driver": "RTLSDR",
+            "driver_buffers": "automatic",
+            "dsp_load_avg_pct": 9.440989944341135,
+            "dsp_load_max_pct": 9.885119844779027,
+            "dsp_queue_max_pct": 12.5,
+            "elapsed_s": 30.0062016,
+            "fft_frames": 1875,
+            "fft_load_avg_pct": 1.7654649273766279,
+            "fft_load_max_pct": 1.9433286589732535,
+            "fft_size": 32768,
+            "gain_db": 29,
+            "gpu_fft": false,
+            "hardware": "FC0013",
+            "hardware_agc": false,
+            "index": 0,
+            "instruments": {
+                "cp_and_cyclic_ms": {
+                    "count": 59,
+                    "max": 2.625,
+                    "p50": 2.1322,
+                    "p95": 2.5474
+                },
+                "cp_locks": 0,
+                "if_mean_dbfs": -53.72626726500268,
+                "if_peak_dbfs": -42.07071209402859,
+                "last_window": {
+                    "cyclic_peak_db": -29.884399587497022,
+                    "cyclic_peak_hz": 27109.375,
+                    "if_end_sample": 7584768,
+                    "if_generation": 3,
+                    "if_rate": 256000,
+                    "papr_db": 10.067692192127604,
+                    "scf_alpha_step_hz": 500,
+                    "scf_bin_hz": 2000,
+                    "scf_bins": 128,
+                    "scf_frames": 511,
+                    "scf_peak_alpha_hz": 4000,
+                    "scf_peak_dbfs_per_hz": -112.29212884654373,
+                    "scf_peak_msc": 0.05324266478419304,
+                    "scf_peak_offset_hz": 6000,
+                    "scf_rbw_hz": 3023.622055758974
+                },
+                "ofdm_scf_samples": 32768,
+                "scf_ms": {
+                    "count": 59,
+                    "max": 16.6089,
+                    "p50": 15.349,
+                    "p95": 16.3028
+                },
+                "scf_windows": 59,
+                "stereo_lock_polls": 0,
+                "vsa_locks": 0,
+                "vsa_ms": {
+                    "count": 59,
+                    "max": 1.5375,
+                    "p50": 1.1124,
+                    "p95": 1.3917
+                },
+                "vsa_samples": 16384
+            },
+            "iq_gaps": 0,
+            "lost_samples": 0,
+            "mtu_samples": 16384,
+            "overflows": 0,
+            "passed": true,
+            "pfb_bins": 32,
+            "pfb_oversampling": 1,
+            "pfb_vfos": 7,
+            "polls": 117,
+            "primary_mode": "WFM",
+            "rate": 2048000,
+            "recent_fft_publication_ms": {
+                "count": 512,
+                "p50": 0.274,
+                "p95": 0.37,
+                "p99": 0.445
+            },
+            "requested_center_hz": 94770000,
+            "requested_rate": 2048000,
+            "samples": 61440000,
+            "skipped_fft": 0,
+            "usb_interval_ms": 8,
+            "vfos": 8
+        }
+    ],
+    "recording": false,
+    "utc": "2026-12-25T09:35:35.125Z",
+    "version": "2.4.0"
+}

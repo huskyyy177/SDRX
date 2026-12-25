@@ -16,42 +16,13 @@ using Complex=std::complex<double>;
 using Mode=VectorMode;
 constexpr double deg=180/kPi;
 
-struct Constellation {
-    Mode mode;
-    unsigned order, symmetry, side, width;
-    double scale, rotation;
-    std::vector<cf32> points;
-    explicit Constellation(Mode m) : mode(m) {
-        order=m==Mode::Bpsk ? 2 : m==Mode::Qpsk ? 4 : m==Mode::Psk8 ? 8 : m==Mode::Qam16 ? 16 : 64;
-        side=order==16 ? 4 : order==64 ? 8 : 0;
-        symmetry=side ? 4 : order;
-        width=std::countr_zero(order);
-        scale=side ? std::sqrt(1.5/(order-1)) : 1.;
-        rotation=(side || order==4) ? kPi/4 : 0;
-        for (unsigned i=0;i<order;++i) {
-            if (side) points.emplace_back(float((2.*(i/side)+1-side)*scale),float((2.*(i%side)+1-side)*scale));
-            else points.emplace_back(std::polar(1.,rotation+i*kTwoPi/order));
-        }
-    }
-    unsigned nearest(Complex z) const {
-        if (!side) return unsigned(int(std::round((std::arg(z)-rotation)*order/kTwoPi))+int(order))%order;
-        auto axis=[this](double x) {
-            return unsigned(std::clamp(int(std::floor((x/scale+side)*.5)),0,int(side)-1));
-        };
-        return axis(z.real())*side+axis(z.imag());
-    }
-    unsigned gray(unsigned i) const {
-        auto code=[](unsigned x){return x^(x>>1);};
-        return side ? code(i/side)*side+code(i%side) : code(i);
-    }
-};
-
 Complex moment(Complex z,unsigned m) {
     const auto power=std::norm(z);
     if (power<1e-20) return {};
     auto u=z*z/power;
     if (m>=4) u*=u;
     if (m==8) u*=u;
+    if (m==12) u=u*u*u;
     return u*std::min(4.,power);
 }
 
@@ -121,8 +92,21 @@ Fit align(std::span<const Complex> samples,const Constellation& table) {
     for (auto z:samples) { phasor+=moment(z,table.symmetry); total+=std::norm(z); }
     if (total<1e-10 || std::abs(phasor)<1e-9) return {};
     Complex gain=std::polar(std::sqrt(samples.size()/total),table.rotation-std::arg(phasor)/table.symmetry);
+    // The 12th power resolves the outer ring only modulo 30 degrees.
+    // Use the inner ring to select one of the three inequivalent axes.
+    if (table.mode==Mode::Apsk16) {
+        double best=1.e50;
+        Complex chosen=gain;
+        for (int i=-1;i<=1;++i) {
+            const auto trial=gain*std::polar(1.,kPi*i/6);
+            double cost=0;
+            for (auto z:samples) cost+=std::norm(z*trial-Complex(table.points[table.nearest(z*trial)]));
+            if (cost<best) {best=cost;chosen=trial;}
+        }
+        gain=chosen;
+    }
     // Least squares gain and phase using hard slicer decisions.
-    for (int pass=0;pass<2;++pass) {
+    for (int pass=0;pass<(table.order>=256 ? 5 : 2);++pass) {
         Complex cross{};
         double ref=0;
         for (auto z:samples) {
@@ -142,7 +126,7 @@ Fit align(std::span<const Complex> samples,const Constellation& table) {
     return {gain,errors/ref};
 }
 
-// Train on the first half only. Tikhonov regularization with an identity
+// Initialize on the first half. Tikhonov regularization with an identity
 // prior prevents a nearly singular or repetitive input from exploding.
 bool equalize(std::vector<Complex>& data,const Constellation& c,std::size_t split) {
     constexpr int taps=5;
@@ -172,7 +156,16 @@ bool equalize(std::vector<Complex>& data,const Constellation& c,std::size_t spli
     const auto raw=data;
     for (std::size_t i=split+2;i+2<raw.size();++i) {
         data[i]={};
-        for (int j=0;j<taps;++j) data[i]+=raw[i-2+j]*a[j][taps];
+        double energy=.01;
+        for (int j=0;j<taps;++j) {
+            data[i]+=raw[i-2+j]*a[j][taps];
+            energy+=std::norm(raw[i-2+j]);
+        }
+        // A prediction is scored before its decision can change the taps.
+        // Gate outliers to avoid training the NLMS loop on a cycle slip.
+        const auto error=Complex(c.points[c.nearest(data[i])])-data[i];
+        if (std::abs(error)<.8*c.scale)
+            for (int j=0;j<taps;++j) a[j][taps]+=(.08/energy)*error*std::conj(raw[i-2+j]);
     }
     return true;
 }
@@ -200,15 +193,208 @@ Candidate search(std::span<const cf32> x,const Constellation& c,double omega,dou
     return best;
 }
 
+
+// Energy hysteresis on blocks rejects isolated samples and bridges short
+// fades. The longest complete active span is used for clock acquisition.
+bool findBurst(std::span<const cf32> x,VectorResult& out) {
+    constexpr std::size_t block=16;
+    std::vector<double> power(x.size()/block);
+    for (std::size_t i=0;i<power.size()*block;++i) power[i/block]+=std::norm(Complex(x[i]));
+    auto sorted=power;
+    std::sort(sorted.begin(),sorted.end());
+    const double low=sorted[sorted.size()/16],high=sorted[sorted.size()-std::max<std::size_t>(2,sorted.size()/64)];
+    if (!(high>std::max(1.e-12,low*10))) return false;
+    const double open=low+.15*(high-low),close=low+.035*(high-low);
+    std::size_t best=0,begin=0,last=0;
+    bool on=false;
+    for (std::size_t i=0;i<=power.size();++i) {
+        if (i<power.size() && !on && power[i]>open) {begin=i;on=true;}
+        if (!on) continue;
+        if (i<power.size() && power[i]>close) last=i;
+        if (i<power.size() && i-last<=2) continue;
+        on=false;
+        const auto length=last+1-begin;
+        if (length*block<256) continue;
+        ++out.bursts;
+        if (length>best) {
+            out.begin=begin*block;
+            out.end=(last+1)*block;
+            best=length;
+        }
+    }
+    return best!=0;
+}
+
+// Symmetric 16-symbol support, unit energy, analytic limits at both
+// removable singularities. Trim all transients, preserving sample times.
+std::vector<cf32> referenceFilter(std::span<const cf32> x,double period,double beta,
+                                  ReferenceFilter type,double omega) {
+    const auto radius=std::size_t(std::ceil(8*period));
+    const auto length=2*radius+1;
+    const auto n=std::bit_ceil(x.size()+length-1);
+    Fft fft(n);
+    auto* a=fft.input();
+    std::fill_n(a,n,cf32{});
+    double energy=0;
+    for (std::size_t j=0;j<length;++j) {
+        const auto t=(double(j)-radius)/period;
+        double h=0;
+        if (type==ReferenceFilter::RootRaisedCosine) {
+            if (std::abs(t)<1.e-9) h=1+beta*(4/kPi-1);
+            else if (std::abs(std::abs(4*beta*t)-1)<1.e-8)
+                h=beta/std::sqrt(2.)*((1+2/kPi)*std::sin(kPi/(4*beta))+(1-2/kPi)*std::cos(kPi/(4*beta)));
+            else h=(std::sin(kPi*t*(1-beta))+4*beta*t*std::cos(kPi*t*(1+beta)))/
+                    (kPi*t*(1-16*beta*beta*t*t));
+        } else {
+            if (std::abs(t)<1.e-9) h=1;
+            else if (std::abs(std::abs(2*beta*t)-1)<1.e-8) h=.5*beta*std::sin(kPi/(2*beta));
+            else h=std::sin(kPi*t)*std::cos(kPi*beta*t)/(kPi*t*(1-4*beta*beta*t*t));
+        }
+        a[j]=float(h);
+        energy+=h*h;
+    }
+    const auto* spectrum=fft.executePrepared();
+    std::vector<cf32> kernel(spectrum,spectrum+n);
+    for (std::size_t j=0;j<x.size();++j) a[j]=x[j]*cf32(std::polar(1.,-omega*j));
+    std::fill(a+x.size(),a+n,cf32{});
+    spectrum=fft.executePrepared();
+    for (std::size_t i=0;i<n;++i) a[i]=std::conj(spectrum[i]*kernel[i]);
+    const auto* y=fft.executePrepared();
+    const auto scale=float(1./(n*std::sqrt(energy)));
+    std::vector<cf32> result(x.size()-length+1);
+    for (std::size_t i=0;i<result.size();++i) result[i]=std::conj(y[i+length-1])*scale;
+    return result;
+}
+
+// Fit a full two-axis linear model (including an independent DC term).
+// The reported imbalance is relative to the decided symbols at this tap.
+template<class Result>
+void iqBalance(std::span<const SymbolPoint> points,Result& out) {
+    std::array<double,2> d{};
+    Complex mean{};
+    for (const auto& p:points) {
+        d[0]+=p.ideal.real();
+        d[1]+=p.ideal.imag();
+        mean+=p.measured;
+    }
+    for (auto& a:d) a/=points.size();
+    mean/=double(points.size());
+    double ii=0,iq=0,qq=0;
+    Complex zi{},zq{};
+    for (const auto& p:points) {
+        const double i=p.ideal.real()-d[0],q=p.ideal.imag()-d[1];
+        const Complex z=Complex(p.measured)-mean;
+        ii+=i*i;iq+=i*q;qq+=q*q;
+        zi+=i*z;zq+=q*z;
+    }
+    const auto det=ii*qq-iq*iq;
+    if (!(det>1.e-6*(ii+qq)*(ii+qq))) return;
+    const auto i=(zi*qq-zq*iq)/det,q=(zq*ii-zi*iq)/det;
+    if (std::min(std::abs(i),std::abs(q))<1.e-6) return;
+    out.iqValid=true;
+    out.iqGainDb=20*std::log10(std::abs(i)/std::abs(q));
+    out.iqSkewDeg=std::remainder(std::arg(q*std::conj(i))*deg-90,360.);
+}
+
+// Second-order Gardner loop with a fractional-sample interpolator. Corrections
+// apply to future symbols. The bounded NCO cannot turn around or jump a burst.
+std::vector<double> recoverTiming(std::span<const cf32> x,const Candidate& c,double period,
+                                  bool track,double& estimated) {
+    estimated=period;
+    std::vector<double> times;
+    const auto count=std::size_t(x.size()/period)-5;
+    auto at=[&](double t){return interpolate(x,t)*std::polar(1.,-c.omega*t);};
+    double t=c.offset,integrator=0,average=0;
+    Complex previous{};
+    for (std::size_t i=0;i<count && t+period*1.05+3<x.size();++i) {
+        double feedback=0;
+        if (track) {
+            const auto z=at(t);
+            if (i) {
+                const auto mid=at((t+times.back())*.5);
+                const auto e=std::real((previous-z)*std::conj(mid));
+                const auto error=std::clamp(e/std::max(.25,.5*(std::norm(previous)+std::norm(z))),-1.,1.);
+                average+=.12*(error-average);
+                integrator=std::clamp(integrator+.00003*average,-.01,.01);
+                feedback=.008*average;
+            }
+            previous=z;
+        }
+        times.push_back(t);
+        t+=period*(1+integrator+feedback);
+    }
+    if (track && times.size()>16) {
+        const auto start=times.size()/4;
+        estimated=(times.back()-times[start])/(times.size()-1-start);
+    }
+    return times;
+}
+
+void trackPhase(std::vector<Complex>& symbols,const Constellation& table,std::vector<double>& phases) {
+    double phase=0,velocity=0;
+    for (std::size_t i=0;i<symbols.size();++i) {
+        phases[i]=phase*deg;
+        auto& z=symbols[i];
+        z*=std::polar(1.,-phase);
+        const Complex d=table.points[table.nearest(z)];
+        const double error=std::clamp(std::imag(z*std::conj(d))/std::max(.35,std::norm(d)),-.35,.35);
+        velocity=std::clamp(velocity+.001*error,-.015,.015);
+        phase+=velocity+.095*error;
+    }
+}
+
+// Resolve the half-symbol stagger before slicing. A 90 degree rotation
+// exchanges the two arms, so both possible axes must be considered.
+double staggered(std::span<const cf32> x,double period,Candidate& c) {
+    Complex phasor{};
+    for (std::size_t i=0;i<x.size();++i)
+        phasor+=moment(Complex(x[i])*std::polar(1.,-c.omega*i),4);
+    const auto phase=std::arg(-phasor)/4.;
+    const auto count=std::size_t(x.size()/period)-5;
+    double angle=0;
+    c.cost=1.e9;
+    for (int branch=0;branch<2;++branch) for (int tick=0;tick<32;++tick) {
+        const auto offset=period*(2+tick/32.);
+        const auto theta=phase+branch*kPi/2;
+        double energy=0,sum=0;
+        for (std::size_t j=0;j<count;j+=1+count/1024) {
+            const double t=offset+j*period, u=t+.5*period;
+            const auto i=(interpolate(x,t)*std::polar(1.,-theta-c.omega*t)).real();
+            const auto q=(interpolate(x,u)*std::polar(1.,-theta-c.omega*u)).imag();
+            energy+=i*i+q*q;
+            sum+=std::abs(i)+std::abs(q);
+        }
+        const auto cost=energy/std::max(1.e-12,sum*sum);
+        if (cost<c.cost) {c.cost=cost;c.offset=offset;angle=theta;}
+    }
+    return angle;
+}
 } // namespace
+
+bool VectorSettings::valid() const {
+    return mode>=Mode::Auto && mode<=Mode::Gmsk && baud>=0 && baud<=1.e7 &&
+        filter>=ReferenceFilter::None && filter<=ReferenceFilter::RaisedCosine &&
+        rolloff>=0 && rolloff<=1 && gaussianBt>=.2 && gaussianBt<=1 &&
+        (!frequencyMode(mode) || (baud>0 && !equalize && !trackClock && !trackPhase && filter==ReferenceFilter::None)) &&
+        (mode!=Mode::Oqpsk || (baud>0 && !trackClock));
+}
+
+void recoverFrequencySymbols(std::span<const cf32>,const VectorSettings&,VectorResult&);
 
 VectorResult analyzeVector(std::span<const cf32> iq,double sampleRate,VectorSettings s) {
     VectorResult out;
     using State=VectorResult::State;
-    if (!(sampleRate>0 && sampleRate<=1e9) || s.mode<Mode::Auto || s.mode>Mode::Qam64 ||
-        !(s.baud>=0 && s.baud<=sampleRate*.5) || iq.size()<256 || iq.size()>65536) {
+    if (!s.valid()) {out.state=State::InvalidSettings;return out;}
+    if (!(sampleRate>0 && sampleRate<=1e9) || s.baud>sampleRate*.5 || iq.size()<256 || iq.size()>65536) {
         out.state=State::Insufficient;
         return out;
+    }
+    out.sampleRate=sampleRate;
+    out.end=iq.size();
+    for (const auto z:iq) if (!std::isfinite(std::norm(z))) return out;
+    if (s.burst) {
+        if (!findBurst(iq,out)) {out.state=State::NoBurst;return out;}
+        iq=iq.subspan(out.begin,out.end-out.begin);
     }
     double power=0;
     Complex step{};
@@ -220,19 +406,39 @@ VectorResult analyzeVector(std::span<const cf32> iq,double sampleRate,VectorSett
     std::vector<cf32> x(iq.begin(),iq.end());
     const float normalize=float(std::sqrt(iq.size()/power));
     for (auto& v:x) v*=normalize;
-    Lines spectral(x.size());
-    const double clock=s.baud>0 ? s.baud/sampleRate : clockRate(x,spectral,step);
+    double clock=s.baud/sampleRate;
+    if (!clock || s.trackClock) {
+        Lines spectral(x.size());
+        const auto measured=clockRate(x,spectral,step);
+        if (!clock || (measured>0 && std::abs(measured/clock-1)<.01)) clock=measured;
+    }
     if (!(clock>0 && clock<=.5)) {out.state=State::NoClock;return out;}
     out.baud=clock*sampleRate;
     const auto period=1./clock;
     if (clock*x.size()<69) {out.state=State::Insufficient;return out;}
-    const auto count=std::size_t(x.size()/period)-5;
-    std::array<std::optional<double>,9> offsets{};
+    if (frequencyMode(s.mode)) {
+        recoverFrequencySymbols(x,s,out);
+        return out;
+    }
+    std::size_t guard=0;
+    double removed=0;
+    if (s.filter!=ReferenceFilter::None) {
+        guard=std::size_t(std::ceil(8*period));
+        if ((x.size()-2*guard)*clock<69) {out.state=State::Insufficient;return out;}
+        removed=std::arg(step);
+        x=referenceFilter(x,period,s.rolloff,s.filter,removed);
+        step={};
+        for (std::size_t i=1;i<x.size();++i) step+=Complex(x[i])*std::conj(Complex(x[i-1]));
+    }
+    std::array<std::optional<double>,13> offsets{};
     Candidate best;
     double score=1e8;
-    for (auto m:{Mode::Bpsk,Mode::Qpsk,Mode::Psk8,Mode::Qam16,Mode::Qam64}) {
-        if (s.mode!=Mode::Auto && s.mode!=m) continue;
+    Lines spectral(x.size());
+    for (auto m:{Mode::Bpsk,Mode::Qpsk,Mode::Psk8,Mode::Qam16,Mode::Qam64,Mode::Qam256,Mode::Qam1024,
+                 Mode::Apsk16,Mode::Oqpsk}) {
+        if (s.mode!=Mode::Auto ? s.mode!=m : m==Mode::Oqpsk || m==Mode::Apsk16) continue;
         const Constellation table(m);
+        if (s.mode==Mode::Auto && table.order>=256 && clock*x.size()<table.order) continue;
         const auto k=table.symmetry;
         if (!offsets[k]) {
             const auto folded=spectral.strongest([&](std::size_t i){return moment(x[i],k);});
@@ -241,46 +447,68 @@ VectorResult analyzeVector(std::span<const cf32> iq,double sampleRate,VectorSett
             offsets[k]=(folded+turns)*kTwoPi/k;
         }
         auto candidate=search(x,table,*offsets[k],period);
-        // More decision regions reduce the nearest-neighbor residual even on
-        // random samples. Penalize complexity in blind model selection.
-        const auto merit=candidate.cost*(1.+.06*table.order)+.00002*table.order;
+        // Penalize a dense alphabet's nearest-neighbour advantage on noise.
+        const auto merit=candidate.cost*(1.+.035*table.order)+.000002*table.order;
         if (merit<score) {best=candidate;score=merit;}
     }
     out.state=State::Unlocked;
     if (best.mode==Mode::Auto) return out;
     const Constellation table(best.mode);
     out.mode=best.mode;
+    const bool stagger=best.mode==Mode::Oqpsk;
+    const double axis=stagger ? staggered(x,period,best) : 0.;
     out.timing=best.offset/period-2;
+    double estimated=period;
+    const auto times=recoverTiming(x,best,period,s.trackClock,estimated);
+    const auto count=times.size();
+    if (count<64) {out.state=State::Insufficient;return out;}
+    out.baud=sampleRate/estimated;
+    out.clockPpm=1.e6*(out.baud/(s.baud>0 ? s.baud : clock*sampleRate)-1.);
     std::vector<Complex> symbols(count);
+    auto derotated=[&](double t) {return interpolate(x,t)*std::polar(1.,-best.omega*t-axis);};
     Fit fit;
     for (int pass=0;pass<3;++pass) {
         for (std::size_t i=0;i<count;++i) {
-            const auto t=best.offset+i*period;
-            symbols[i]=interpolate(x,t)*std::polar(1.,-best.omega*t);
+            const auto t=times[i];
+            symbols[i]=derotated(t);
+            if (stagger) symbols[i].imag(derotated(t+.5*period).imag());
         }
         fit=align(symbols,table);
-        if (fit.cost>=1e8) return out;
+        if (!(fit.cost<1e8)) return out;
         for (auto& z:symbols) z*=fit.gain;
-        if (pass==2) break;
+        if (pass==2 || stagger) break;
         double slope=0,energy=0;
         for (std::size_t i=0;i<count;++i) {
             const auto z=symbols[i];
             const Complex d=table.points[table.nearest(z)];
-            const double t=(double(i)-.5*(count-1))*period;
+            const double t=times[i]-.5*(times.front()+times.back());
             slope+=t*std::arg(z*std::conj(d));
             energy+=t*t;
         }
         best.omega+=slope/energy;
     }
-    out.offsetHz=best.omega*sampleRate/kTwoPi;
-    out.phaseDeg=-std::arg(fit.gain)*deg;
+    out.offsetHz=std::remainder(best.omega+removed,kTwoPi)*sampleRate/kTwoPi;
+    // Reference carrier phase to sample zero of the original capture, not
+    // the first sample remaining after the burst gate and filter guards.
+    // Of equivalent Gray rotations choose the one with the smallest initial
+    // phase. Absolute transmitter axes still require a known preamble.
+    const auto initial=std::remainder(axis-std::arg(fit.gain)-guard*best.omega-
+                                      out.begin*(removed+best.omega),kTwoPi);
+    const double sector=stagger ? kPi : kTwoPi/(best.mode==Mode::Apsk16 ? 4 : table.symmetry);
+    const auto phase0=std::remainder(initial,sector);
+    const auto rotation=std::polar(1.,initial-phase0);
+    for (auto& z:symbols) z*=rotation;
+    fit.gain*=rotation;
+    out.phaseDeg=phase0*deg;
+    std::vector<double> phases(count);
+    if (s.trackPhase) trackPhase(symbols,table,phases);
     const auto split=count/2;
     const auto raw=symbols;
     out.equalized=s.equalize && count>=160 && equalize(symbols,table,split);
     const std::size_t start=out.equalized ? split+2 : 0;
     const std::size_t stop=out.equalized ? count-2 : count;
     double sum=0,ref=0,peak=0,phase=0,amplitude=0,before=0,beforeRef=0;
-    std::array<unsigned,64> occupancy{};
+    std::vector<unsigned> occupancy(table.order);
     out.symbols.reserve(stop-start);
     for (auto i=start;i<stop;++i) {
         const auto z=symbols[i];
@@ -298,12 +526,20 @@ VectorResult analyzeVector(std::span<const cf32> iq,double sampleRate,VectorSett
         phase+=error*error;
         const auto magnitude=std::abs(z)-std::abs(d);
         amplitude+=magnitude*magnitude;
-        out.symbols.push_back({cf32(z),cf32(d),table.gray(index)});
+        SymbolPoint point{cf32(z),cf32(d),table.gray(index)};
+        point.sample=out.begin+guard+times[i];
+        point.evmPercent=100*std::sqrt(squared);
+        point.magnitudePercent=100*magnitude;
+        point.phaseDeg=deg*error;
+        point.timingSamples=times[i]-(best.offset+i*(s.baud>0 ? sampleRate/s.baud : period));
+        point.trackedPhaseDeg=phases[i];
+        out.symbols.push_back(point);
     }
     const auto used=std::count_if(occupancy.begin(),occupancy.end(),[](unsigned n){return n!=0;});
-    const auto limit=table.order<=4 ? .34 : table.order==8 ? .24 : table.order==16 ? .19 : .095;
+    const auto limit=table.order<=4 ? .34 : table.order==8 ? .24 : table.order==16 ? .19 :
+                     table.order==64 ? .095 : table.order==256 ? .044 : .022;
     if (used<int(table.order/2+1) || *std::max_element(occupancy.begin(),occupancy.end())>.85*(stop-start) ||
-        !(sum<ref*limit*limit)) { out.symbols.clear(); return out; }
+        !(sum<ref*limit*limit)) {out.symbols.clear(); return out;}
     out.state=State::Locked;
     out.constellation=table.points;
     out.evmPercent=100*std::sqrt(sum/ref);
@@ -312,13 +548,21 @@ VectorResult analyzeVector(std::span<const cf32> iq,double sampleRate,VectorSett
     out.merDb=-10*std::log10(std::max(1e-16,sum/ref));
     out.phaseRmsDeg=deg*std::sqrt(phase/(stop-start));
     out.magnitudeRmsPercent=100*std::sqrt(amplitude/ref);
+    const double rms=std::sqrt(ref/(stop-start));
     out.bits.reserve(out.symbols.size()*table.width);
-    for (const auto& z:out.symbols) for (unsigned bit=table.width;bit>0;--bit)
-        out.bits.push_back((z.code>>(bit-1))&1 ? '1' : '0');
+    for (auto& z:out.symbols) {
+        z.evmPercent/=rms;
+        z.magnitudePercent/=rms;
+        for (unsigned bit=table.width;bit>0;--bit)
+            out.bits.push_back((z.code>>(bit-1))&1 ? '1' : '0');
+    }
+    iqBalance(out.symbols,out);
     for (std::size_t i=start+1;i<stop && out.eye.size()<65*64;++i) {
         for (int p=-32;p<=32;++p) {
-            const auto t=best.offset+(double(i)+p/32.)*period;
-            out.eye.emplace_back(interpolate(x,t)*std::polar(1.,-best.omega*t)*fit.gain);
+            const auto t=times[i]+p*period/32.;
+            auto z=derotated(t);
+            if (stagger) z.imag(derotated(t+.5*period).imag());
+            out.eye.emplace_back(z*fit.gain);
         }
     }
     return out;
@@ -340,14 +584,14 @@ BitErrors compareBits(std::string_view received,std::string_view known,std::size
 VectorReference matchReference(const VectorResult& capture,std::string_view known,
                                std::size_t training,std::size_t frameBits) {
     using State=VectorReference::State;
-    if (capture.state!=VectorResult::State::Locked || capture.mode<Mode::Bpsk || capture.mode>Mode::Qam64 ||
+    if (capture.state!=VectorResult::State::Locked || capture.mode<Mode::Bpsk || capture.mode>Mode::Oqpsk ||
         capture.symbols.size()>32768 || !frameBits || training<32 || training>256 ||
         known.find_first_not_of("01")!=std::string_view::npos) return {};
     const Constellation table(capture.mode);
     if (known.size()%table.width) return {};
     const auto count=known.size()/table.width;
     if (count<training+16 || count>capture.symbols.size()) return {State::TooShort};
-    std::array<Complex,64> alphabet{};
+    std::vector<Complex> alphabet(table.order);
     for (unsigned i=0;i<table.order;++i) alphabet[table.gray(i)]=table.points[i];
     std::vector<Complex> ref(count);
     double trainEnergy=0;
@@ -386,6 +630,10 @@ VectorReference matchReference(const VectorResult& capture,std::string_view know
     // bias the reported error rate and hide ambiguous repeated preambles.
     if (best<.81) return {State::NoMatch};
     if (runner>.90*best) return {State::Ambiguous};
+    std::vector<SymbolPoint> preamble(training);
+    for (std::size_t i=0;i<training;++i)
+        preamble[i]={capture.symbols[out.start+i].measured,cf32(ref[i])};
+    iqBalance(preamble,out);
     double signal=0,error=0;
     std::string decisions;
     decisions.reserve((count-training)*table.width);

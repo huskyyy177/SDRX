@@ -74,6 +74,14 @@ ColumnLayout {
     }
     Label {
         Layout.fillWidth: true
+        visible: root.aided && root.match.iqGain!==undefined
+        color: Theme.text
+        wrapMode: Text.Wrap
+        text: visible ? qsTranslate("SDRX","前导参考轴   ·   I/Q 增益差 %1 dB   ·   正交误差 %2°")
+            .arg(root.match.iqGain.toFixed(3)).arg(root.match.iqSkew.toFixed(3)) : ""
+    }
+    Label {
+        Layout.fillWidth: true
         visible: root.aided ? !!root.match.bits : !!root.cleaned
         wrapMode: Text.Wrap
         color: root.result.bits ? Theme.accent : Theme.warning

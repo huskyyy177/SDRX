@@ -10,6 +10,7 @@
 #include "core/NetworkIqSettings.h"
 #include "core/LocalIqSettings.h"
 #include "core/SoapyFrontendSettings.h"
+#include "core/RxBuffers.h"
 #include <cstddef>
 #include <filesystem>
 #include <map>
@@ -50,6 +51,7 @@ struct SourceConfig : SoapyProfileConfig {
     double sample_rate = 240000.0;
     std::string soapyProfile = "soapy";
     std::map<std::string, SoapyProfileConfig> soapyProfiles;
+    RxBufferProfiles rxBuffers;
     std::map<std::string, double> centers;
     bool remember_band_gain = false;
     std::map<std::string, double> bandGains;

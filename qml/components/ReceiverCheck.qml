@@ -47,6 +47,14 @@ ScrollView {
         Line { caption: qsTranslate("SDRX", "请求与回读"); visible: root.r.requestedRate !== undefined
             result: root.value(root.r.requestedRate,"Sa/s") + "   →   " + root.value(root.r.readbackRate,"Sa/s") }
         Line { caption: qsTranslate("SDRX", "实际采样率"); result: root.value(root.r.sampleRate,"Sa/s") }
+        Line { caption: qsTranslate("SDRX", "USB 接收缓冲"); visible: root.r.bufferMode !== undefined
+            result: [[qsTranslate("SDRX", "驱动默认"), qsTranslate("SDRX", "自动低延迟 · 8 ms"), qsTranslate("SDRX", "手动设置")][root.r.bufferMode],
+                     root.r.bufferSize ? root.value(root.r.bufferSize, root.r.bufferUnit) : "",
+                     root.r.bufferCount ? qsTranslate("SDRX", "%1 块").arg(root.r.bufferCount) : ""].filter(Boolean).join("  ·  ") }
+        Line { caption: qsTranslate("SDRX", "驱动流 MTU"); visible: !!root.r.streamMtuSamples
+            result: root.value(root.r.streamMtuSamples, "Sa") + (root.r.rtlBufferReadbackBytes ? "  /  " + root.value(root.r.rtlBufferReadbackBytes, "B") : "") }
+        Line { caption: qsTranslate("SDRX", "预计传输间隔"); visible: !!root.r.estimatedBufferMs
+            result: Number(root.r.estimatedBufferMs || 0).toFixed(2) + " ms" }
         Line { caption: qsTranslate("SDRX", "硬件本振"); visible: root.r.loHz !== undefined; result: root.hz(root.r.loHz) }
         Line { caption: qsTranslate("SDRX", "增益与频率校正"); visible: root.r.agc !== undefined
             result: (root.r.agc ? "AGC" : root.value(root.r.gainDb,"dB")) + "    " + root.value(root.r.ppm,"ppm") }

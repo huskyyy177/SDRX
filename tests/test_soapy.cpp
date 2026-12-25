@@ -37,13 +37,18 @@ public:
           dual_(args.contains("profile") && args.at("profile")=="dual"),
           rtl_(args.contains("profile") && args.at("profile").starts_with("rtl")),
           overflow_(args.contains("profile") && args.at("profile")=="overflow"),
-          jump_(args.contains("profile") && args.at("profile")=="jump") {
+          jump_(args.contains("profile") && args.at("profile")=="jump"),
+          profile_(args.contains("profile") ? args.at("profile") : "") {
         ++liveMockDevices;
     }
     ~MockSoapyDevice() override { --liveMockDevices; }
 
-    std::string getDriverKey() const override { return rtl_ ? "RTLSDR" : "sdrx_test"; }
-    std::string getHardwareKey() const override { return "test receiver"; }
+    std::string getDriverKey() const override {
+        if (profile_=="pluto") return "PlutoSDR";
+        if (profile_=="blade") return "bladeRF";
+        return rtl_ ? "RTLSDR" : "sdrx_test";
+    }
+    std::string getHardwareKey() const override { return rtl_ ? "FC0013" : "test receiver"; }
     size_t getNumChannels(int direction) const override { return direction == SOAPY_SDR_RX ? (dual_ ? 2 : 1) : 0; }
     std::vector<std::string> listClockSources() const override { return dual_ ? std::vector<std::string>{"internal","external"} : std::vector<std::string>{}; }
     std::vector<std::string> listTimeSources() const override { return dual_ ? std::vector<std::string>{"internal","gpsdo"} : std::vector<std::string>{}; }
@@ -102,16 +107,32 @@ public:
         return options_.at(key);
     }
     SoapySDR::ArgInfoList getStreamArgsInfo(int, size_t) const override {
-        SoapySDR::ArgInfo arg;
-        arg.key = "bufflen";
-        return {arg};
+        SoapySDR::ArgInfo length, count;
+        length.type = count.type = SoapySDR::ArgInfo::INT;
+        length.key = profile_ == "blade" ? "buflen" : "bufflen";
+        length.units = "bytes";
+        length.value = "262144";
+        count.key = "buffers"; count.value = "15";
+        if (rtl_ || profile_ == "blade") return {length, count};
+        if (profile_ == "count_only") return {count};
+        if (profile_ == "samples") {
+            length.key = "bufferLength"; length.units = "samples";
+            length.range = {2048, 65536, 1024};
+            length.options = {"4096", "32768", "65536", "5000"};
+            return {length};
+        }
+        if (profile_ == "raw_bytes") return {length};
+        if (profile_ == "unavailable") throw std::runtime_error("Optional query unavailable");
+        return {};
     }
     SoapySDR::Stream* setupStream(int, const std::string&, const std::vector<size_t>& channels,
                                   const SoapySDR::Kwargs& args) override {
         mockStreamArgs = args;
+        if (rtl_) mtu_ = args.contains("bufflen") ? std::stoul(args.at("bufflen")) / 2 : 131072;
         ++mockStreamSetups; mockChannels=channels;
         return reinterpret_cast<SoapySDR::Stream*>(this);
     }
+    size_t getStreamMTU(SoapySDR::Stream*) const override { return mtu_; }
     int activateStream(SoapySDR::Stream*, int, long long, size_t) override { return 0; }
     int deactivateStream(SoapySDR::Stream*, int, long long) override { return 0; }
     int readStream(SoapySDR::Stream*, void* const* buffers, size_t count, int& flags, long long& timeNs, long) override {
@@ -133,9 +154,11 @@ public:
 
 private:
     unsigned readCount_ = 0;
+    size_t mtu_ = 1024;
     bool controls_;
     bool gainControl_;
     bool dual_, rtl_, overflow_, jump_; std::string clock_="internal",time_="internal";
+    std::string profile_;
     bool automaticGain_ = false;
     double rate_ = 6000000, frequency_ = 100000000, gain_ = 20, ppm_ = 0;
     std::map<std::string, std::string> options_{{"direct_samp", "0"}, {"digital_agc", "false"},
@@ -224,7 +247,7 @@ TEST_CASE("Soapy sample rate metadata distinguishes discrete and continuous choi
 }
 
 #if defined(SDRX_HAS_SOAPY) && SDRX_HAS_SOAPY
-TEST_CASE("Soapy RX keeps driver buffer defaults at all sample rates including software decimation",
+TEST_CASE("Explicit driver defaults leave RX stream arguments empty including with software decimation",
           "[soapy][rtl-buffer]") {
     registerMockDevice();
     auto settings = mockSettings("rtl");
@@ -240,6 +263,101 @@ TEST_CASE("Soapy RX keeps driver buffer defaults at all sample rates including s
     REQUIRE(source.isOpen());
     REQUIRE(mockStreamSetups == setups + 1);
     CHECK(mockStreamArgs.empty());
+}
+
+TEST_CASE("RX buffer arguments honor transport units and driver restrictions", "[soapy][rx-buffers]") {
+    registerMockDevice();
+    SECTION("Automatic calculations use pre-decimation RTL rate and aligned sizes") {
+        auto s = mockSettings("rtl");
+        s.sampleRate = 2400000; s.decimation = 8;
+        s.buffers.mode = RxBufferMode::Automatic;
+        SoapySource source(s);
+        REQUIRE(source.isOpen());
+        CHECK(mockStreamArgs == SoapySDR::Kwargs{{"bufflen","38400"}});
+        CHECK(source.capabilities().buffers.intervalMs == Catch::Approx(8.).margin(.001));
+        CHECK(source.capabilities().buffers.autoSize(240000) == 4096);
+    }
+    SECTION("Separate serial numbers select separate settings, including an explicit opt-out") {
+        RxBufferProfiles saved{{"rtlsdr/id/A", {RxBufferMode::Manual, 65536, 8}},
+                               {"rtlsdr/id/B", {RxBufferMode::Driver}}};
+        for (const auto& serial : {"A", "B", "C"}) {
+            auto s = mockSettings("rtl");
+            s.sampleRate = 2048000;
+            s.deviceArgs += std::string(",serial=") + serial;
+            SoapySource source(s, &saved);
+            REQUIRE(source.isOpen());
+            if (*serial == 'A') CHECK(mockStreamArgs == SoapySDR::Kwargs{{"bufflen","65536"},{"buffers","8"}});
+            if (*serial == 'B') CHECK(mockStreamArgs.empty());
+            if (*serial == 'C') CHECK(mockStreamArgs == SoapySDR::Kwargs{{"bufflen","32768"}});
+        }
+    }
+    SECTION("Incompatible saved profile falls back without passing invalid values") {
+        auto s = mockSettings("rtl"); s.sampleRate = 1024000; s.deviceArgs += ",serial=D";
+        RxBufferProfiles saved{{"rtlsdr/id/D", {RxBufferMode::Manual, 12289, 15}}};
+        SoapySource source(s, &saved);
+        REQUIRE(source.isOpen());
+        CHECK(source.capabilities().buffers.fallback);
+        CHECK(mockStreamArgs.empty());
+    }
+    SECTION("Count-only driver receives no size") {
+        auto s = mockSettings("count_only"); s.buffers = {RxBufferMode::Manual, 0, 12};
+        SoapySource source(s);
+        REQUIRE(source.isOpen());
+        CHECK_FALSE(source.capabilities().buffers.automatic());
+        CHECK(mockStreamArgs == SoapySDR::Kwargs{{"buffers","12"}});
+    }
+    SECTION("Lime-style sample field honors discrete choices and stepped ranges") {
+        auto s = mockSettings("samples"); s.sampleRate = 6000000; s.buffers.mode = RxBufferMode::Automatic;
+        SoapySource source(s);
+        REQUIRE(source.isOpen());
+        CHECK(mockStreamArgs == SoapySDR::Kwargs{{"bufferLength","32768"}});
+        CHECK_FALSE(source.capabilities().buffers.length.accepts(5000));
+        CHECK_FALSE(source.capabilities().buffers.length.accepts(8192));
+    }
+    SECTION("bladeRF buflen counts samples with a 1024-sample stride") {
+        auto s = mockSettings("blade"); s.sampleRate = 6000000; s.buffers.mode = RxBufferMode::Automatic;
+        SoapySource source(s);
+        REQUIRE(source.isOpen());
+        CHECK(mockStreamArgs == SoapySDR::Kwargs{{"buflen","48128"}});
+        CHECK_FALSE(source.capabilities().buffers.bytes);
+    }
+    SECTION("Pluto accepts an IIO length even if stream metadata is empty") {
+        auto s = mockSettings("pluto"); s.buffers = {RxBufferMode::Manual, 16384, 0};
+        SoapySource source(s);
+        REQUIRE(source.isOpen());
+        CHECK(mockStreamArgs == SoapySDR::Kwargs{{"bufflen","16384"}});
+        CHECK_FALSE(source.capabilities().buffers.bytes);
+    }
+    SECTION("An unknown byte format permits manual entry without a timing claim") {
+        auto s = mockSettings("raw_bytes"); s.buffers = {RxBufferMode::Manual, 8192, 0};
+        SoapySource source(s);
+        REQUIRE(source.isOpen());
+        CHECK_FALSE(source.capabilities().buffers.automatic());
+        CHECK(source.capabilities().buffers.intervalMs == 0.);
+    }
+    SECTION("Unsupported controls, misalignment and excessive allocations never reach setupStream") {
+        const auto before = mockStreamSetups;
+        auto s = mockSettings("rtl"); s.sampleRate = 2048000;
+        for (auto request : {RxBufferSettings{RxBufferMode::Manual, 4097, 0},
+                             RxBufferSettings{RxBufferMode::Manual, 2097152, 0},
+                             RxBufferSettings{RxBufferMode::Manual, 32768, 65}}) {
+            s.buffers = request;
+            CHECK_FALSE(SoapySource(s).isOpen());
+        }
+        s = mockSettings("count_only"); s.buffers.mode = RxBufferMode::Automatic;
+        CHECK_FALSE(SoapySource(s).isOpen());
+        CHECK(before == mockStreamSetups);
+    }
+    SECTION("Unavailable metadata and remote receivers keep their driver defaults") {
+        const RxBufferProfiles saved;
+        for (auto s : {mockSettings("unavailable"), mockSettings("rtl,remote=localhost")}) {
+            if (s.deviceArgs.find("profile=rtl") != std::string::npos) s.sampleRate = 2048000;
+            SoapySource source(s, &saved);
+            REQUIRE(source.isOpen());
+            CHECK_FALSE(source.capabilities().buffers.available());
+            CHECK(mockStreamArgs.empty());
+        }
+    }
 }
 
 TEST_CASE("Driver overflow breaks the FFT and IQ history even with preroll disabled", "[soapy][engine][fft]") {

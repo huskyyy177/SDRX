@@ -380,6 +380,21 @@ AppConfig AppConfig::load(const std::filesystem::path& path, std::string* warnin
             }
         }
         config.source.remember_band_gain = boolean((*source)["remember_band_gain"], false);
+        if (const auto* profiles = (*source)["rx_buffers"].as_table()) {
+            for (const auto& [key, node] : *profiles) {
+                if (config.source.rxBuffers.size() >= 256) break;
+                const auto* table = node.as_table();
+                if (!table || key.str().empty() || key.str().size() > 4352) continue;
+                const auto mode = text((*table)["mode"], "");
+                const auto size = (*table)["size"].value_or(0LL);
+                const auto count = (*table)["count"].value_or(0LL);
+                if ((mode != "driver" && mode != "auto" && mode != "manual") ||
+                    size < 0 || size > 1048576 || count < 0 || count > 64) continue;
+                config.source.rxBuffers.emplace(key.str(), RxBufferSettings{
+                    mode == "auto" ? RxBufferMode::Automatic : mode == "manual" ? RxBufferMode::Manual : RxBufferMode::Driver,
+                    int(size), int(count)});
+            }
+        }
         if (const auto* gains = (*source)["band_gains"].as_table()) {
             for (const auto& [key, node] : *gains) {
                 if (config.source.bandGains.size() >= 1024) break;
@@ -1008,6 +1023,13 @@ bool AppConfig::save(const std::filesystem::path& path, std::string* error, bool
         profiles.insert_or_assign(key, std::move(values));
     }
     sourceTable.insert_or_assign("soapy_profiles", std::move(profiles));
+    toml::table rxBuffers;
+    for (const auto& [key, settings] : clean.source.rxBuffers) {
+        const auto mode = settings.mode == RxBufferMode::Automatic ? "auto" :
+            settings.mode == RxBufferMode::Manual ? "manual" : "driver";
+        rxBuffers.insert_or_assign(key, toml::table{{"mode", mode}, {"size", settings.size}, {"count", settings.count}});
+    }
+    sourceTable.insert_or_assign("rx_buffers", std::move(rxBuffers));
     sourceTable.insert_or_assign("remember_band_gain", clean.source.remember_band_gain);
     toml::table bandGains;
     for (const auto& [key, gain] : clean.source.bandGains) bandGains.insert_or_assign(key, gain);

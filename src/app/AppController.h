@@ -264,8 +264,12 @@ public:
     Q_INVOKABLE QVariantMap frozenTiming() const;
     Q_INVOKABLE QVariantMap sliceProbe(bool freeze,bool fsk,double threshold,double baud);
     Q_INVOKABLE void configureZoom(double offset, double span, double rbw, double vbw, int detector, int measurement=0);
-    Q_INVOKABLE void configureVector(int mode, double baud, bool equalize);
-    Q_INVOKABLE void configureOfdm(int useful,int divisor,int lag);
+    Q_INVOKABLE void configureVector(int mode, double baud, bool equalize,const QVariantMap& options={});
+    Q_INVOKABLE bool configureOfdm(int useful,int divisor,int lag,const QVariantMap& options={});
+    Q_INVOKABLE QVariantMap ofdmCarrier(int bin) const;
+    Q_INVOKABLE QVariantMap inspectScf(int column,int row) const;
+    Q_INVOKABLE QVariantList scfSlice(int index,bool column,bool coherence) const;
+    Q_INVOKABLE bool exportScf(const QUrl& path) const;
     Q_INVOKABLE void holdInstrument(bool hold);
     Q_INVOKABLE bool exportInstrument(const QUrl& path) const;
     Q_INVOKABLE QVariantMap bitErrors(const QString& received,const QString& known,int frameBits) const;
@@ -633,6 +637,7 @@ public:
     Q_INVOKABLE bool configureRtlTcp(const QString& host, int port, const QString& rate,
                                      double gain, int ppm, bool tunerAgc);
     Q_INVOKABLE bool setHardwareInput(const QString& key, const QVariant& value);
+    Q_INVOKABLE bool setRxBuffer(const QString& field, int value);
     Q_INVOKABLE bool applyDeviceAntenna(const QString& name);
     Q_INVOKABLE bool applyDeviceBandwidth(const QString& value);
     Q_INVOKABLE bool applyDeviceGainStage(const QString& name, double db);
@@ -787,6 +792,8 @@ private:
     void renderZoom();
     void updateVector(ProbeReading reading);
     void updateOfdm(ProbeReading reading);
+    void refreshInstrument();
+    void runPendingInstrument();
     void refreshDiagnostics();
     void loadPlugins();
     void handleFrame(const std::shared_ptr<const SpectrumFrame>& frame);
@@ -908,8 +915,10 @@ private:
     ProbeReading zoomReading_;
     VectorSettings vectorSettings_;
     VectorResult vectorResult_;
-    OfdmSettings ofdmSettings_;
+    OfdmSettings ofdmSettings_{.scf={128,4}};
     OfdmResult ofdmResult_;
+    std::shared_ptr<const ProbeReading> instrumentReading_;
+    bool instrumentPending_=false;
     bool ofdmBusy_=false;
     bool vectorBusy_=false, instrumentHold_=false;
     std::uint64_t instrumentRevision_=0;

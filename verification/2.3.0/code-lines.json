@@ -1,0 +1,2062 @@
+{
+  "version": "2.3.0",
+  "baseline": "2.2.0",
+  "counter": "cloc 2.06",
+  "measure": "Physical lines of code by file, excluding blank and comment-only lines. Net change relative to the starting source tree.",
+  "scope": "First-party C/C++ application and headers, QML, plugins, shaders, protocol, native bridges, utilities, build and deployment scripts. Application subtotal excludes utilities and build scripts.",
+  "excluded": "Tests, test-only fixtures and helpers, smoke suites, benchmarks, examples, third-party trees, build outputs, data, translation catalogs and documentation. Shared entry points counted as production files.",
+  "application": {
+    "files": 367,
+    "code": 53994,
+    "net_added": 391
+  },
+  "project": {
+    "files": 402,
+    "code": 56233,
+    "net_added": 393
+  },
+  "groups": {
+    "core": {
+      "files": 299,
+      "code": 42078,
+      "net_added": 296
+    },
+    "build": {
+      "files": 30,
+      "code": 1624,
+      "net_added": 2
+    },
+    "plugins_shaders_api": {
+      "files": 9,
+      "code": 516,
+      "net_added": 0
+    },
+    "runtime_bridges": {
+      "files": 8,
+      "code": 720,
+      "net_added": 0
+    },
+    "qml": {
+      "files": 51,
+      "code": 10680,
+      "net_added": 95
+    },
+    "tools": {
+      "files": 5,
+      "code": 615,
+      "net_added": 0
+    }
+  },
+  "files": {
+    "CMakeLists.txt": {
+      "group": "build",
+      "code": 73,
+      "net": 0
+    },
+    "SDRX.cmd": {
+      "group": "build",
+      "code": 16,
+      "net": 0
+    },
+    "api/receiver.proto": {
+      "group": "plugins_shaders_api",
+      "code": 166,
+      "net": 0
+    },
+    "cmake/AudioSdk.cmake": {
+      "group": "build",
+      "code": 28,
+      "net": 0
+    },
+    "cmake/Headless.cmake": {
+      "group": "build",
+      "code": 40,
+      "net": 0
+    },
+    "cmake/ReceiverPrograms.cmake": {
+      "group": "build",
+      "code": 30,
+      "net": 0
+    },
+    "cmake/WindowsSetup.cmake": {
+      "group": "build",
+      "code": 108,
+      "net": 1
+    },
+    "cmake/dab-bridge/attach.cmake": {
+      "group": "build",
+      "code": 7,
+      "net": 0
+    },
+    "cmake/dab-bridge/bridge.cpp": {
+      "group": "runtime_bridges",
+      "code": 94,
+      "net": 0
+    },
+    "cmake/dab-bridge/prepare.py": {
+      "group": "build",
+      "code": 11,
+      "net": 0
+    },
+    "cmake/drm-bridge/src/lib.rs": {
+      "group": "runtime_bridges",
+      "code": 103,
+      "net": 0
+    },
+    "cmake/eti-modulator/src/lib.rs": {
+      "group": "runtime_bridges",
+      "code": 162,
+      "net": 0
+    },
+    "cmake/liquid-windows-timer.c": {
+      "group": "runtime_bridges",
+      "code": 45,
+      "net": 0
+    },
+    "cmake/soapy-rtl/CMakeLists.txt": {
+      "group": "build",
+      "code": 29,
+      "net": 0
+    },
+    "cmake/terrestrial-bridge/src/lib.rs": {
+      "group": "runtime_bridges",
+      "code": 134,
+      "net": 0
+    },
+    "cmake/voice-codecs/CMakeLists.txt": {
+      "group": "build",
+      "code": 22,
+      "net": 0
+    },
+    "cmake/voice-codecs/bridge.cpp": {
+      "group": "runtime_bridges",
+      "code": 27,
+      "net": 0
+    },
+    "cmake/voice-codecs/m17bridge.cpp": {
+      "group": "runtime_bridges",
+      "code": 36,
+      "net": 0
+    },
+    "plugins/cw_decoder/CMakeLists.txt": {
+      "group": "build",
+      "code": 5,
+      "net": 0
+    },
+    "plugins/cw_decoder/cw_decoder.cpp": {
+      "group": "plugins_shaders_api",
+      "code": 63,
+      "net": 0
+    },
+    "plugins/demo_agc/CMakeLists.txt": {
+      "group": "build",
+      "code": 9,
+      "net": 0
+    },
+    "plugins/demo_agc/demo_agc.cpp": {
+      "group": "plugins_shaders_api",
+      "code": 93,
+      "net": 0
+    },
+    "plugins/monitor_tools/CMakeLists.txt": {
+      "group": "build",
+      "code": 15,
+      "net": 0
+    },
+    "plugins/monitor_tools/burst_statistics.cpp": {
+      "group": "plugins_shaders_api",
+      "code": 31,
+      "net": 0
+    },
+    "plugins/monitor_tools/dtmf_monitor.cpp": {
+      "group": "plugins_shaders_api",
+      "code": 31,
+      "net": 0
+    },
+    "plugins/monitor_tools/envelope_demod.cpp": {
+      "group": "plugins_shaders_api",
+      "code": 22,
+      "net": 0
+    },
+    "qml/Main.qml": {
+      "group": "qml",
+      "code": 556,
+      "net": 0
+    },
+    "qml/components/AudioAnalyzer.qml": {
+      "group": "qml",
+      "code": 1428,
+      "net": 0
+    },
+    "qml/components/AudioInputPanel.qml": {
+      "group": "qml",
+      "code": 223,
+      "net": 0
+    },
+    "qml/components/BitComparison.qml": {
+      "group": "qml",
+      "code": 83,
+      "net": 0
+    },
+    "qml/components/BookmarkEditor.qml": {
+      "group": "qml",
+      "code": 69,
+      "net": 0
+    },
+    "qml/components/Card.qml": {
+      "group": "qml",
+      "code": 72,
+      "net": 0
+    },
+    "qml/components/ChannelPlot.qml": {
+      "group": "qml",
+      "code": 49,
+      "net": 0
+    },
+    "qml/components/ControlDeck.qml": {
+      "group": "qml",
+      "code": 334,
+      "net": 0
+    },
+    "qml/components/DiagnosticsDrawer.qml": {
+      "group": "qml",
+      "code": 173,
+      "net": 0
+    },
+    "qml/components/FlatButton.qml": {
+      "group": "qml",
+      "code": 40,
+      "net": 0
+    },
+    "qml/components/FrequencyDialog.qml": {
+      "group": "qml",
+      "code": 66,
+      "net": 0
+    },
+    "qml/components/FrequencyWheelField.qml": {
+      "group": "qml",
+      "code": 96,
+      "net": 0
+    },
+    "qml/components/InputField.qml": {
+      "group": "qml",
+      "code": 23,
+      "net": 0
+    },
+    "qml/components/LabeledSlider.qml": {
+      "group": "qml",
+      "code": 53,
+      "net": 0
+    },
+    "qml/components/LocalIqControls.qml": {
+      "group": "qml",
+      "code": 167,
+      "net": 0
+    },
+    "qml/components/MapCallout.qml": {
+      "group": "qml",
+      "code": 76,
+      "net": 0
+    },
+    "qml/components/NetworkCheckPanel.qml": {
+      "group": "qml",
+      "code": 155,
+      "net": 0
+    },
+    "qml/components/NetworkIqControls.qml": {
+      "group": "qml",
+      "code": 188,
+      "net": 0
+    },
+    "qml/components/NumberField.qml": {
+      "group": "qml",
+      "code": 31,
+      "net": 0
+    },
+    "qml/components/OfdmView.qml": {
+      "group": "qml",
+      "code": 114,
+      "net": 0
+    },
+    "qml/components/PairView.qml": {
+      "group": "qml",
+      "code": 210,
+      "net": 0
+    },
+    "qml/components/PanadapterCard.qml": {
+      "group": "qml",
+      "code": 832,
+      "net": 0
+    },
+    "qml/components/PassPlot.qml": {
+      "group": "qml",
+      "code": 59,
+      "net": 0
+    },
+    "qml/components/PluginList.qml": {
+      "group": "qml",
+      "code": 63,
+      "net": 0
+    },
+    "qml/components/ProbePlot.qml": {
+      "group": "qml",
+      "code": 108,
+      "net": 0
+    },
+    "qml/components/RadioWorkbench.qml": {
+      "group": "qml",
+      "code": 574,
+      "net": 0
+    },
+    "qml/components/RawFileDialog.qml": {
+      "group": "qml",
+      "code": 58,
+      "net": 0
+    },
+    "qml/components/ReceiverCheck.qml": {
+      "group": "qml",
+      "code": 91,
+      "net": 8
+    },
+    "qml/components/RefreshRateSlider.qml": {
+      "group": "qml",
+      "code": 12,
+      "net": 0
+    },
+    "qml/components/ReleasePanel.qml": {
+      "group": "qml",
+      "code": 139,
+      "net": 0
+    },
+    "qml/components/RotatorControls.qml": {
+      "group": "qml",
+      "code": 82,
+      "net": 0
+    },
+    "qml/components/RtlTcpControls.qml": {
+      "group": "qml",
+      "code": 156,
+      "net": 0
+    },
+    "qml/components/SegmentedControl.qml": {
+      "group": "qml",
+      "code": 46,
+      "net": 0
+    },
+    "qml/components/SelectField.qml": {
+      "group": "qml",
+      "code": 102,
+      "net": 0
+    },
+    "qml/components/SettingsDialog.qml": {
+      "group": "qml",
+      "code": 1124,
+      "net": 0
+    },
+    "qml/components/SignalTools.qml": {
+      "group": "qml",
+      "code": 534,
+      "net": 0
+    },
+    "qml/components/SkyView.qml": {
+      "group": "qml",
+      "code": 58,
+      "net": 0
+    },
+    "qml/components/SoapyControls.qml": {
+      "group": "qml",
+      "code": 553,
+      "net": 87
+    },
+    "qml/components/SpectrumDensityView.qml": {
+      "group": "qml",
+      "code": 121,
+      "net": 0
+    },
+    "qml/components/SpectrumEventsView.qml": {
+      "group": "qml",
+      "code": 288,
+      "net": 0
+    },
+    "qml/components/StationHardware.qml": {
+      "group": "qml",
+      "code": 53,
+      "net": 0
+    },
+    "qml/components/StationManager.qml": {
+      "group": "qml",
+      "code": 140,
+      "net": 0
+    },
+    "qml/components/StationMap.qml": {
+      "group": "qml",
+      "code": 484,
+      "net": 0
+    },
+    "qml/components/StatusBar.qml": {
+      "group": "qml",
+      "code": 49,
+      "net": 0
+    },
+    "qml/components/TopBar.qml": {
+      "group": "qml",
+      "code": 128,
+      "net": 0
+    },
+    "qml/components/TransportViewer.qml": {
+      "group": "qml",
+      "code": 76,
+      "net": 0
+    },
+    "qml/components/TriggerView.qml": {
+      "group": "qml",
+      "code": 124,
+      "net": 0
+    },
+    "qml/components/TsVideo.qml": {
+      "group": "qml",
+      "code": 20,
+      "net": 0
+    },
+    "qml/components/VectorView.qml": {
+      "group": "qml",
+      "code": 181,
+      "net": 0
+    },
+    "qml/components/WorkspaceWindow.qml": {
+      "group": "qml",
+      "code": 38,
+      "net": 0
+    },
+    "qml/components/ZoomView.qml": {
+      "group": "qml",
+      "code": 181,
+      "net": 0
+    },
+    "shaders/audio-waterfall.frag": {
+      "group": "plugins_shaders_api",
+      "code": 29,
+      "net": 0
+    },
+    "shaders/panadapter.frag": {
+      "group": "plugins_shaders_api",
+      "code": 69,
+      "net": 0
+    },
+    "shaders/panadapter.vert": {
+      "group": "plugins_shaders_api",
+      "code": 12,
+      "net": 0
+    },
+    "src/CMakeLists.txt": {
+      "group": "build",
+      "code": 475,
+      "net": 1
+    },
+    "src/analysis/Alignment.cpp": {
+      "group": "core",
+      "code": 102,
+      "net": 0
+    },
+    "src/analysis/Alignment.h": {
+      "group": "core",
+      "code": 23,
+      "net": 0
+    },
+    "src/analysis/AnalysisEngine.cpp": {
+      "group": "core",
+      "code": 474,
+      "net": 0
+    },
+    "src/analysis/AnalysisEngine.h": {
+      "group": "core",
+      "code": 115,
+      "net": 0
+    },
+    "src/analysis/AudioStream.cpp": {
+      "group": "core",
+      "code": 76,
+      "net": 0
+    },
+    "src/analysis/AudioStream.h": {
+      "group": "core",
+      "code": 58,
+      "net": 0
+    },
+    "src/analysis/CMakeLists.txt": {
+      "group": "build",
+      "code": 40,
+      "net": 0
+    },
+    "src/analysis/MeasurementFilter.cpp": {
+      "group": "core",
+      "code": 53,
+      "net": 0
+    },
+    "src/analysis/MeasurementFilter.h": {
+      "group": "core",
+      "code": 28,
+      "net": 0
+    },
+    "src/analysis/Measurements.cpp": {
+      "group": "core",
+      "code": 260,
+      "net": 0
+    },
+    "src/analysis/Measurements.h": {
+      "group": "core",
+      "code": 79,
+      "net": 0
+    },
+    "src/analysis/ToneFit.cpp": {
+      "group": "core",
+      "code": 130,
+      "net": 0
+    },
+    "src/analysis/ToneFit.h": {
+      "group": "core",
+      "code": 25,
+      "net": 0
+    },
+    "src/app/AdifLog.h": {
+      "group": "core",
+      "code": 45,
+      "net": 0
+    },
+    "src/app/AppController.cpp": {
+      "group": "core",
+      "code": 1549,
+      "net": 0
+    },
+    "src/app/AppController.h": {
+      "group": "core",
+      "code": 1024,
+      "net": 1
+    },
+    "src/app/AppControllerAnalysis.cpp": {
+      "group": "core",
+      "code": 401,
+      "net": 0
+    },
+    "src/app/AppControllerBank.cpp": {
+      "group": "core",
+      "code": 52,
+      "net": 0
+    },
+    "src/app/AppControllerBookmarks.cpp": {
+      "group": "core",
+      "code": 163,
+      "net": 0
+    },
+    "src/app/AppControllerBursts.cpp": {
+      "group": "core",
+      "code": 235,
+      "net": 0
+    },
+    "src/app/AppControllerCalibration.cpp": {
+      "group": "core",
+      "code": 134,
+      "net": 0
+    },
+    "src/app/AppControllerCat.cpp": {
+      "group": "core",
+      "code": 158,
+      "net": 0
+    },
+    "src/app/AppControllerDevice.cpp": {
+      "group": "core",
+      "code": 449,
+      "net": 69
+    },
+    "src/app/AppControllerFileSource.cpp": {
+      "group": "core",
+      "code": 207,
+      "net": 0
+    },
+    "src/app/AppControllerInstruments.cpp": {
+      "group": "core",
+      "code": 240,
+      "net": 0
+    },
+    "src/app/AppControllerRadio.cpp": {
+      "group": "core",
+      "code": 681,
+      "net": 0
+    },
+    "src/app/AppControllerRecording.cpp": {
+      "group": "core",
+      "code": 479,
+      "net": 0
+    },
+    "src/app/AppControllerSchedule.cpp": {
+      "group": "core",
+      "code": 180,
+      "net": 0
+    },
+    "src/app/AppControllerSettings.cpp": {
+      "group": "core",
+      "code": 494,
+      "net": 0
+    },
+    "src/app/AppControllerSource.cpp": {
+      "group": "core",
+      "code": 362,
+      "net": 0
+    },
+    "src/app/AppControllerTdoa.cpp": {
+      "group": "core",
+      "code": 113,
+      "net": 0
+    },
+    "src/app/AppControllerTrigger.cpp": {
+      "group": "core",
+      "code": 125,
+      "net": 0
+    },
+    "src/app/AppControllerUtils.h": {
+      "group": "core",
+      "code": 34,
+      "net": 0
+    },
+    "src/app/AppControllerWorkspace.cpp": {
+      "group": "core",
+      "code": 157,
+      "net": 0
+    },
+    "src/app/AudioAnalyzerModel.cpp": {
+      "group": "core",
+      "code": 591,
+      "net": 0
+    },
+    "src/app/AudioAnalyzerModel.h": {
+      "group": "core",
+      "code": 122,
+      "net": 0
+    },
+    "src/app/BandPlan.h": {
+      "group": "core",
+      "code": 312,
+      "net": 0
+    },
+    "src/app/BookmarkCsv.h": {
+      "group": "core",
+      "code": 94,
+      "net": 0
+    },
+    "src/app/BroadcastSchedule.h": {
+      "group": "core",
+      "code": 81,
+      "net": 0
+    },
+    "src/app/CatProtocol.h": {
+      "group": "core",
+      "code": 69,
+      "net": 0
+    },
+    "src/app/CatSerial.cpp": {
+      "group": "core",
+      "code": 40,
+      "net": 0
+    },
+    "src/app/CatSerial.h": {
+      "group": "core",
+      "code": 24,
+      "net": 0
+    },
+    "src/app/FileOverview.h": {
+      "group": "core",
+      "code": 32,
+      "net": 0
+    },
+    "src/app/NearbyStations.cpp": {
+      "group": "core",
+      "code": 266,
+      "net": 0
+    },
+    "src/app/NearbyStations.h": {
+      "group": "core",
+      "code": 36,
+      "net": 0
+    },
+    "src/app/NetworkCheck.cpp": {
+      "group": "core",
+      "code": 115,
+      "net": 0
+    },
+    "src/app/NetworkCheck.h": {
+      "group": "core",
+      "code": 48,
+      "net": 0
+    },
+    "src/app/PairAnalyzer.cpp": {
+      "group": "core",
+      "code": 121,
+      "net": 0
+    },
+    "src/app/PairAnalyzer.h": {
+      "group": "core",
+      "code": 31,
+      "net": 0
+    },
+    "src/app/RdsAfFollower.h": {
+      "group": "core",
+      "code": 54,
+      "net": 0
+    },
+    "src/app/ReceiverCheck.cpp": {
+      "group": "core",
+      "code": 238,
+      "net": 13
+    },
+    "src/app/ReceiverWindows.h": {
+      "group": "core",
+      "code": 61,
+      "net": 0
+    },
+    "src/app/ReleaseCheck.cpp": {
+      "group": "core",
+      "code": 138,
+      "net": 0
+    },
+    "src/app/ReleaseCheck.h": {
+      "group": "core",
+      "code": 56,
+      "net": 0
+    },
+    "src/app/RemoteControl.cpp": {
+      "group": "core",
+      "code": 374,
+      "net": 0
+    },
+    "src/app/RemoteControl.h": {
+      "group": "core",
+      "code": 15,
+      "net": 0
+    },
+    "src/app/RigControl.cpp": {
+      "group": "core",
+      "code": 177,
+      "net": 0
+    },
+    "src/app/RigControl.h": {
+      "group": "core",
+      "code": 52,
+      "net": 0
+    },
+    "src/app/RtlMirror.h": {
+      "group": "core",
+      "code": 60,
+      "net": 0
+    },
+    "src/app/ScanPolicy.h": {
+      "group": "core",
+      "code": 95,
+      "net": 0
+    },
+    "src/app/SigMfImport.h": {
+      "group": "core",
+      "code": 277,
+      "net": 0
+    },
+    "src/app/SpectrumMonitor.cpp": {
+      "group": "core",
+      "code": 244,
+      "net": 0
+    },
+    "src/app/SpectrumMonitor.h": {
+      "group": "core",
+      "code": 79,
+      "net": 0
+    },
+    "src/app/StationInstruments.cpp": {
+      "group": "core",
+      "code": 137,
+      "net": 0
+    },
+    "src/app/StationInstruments.h": {
+      "group": "core",
+      "code": 26,
+      "net": 0
+    },
+    "src/app/UdpMonitor.h": {
+      "group": "core",
+      "code": 41,
+      "net": 0
+    },
+    "src/app/UiText.h": {
+      "group": "core",
+      "code": 47,
+      "net": 0
+    },
+    "src/app/main.cpp": {
+      "group": "core",
+      "code": 250,
+      "net": 0
+    },
+    "src/audio/AnalysisInput.cpp": {
+      "group": "core",
+      "code": 286,
+      "net": 0
+    },
+    "src/audio/AnalysisInput.h": {
+      "group": "core",
+      "code": 39,
+      "net": 0
+    },
+    "src/audio/AudioClip.cpp": {
+      "group": "core",
+      "code": 135,
+      "net": 0
+    },
+    "src/audio/AudioClip.h": {
+      "group": "core",
+      "code": 9,
+      "net": 0
+    },
+    "src/audio/AudioDeviceIdentity.h": {
+      "group": "core",
+      "code": 17,
+      "net": 0
+    },
+    "src/audio/AudioIqSource.cpp": {
+      "group": "core",
+      "code": 208,
+      "net": 0
+    },
+    "src/audio/AudioIqSource.h": {
+      "group": "core",
+      "code": 30,
+      "net": 0
+    },
+    "src/audio/AudioOutput.cpp": {
+      "group": "core",
+      "code": 213,
+      "net": 0
+    },
+    "src/audio/AudioOutput.h": {
+      "group": "core",
+      "code": 43,
+      "net": 0
+    },
+    "src/audio/AudioStreamBus.cpp": {
+      "group": "core",
+      "code": 118,
+      "net": 0
+    },
+    "src/audio/AudioStreamBus.h": {
+      "group": "core",
+      "code": 62,
+      "net": 0
+    },
+    "src/audio/FuncubeControl.cpp": {
+      "group": "core",
+      "code": 125,
+      "net": 0
+    },
+    "src/audio/FuncubeControl.h": {
+      "group": "core",
+      "code": 19,
+      "net": 0
+    },
+    "src/audio/MiniaudioImpl.cpp": {
+      "group": "core",
+      "code": 2,
+      "net": 0
+    },
+    "src/audio/MixCarry.h": {
+      "group": "core",
+      "code": 30,
+      "net": 0
+    },
+    "src/audio/MonitorBuffer.h": {
+      "group": "core",
+      "code": 88,
+      "net": 0
+    },
+    "src/audio/MonitorGain.h": {
+      "group": "core",
+      "code": 39,
+      "net": 0
+    },
+    "src/audio/TapRecorder.cpp": {
+      "group": "core",
+      "code": 132,
+      "net": 0
+    },
+    "src/audio/TapRecorder.h": {
+      "group": "core",
+      "code": 32,
+      "net": 0
+    },
+    "src/audio/VstEffect.cpp": {
+      "group": "core",
+      "code": 268,
+      "net": 0
+    },
+    "src/audio/VstEffect.h": {
+      "group": "core",
+      "code": 29,
+      "net": 0
+    },
+    "src/config/AppConfig.cpp": {
+      "group": "core",
+      "code": 1346,
+      "net": 22
+    },
+    "src/config/AppConfig.h": {
+      "group": "core",
+      "code": 269,
+      "net": 2
+    },
+    "src/config/PowerCalibration.h": {
+      "group": "core",
+      "code": 71,
+      "net": 0
+    },
+    "src/core/AirspyGainTable.h": {
+      "group": "core",
+      "code": 29,
+      "net": 0
+    },
+    "src/core/AirspySettings.h": {
+      "group": "core",
+      "code": 16,
+      "net": 0
+    },
+    "src/core/AorIqSource.cpp": {
+      "group": "core",
+      "code": 248,
+      "net": 0
+    },
+    "src/core/AorIqSource.h": {
+      "group": "core",
+      "code": 35,
+      "net": 0
+    },
+    "src/core/BurstCapture.cpp": {
+      "group": "core",
+      "code": 184,
+      "net": 0
+    },
+    "src/core/BurstCapture.h": {
+      "group": "core",
+      "code": 31,
+      "net": 0
+    },
+    "src/core/CoherentCapture.cpp": {
+      "group": "core",
+      "code": 97,
+      "net": 0
+    },
+    "src/core/CoherentCapture.h": {
+      "group": "core",
+      "code": 33,
+      "net": 0
+    },
+    "src/core/IfSettings.h": {
+      "group": "core",
+      "code": 48,
+      "net": 0
+    },
+    "src/core/IqBlockPool.h": {
+      "group": "core",
+      "code": 124,
+      "net": 0
+    },
+    "src/core/IqHistory.h": {
+      "group": "core",
+      "code": 83,
+      "net": 0
+    },
+    "src/core/IqQueue.h": {
+      "group": "core",
+      "code": 53,
+      "net": 0
+    },
+    "src/core/IqSampleFormat.h": {
+      "group": "core",
+      "code": 48,
+      "net": 0
+    },
+    "src/core/IqTrigger.cpp": {
+      "group": "core",
+      "code": 110,
+      "net": 0
+    },
+    "src/core/IqTrigger.h": {
+      "group": "core",
+      "code": 53,
+      "net": 0
+    },
+    "src/core/LocalIqSettings.h": {
+      "group": "core",
+      "code": 26,
+      "net": 0
+    },
+    "src/core/NetworkIqSettings.h": {
+      "group": "core",
+      "code": 36,
+      "net": 0
+    },
+    "src/core/NetworkIqSource.cpp": {
+      "group": "core",
+      "code": 552,
+      "net": 0
+    },
+    "src/core/NetworkIqSource.h": {
+      "group": "core",
+      "code": 69,
+      "net": 0
+    },
+    "src/core/PairSpectrum.cpp": {
+      "group": "core",
+      "code": 142,
+      "net": 0
+    },
+    "src/core/PairSpectrum.h": {
+      "group": "core",
+      "code": 24,
+      "net": 0
+    },
+    "src/core/Preroll.h": {
+      "group": "core",
+      "code": 45,
+      "net": 0
+    },
+    "src/core/ReceiverEngine.cpp": {
+      "group": "core",
+      "code": 1367,
+      "net": 0
+    },
+    "src/core/ReceiverEngine.h": {
+      "group": "core",
+      "code": 322,
+      "net": 0
+    },
+    "src/core/ReceiverTiming.h": {
+      "group": "core",
+      "code": 128,
+      "net": 0
+    },
+    "src/core/RecordingTimeline.cpp": {
+      "group": "core",
+      "code": 130,
+      "net": 0
+    },
+    "src/core/RecordingTimeline.h": {
+      "group": "core",
+      "code": 39,
+      "net": 0
+    },
+    "src/core/RtlTcpSettings.h": {
+      "group": "core",
+      "code": 17,
+      "net": 0
+    },
+    "src/core/RtlTcpSource.cpp": {
+      "group": "core",
+      "code": 229,
+      "net": 0
+    },
+    "src/core/RtlTcpSource.h": {
+      "group": "core",
+      "code": 47,
+      "net": 0
+    },
+    "src/core/RxBuffers.cpp": {
+      "group": "core",
+      "code": 45,
+      "net": 45
+    },
+    "src/core/RxBuffers.h": {
+      "group": "core",
+      "code": 34,
+      "net": 34
+    },
+    "src/core/SampleBroadcast.h": {
+      "group": "core",
+      "code": 76,
+      "net": 0
+    },
+    "src/core/SampleEvents.h": {
+      "group": "core",
+      "code": 66,
+      "net": 0
+    },
+    "src/core/SampleSource.cpp": {
+      "group": "core",
+      "code": 577,
+      "net": 0
+    },
+    "src/core/SampleSource.h": {
+      "group": "core",
+      "code": 214,
+      "net": 0
+    },
+    "src/core/SerialPort.cpp": {
+      "group": "core",
+      "code": 98,
+      "net": 0
+    },
+    "src/core/SerialPort.h": {
+      "group": "core",
+      "code": 22,
+      "net": 0
+    },
+    "src/core/SharedIq.cpp": {
+      "group": "core",
+      "code": 81,
+      "net": 0
+    },
+    "src/core/SharedIq.h": {
+      "group": "core",
+      "code": 17,
+      "net": 0
+    },
+    "src/core/SoapyFrontendSettings.h": {
+      "group": "core",
+      "code": 14,
+      "net": 0
+    },
+    "src/core/SoapySource.cpp": {
+      "group": "core",
+      "code": 1247,
+      "net": 106
+    },
+    "src/core/SoapySource.h": {
+      "group": "core",
+      "code": 135,
+      "net": 4
+    },
+    "src/core/SourceCatalog.h": {
+      "group": "core",
+      "code": 40,
+      "net": 0
+    },
+    "src/core/SpscRingBuffer.h": {
+      "group": "core",
+      "code": 101,
+      "net": 0
+    },
+    "src/core/StreamSequence.h": {
+      "group": "core",
+      "code": 44,
+      "net": 0
+    },
+    "src/core/TuningLimits.h": {
+      "group": "core",
+      "code": 36,
+      "net": 0
+    },
+    "src/core/Types.h": {
+      "group": "core",
+      "code": 24,
+      "net": 0
+    },
+    "src/core/Vfo.h": {
+      "group": "core",
+      "code": 13,
+      "net": 0
+    },
+    "src/core/WavRecorder.h": {
+      "group": "core",
+      "code": 767,
+      "net": 0
+    },
+    "src/dsp/AmSyncDemodulator.h": {
+      "group": "core",
+      "code": 79,
+      "net": 0
+    },
+    "src/dsp/AnalysisBank.h": {
+      "group": "core",
+      "code": 81,
+      "net": 0
+    },
+    "src/dsp/AudioTaps.h": {
+      "group": "core",
+      "code": 16,
+      "net": 0
+    },
+    "src/dsp/BurstDetector.h": {
+      "group": "core",
+      "code": 43,
+      "net": 0
+    },
+    "src/dsp/ChannelPair.h": {
+      "group": "core",
+      "code": 47,
+      "net": 0
+    },
+    "src/dsp/ChannelProbe.cpp": {
+      "group": "core",
+      "code": 243,
+      "net": 0
+    },
+    "src/dsp/ChannelProbe.h": {
+      "group": "core",
+      "code": 80,
+      "net": 0
+    },
+    "src/dsp/Demodulator.cpp": {
+      "group": "core",
+      "code": 464,
+      "net": 0
+    },
+    "src/dsp/Demodulator.h": {
+      "group": "core",
+      "code": 173,
+      "net": 0
+    },
+    "src/dsp/DspUtil.cpp": {
+      "group": "core",
+      "code": 107,
+      "net": 0
+    },
+    "src/dsp/DspUtil.h": {
+      "group": "core",
+      "code": 23,
+      "net": 0
+    },
+    "src/dsp/Fft.cpp": {
+      "group": "core",
+      "code": 185,
+      "net": 0
+    },
+    "src/dsp/Fft.h": {
+      "group": "core",
+      "code": 37,
+      "net": 0
+    },
+    "src/dsp/Fir.cpp": {
+      "group": "core",
+      "code": 73,
+      "net": 0
+    },
+    "src/dsp/Fir.h": {
+      "group": "core",
+      "code": 41,
+      "net": 0
+    },
+    "src/dsp/FmMultipathEqualizer.h": {
+      "group": "core",
+      "code": 38,
+      "net": 0
+    },
+    "src/dsp/GpuFft.cpp": {
+      "group": "core",
+      "code": 74,
+      "net": 0
+    },
+    "src/dsp/GpuFft.h": {
+      "group": "core",
+      "code": 15,
+      "net": 0
+    },
+    "src/dsp/IfProcessor.cpp": {
+      "group": "core",
+      "code": 156,
+      "net": 0
+    },
+    "src/dsp/IfProcessor.h": {
+      "group": "core",
+      "code": 55,
+      "net": 0
+    },
+    "src/dsp/IqCorrection.h": {
+      "group": "core",
+      "code": 86,
+      "net": 0
+    },
+    "src/dsp/LiquidDsp.cpp": {
+      "group": "core",
+      "code": 99,
+      "net": 0
+    },
+    "src/dsp/LiquidDsp.h": {
+      "group": "core",
+      "code": 23,
+      "net": 0
+    },
+    "src/dsp/LoadGuard.h": {
+      "group": "core",
+      "code": 16,
+      "net": 0
+    },
+    "src/dsp/ModulationTiming.h": {
+      "group": "core",
+      "code": 127,
+      "net": 0
+    },
+    "src/dsp/OfdmAnalyzer.cpp": {
+      "group": "core",
+      "code": 137,
+      "net": 0
+    },
+    "src/dsp/OfdmAnalyzer.h": {
+      "group": "core",
+      "code": 22,
+      "net": 0
+    },
+    "src/dsp/PowerWindow.h": {
+      "group": "core",
+      "code": 57,
+      "net": 0
+    },
+    "src/dsp/ProtocolSlice.h": {
+      "group": "core",
+      "code": 61,
+      "net": 0
+    },
+    "src/dsp/RdsDecoder.cpp": {
+      "group": "core",
+      "code": 184,
+      "net": 0
+    },
+    "src/dsp/RdsDecoder.h": {
+      "group": "core",
+      "code": 21,
+      "net": 0
+    },
+    "src/dsp/RdsGroups.cpp": {
+      "group": "core",
+      "code": 235,
+      "net": 0
+    },
+    "src/dsp/RdsGroups.h": {
+      "group": "core",
+      "code": 66,
+      "net": 0
+    },
+    "src/dsp/ReferenceCanceller.h": {
+      "group": "core",
+      "code": 21,
+      "net": 0
+    },
+    "src/dsp/Resampler.cpp": {
+      "group": "core",
+      "code": 182,
+      "net": 0
+    },
+    "src/dsp/Resampler.h": {
+      "group": "core",
+      "code": 44,
+      "net": 0
+    },
+    "src/dsp/SignalClassifier.cpp": {
+      "group": "core",
+      "code": 222,
+      "net": 0
+    },
+    "src/dsp/SignalClassifier.h": {
+      "group": "core",
+      "code": 40,
+      "net": 0
+    },
+    "src/dsp/SignalConditioner.cpp": {
+      "group": "core",
+      "code": 273,
+      "net": 0
+    },
+    "src/dsp/SignalConditioner.h": {
+      "group": "core",
+      "code": 94,
+      "net": 0
+    },
+    "src/dsp/Simd.cpp": {
+      "group": "core",
+      "code": 34,
+      "net": 0
+    },
+    "src/dsp/Simd.h": {
+      "group": "core",
+      "code": 21,
+      "net": 0
+    },
+    "src/dsp/SimdAvx2.cpp": {
+      "group": "core",
+      "code": 55,
+      "net": 0
+    },
+    "src/dsp/SpectrumDensity.cpp": {
+      "group": "core",
+      "code": 91,
+      "net": 0
+    },
+    "src/dsp/SpectrumDensity.h": {
+      "group": "core",
+      "code": 37,
+      "net": 0
+    },
+    "src/dsp/SpectrumEngine.cpp": {
+      "group": "core",
+      "code": 213,
+      "net": 0
+    },
+    "src/dsp/SpectrumEngine.h": {
+      "group": "core",
+      "code": 126,
+      "net": 0
+    },
+    "src/dsp/SpectrumEvents.cpp": {
+      "group": "core",
+      "code": 129,
+      "net": 0
+    },
+    "src/dsp/SpectrumEvents.h": {
+      "group": "core",
+      "code": 34,
+      "net": 0
+    },
+    "src/dsp/SpectrumFrameCoalescer.h": {
+      "group": "core",
+      "code": 48,
+      "net": 0
+    },
+    "src/dsp/StreamAvx2.cpp": {
+      "group": "core",
+      "code": 386,
+      "net": 0
+    },
+    "src/dsp/StreamKernels.h": {
+      "group": "core",
+      "code": 54,
+      "net": 0
+    },
+    "src/dsp/StreamScalar.cpp": {
+      "group": "core",
+      "code": 193,
+      "net": 0
+    },
+    "src/dsp/Subtone.h": {
+      "group": "core",
+      "code": 77,
+      "net": 0
+    },
+    "src/dsp/TimeLag.h": {
+      "group": "core",
+      "code": 37,
+      "net": 0
+    },
+    "src/dsp/VectorAnalyzer.cpp": {
+      "group": "core",
+      "code": 382,
+      "net": 0
+    },
+    "src/dsp/VectorAnalyzer.h": {
+      "group": "core",
+      "code": 46,
+      "net": 0
+    },
+    "src/dsp/WfmStereoDecoder.cpp": {
+      "group": "core",
+      "code": 95,
+      "net": 0
+    },
+    "src/dsp/WfmStereoDecoder.h": {
+      "group": "core",
+      "code": 33,
+      "net": 0
+    },
+    "src/dsp/ZoomSpectrum.cpp": {
+      "group": "core",
+      "code": 155,
+      "net": 0
+    },
+    "src/dsp/ZoomSpectrum.h": {
+      "group": "core",
+      "code": 63,
+      "net": 0
+    },
+    "src/log/Log.cpp": {
+      "group": "core",
+      "code": 90,
+      "net": 0
+    },
+    "src/log/Log.h": {
+      "group": "core",
+      "code": 21,
+      "net": 0
+    },
+    "src/log/Metrics.cpp": {
+      "group": "core",
+      "code": 48,
+      "net": 0
+    },
+    "src/log/Metrics.h": {
+      "group": "core",
+      "code": 26,
+      "net": 0
+    },
+    "src/plugin/PluginApi.h": {
+      "group": "core",
+      "code": 91,
+      "net": 0
+    },
+    "src/plugin/PluginManager.cpp": {
+      "group": "core",
+      "code": 478,
+      "net": 0
+    },
+    "src/plugin/PluginManager.h": {
+      "group": "core",
+      "code": 98,
+      "net": 0
+    },
+    "src/plugin/PluginWorker.cpp": {
+      "group": "core",
+      "code": 405,
+      "net": 0
+    },
+    "src/plugin/PluginWorker.h": {
+      "group": "core",
+      "code": 47,
+      "net": 0
+    },
+    "src/radio/AcarsReceiver.cpp": {
+      "group": "core",
+      "code": 73,
+      "net": 0
+    },
+    "src/radio/AcarsReceiver.h": {
+      "group": "core",
+      "code": 27,
+      "net": 0
+    },
+    "src/radio/Aircraft.cpp": {
+      "group": "core",
+      "code": 191,
+      "net": 0
+    },
+    "src/radio/Aircraft.h": {
+      "group": "core",
+      "code": 24,
+      "net": 0
+    },
+    "src/radio/AisBurst.cpp": {
+      "group": "core",
+      "code": 54,
+      "net": 0
+    },
+    "src/radio/AisBurst.h": {
+      "group": "core",
+      "code": 13,
+      "net": 0
+    },
+    "src/radio/AnalogTelevision.cpp": {
+      "group": "core",
+      "code": 73,
+      "net": 0
+    },
+    "src/radio/AnalogTelevision.h": {
+      "group": "core",
+      "code": 39,
+      "net": 0
+    },
+    "src/radio/AngelVoice.cpp": {
+      "group": "core",
+      "code": 239,
+      "net": 0
+    },
+    "src/radio/AngelVoice.h": {
+      "group": "core",
+      "code": 28,
+      "net": 0
+    },
+    "src/radio/AprsNetwork.cpp": {
+      "group": "core",
+      "code": 72,
+      "net": 0
+    },
+    "src/radio/AprsNetwork.h": {
+      "group": "core",
+      "code": 32,
+      "net": 0
+    },
+    "src/radio/BroadcastApps.cpp": {
+      "group": "core",
+      "code": 147,
+      "net": 0
+    },
+    "src/radio/BroadcastApps.h": {
+      "group": "core",
+      "code": 6,
+      "net": 0
+    },
+    "src/radio/BroadcastReceiver.cpp": {
+      "group": "core",
+      "code": 96,
+      "net": 0
+    },
+    "src/radio/BroadcastReceiver.h": {
+      "group": "core",
+      "code": 43,
+      "net": 0
+    },
+    "src/radio/ChirpModem.cpp": {
+      "group": "core",
+      "code": 207,
+      "net": 0
+    },
+    "src/radio/ChirpModem.h": {
+      "group": "core",
+      "code": 47,
+      "net": 0
+    },
+    "src/radio/CodecLibrary.h": {
+      "group": "core",
+      "code": 52,
+      "net": 0
+    },
+    "src/radio/DigitalVoice.cpp": {
+      "group": "core",
+      "code": 38,
+      "net": 0
+    },
+    "src/radio/DigitalVoice.h": {
+      "group": "core",
+      "code": 19,
+      "net": 0
+    },
+    "src/radio/DroneBurstMeter.cpp": {
+      "group": "core",
+      "code": 181,
+      "net": 0
+    },
+    "src/radio/DroneBurstMeter.h": {
+      "group": "core",
+      "code": 32,
+      "net": 0
+    },
+    "src/radio/Dsc.cpp": {
+      "group": "core",
+      "code": 120,
+      "net": 0
+    },
+    "src/radio/Dsc.h": {
+      "group": "core",
+      "code": 18,
+      "net": 0
+    },
+    "src/radio/DvbTransport.cpp": {
+      "group": "core",
+      "code": 188,
+      "net": 0
+    },
+    "src/radio/DvbTransport.h": {
+      "group": "core",
+      "code": 33,
+      "net": 0
+    },
+    "src/radio/ExternalStream.h": {
+      "group": "core",
+      "code": 35,
+      "net": 0
+    },
+    "src/radio/FreeDv.cpp": {
+      "group": "core",
+      "code": 64,
+      "net": 0
+    },
+    "src/radio/FreeDv.h": {
+      "group": "core",
+      "code": 26,
+      "net": 0
+    },
+    "src/radio/Ft8Receiver.cpp": {
+      "group": "core",
+      "code": 86,
+      "net": 0
+    },
+    "src/radio/Ft8Receiver.h": {
+      "group": "core",
+      "code": 33,
+      "net": 0
+    },
+    "src/radio/GeoReceivers.cpp": {
+      "group": "core",
+      "code": 93,
+      "net": 0
+    },
+    "src/radio/GeoReceivers.h": {
+      "group": "core",
+      "code": 31,
+      "net": 0
+    },
+    "src/radio/M17Modem.cpp": {
+      "group": "core",
+      "code": 72,
+      "net": 0
+    },
+    "src/radio/M17Modem.h": {
+      "group": "core",
+      "code": 24,
+      "net": 0
+    },
+    "src/radio/Narrowband.cpp": {
+      "group": "core",
+      "code": 112,
+      "net": 0
+    },
+    "src/radio/Narrowband.h": {
+      "group": "core",
+      "code": 37,
+      "net": 0
+    },
+    "src/radio/NativeChannel.cpp": {
+      "group": "core",
+      "code": 385,
+      "net": 0
+    },
+    "src/radio/NativeChannel.h": {
+      "group": "core",
+      "code": 169,
+      "net": 0
+    },
+    "src/radio/Navigation.cpp": {
+      "group": "core",
+      "code": 206,
+      "net": 0
+    },
+    "src/radio/Navigation.h": {
+      "group": "core",
+      "code": 30,
+      "net": 0
+    },
+    "src/radio/Navtex.cpp": {
+      "group": "core",
+      "code": 53,
+      "net": 0
+    },
+    "src/radio/Navtex.h": {
+      "group": "core",
+      "code": 16,
+      "net": 0
+    },
+    "src/radio/Observatory.cpp": {
+      "group": "core",
+      "code": 68,
+      "net": 0
+    },
+    "src/radio/Observatory.h": {
+      "group": "core",
+      "code": 33,
+      "net": 0
+    },
+    "src/radio/P25Control.h": {
+      "group": "core",
+      "code": 99,
+      "net": 0
+    },
+    "src/radio/Packet.cpp": {
+      "group": "core",
+      "code": 272,
+      "net": 0
+    },
+    "src/radio/Packet.h": {
+      "group": "core",
+      "code": 64,
+      "net": 0
+    },
+    "src/radio/PacketTrial.cpp": {
+      "group": "core",
+      "code": 46,
+      "net": 0
+    },
+    "src/radio/PacketTrial.h": {
+      "group": "core",
+      "code": 7,
+      "net": 0
+    },
+    "src/radio/PaddleKeyer.h": {
+      "group": "core",
+      "code": 23,
+      "net": 0
+    },
+    "src/radio/RadioClock.cpp": {
+      "group": "core",
+      "code": 143,
+      "net": 0
+    },
+    "src/radio/RadioClock.h": {
+      "group": "core",
+      "code": 23,
+      "net": 0
+    },
+    "src/radio/RadioInput.cpp": {
+      "group": "core",
+      "code": 251,
+      "net": 0
+    },
+    "src/radio/RadioInput.h": {
+      "group": "core",
+      "code": 49,
+      "net": 0
+    },
+    "src/radio/ReceiverBuffers.h": {
+      "group": "core",
+      "code": 117,
+      "net": 0
+    },
+    "src/radio/RemoteFrames.cpp": {
+      "group": "core",
+      "code": 129,
+      "net": 0
+    },
+    "src/radio/RemoteFrames.h": {
+      "group": "core",
+      "code": 30,
+      "net": 0
+    },
+    "src/radio/Rotator.cpp": {
+      "group": "core",
+      "code": 191,
+      "net": 0
+    },
+    "src/radio/Rotator.h": {
+      "group": "core",
+      "code": 50,
+      "net": 0
+    },
+    "src/radio/ShuttleDial.cpp": {
+      "group": "core",
+      "code": 114,
+      "net": 0
+    },
+    "src/radio/ShuttleDial.h": {
+      "group": "core",
+      "code": 42,
+      "net": 0
+    },
+    "src/radio/StreamDecoder.cpp": {
+      "group": "core",
+      "code": 264,
+      "net": 0
+    },
+    "src/radio/StreamDecoder.h": {
+      "group": "core",
+      "code": 29,
+      "net": 0
+    },
+    "src/radio/Terrestrial.cpp": {
+      "group": "core",
+      "code": 102,
+      "net": 0
+    },
+    "src/radio/Terrestrial.h": {
+      "group": "core",
+      "code": 45,
+      "net": 0
+    },
+    "src/radio/Transmit.cpp": {
+      "group": "core",
+      "code": 370,
+      "net": 0
+    },
+    "src/radio/Transmit.h": {
+      "group": "core",
+      "code": 73,
+      "net": 0
+    },
+    "src/radio/TxOutput.cpp": {
+      "group": "core",
+      "code": 193,
+      "net": 0
+    },
+    "src/ui/AudioPlot.cpp": {
+      "group": "core",
+      "code": 535,
+      "net": 0
+    },
+    "src/ui/AudioPlot.h": {
+      "group": "core",
+      "code": 71,
+      "net": 0
+    },
+    "src/ui/AudioWaterfall.cpp": {
+      "group": "core",
+      "code": 233,
+      "net": 0
+    },
+    "src/ui/AudioWaterfall.h": {
+      "group": "core",
+      "code": 20,
+      "net": 0
+    },
+    "src/ui/EarthSurface.cpp": {
+      "group": "core",
+      "code": 609,
+      "net": 0
+    },
+    "src/ui/EarthSurface.h": {
+      "group": "core",
+      "code": 103,
+      "net": 0
+    },
+    "src/ui/Palette.cpp": {
+      "group": "core",
+      "code": 100,
+      "net": 0
+    },
+    "src/ui/Palette.h": {
+      "group": "core",
+      "code": 7,
+      "net": 0
+    },
+    "src/ui/PlotResources.h": {
+      "group": "core",
+      "code": 33,
+      "net": 0
+    },
+    "src/ui/ProgrammeGuide.cpp": {
+      "group": "core",
+      "code": 52,
+      "net": 0
+    },
+    "src/ui/ProgrammeGuide.h": {
+      "group": "core",
+      "code": 22,
+      "net": 0
+    },
+    "src/ui/RasterTiles.cpp": {
+      "group": "core",
+      "code": 117,
+      "net": 0
+    },
+    "src/ui/RasterTiles.h": {
+      "group": "core",
+      "code": 43,
+      "net": 0
+    },
+    "src/ui/SpectrumItem.cpp": {
+      "group": "core",
+      "code": 957,
+      "net": 0
+    },
+    "src/ui/SpectrumItem.h": {
+      "group": "core",
+      "code": 139,
+      "net": 0
+    },
+    "src/ui/Theme.cpp": {
+      "group": "core",
+      "code": 105,
+      "net": 0
+    },
+    "src/ui/Theme.h": {
+      "group": "core",
+      "code": 75,
+      "net": 0
+    },
+    "src/ui/WaterfallTimeline.h": {
+      "group": "core",
+      "code": 79,
+      "net": 0
+    },
+    "tools/build_basemap.py": {
+      "group": "build",
+      "code": 105,
+      "net": 0
+    },
+    "tools/build_codec2.ps1": {
+      "group": "build",
+      "code": 14,
+      "net": 0
+    },
+    "tools/build_dab.py": {
+      "group": "build",
+      "code": 73,
+      "net": 0
+    },
+    "tools/build_drm.py": {
+      "group": "build",
+      "code": 61,
+      "net": 0
+    },
+    "tools/build_dvbs.py": {
+      "group": "build",
+      "code": 68,
+      "net": 0
+    },
+    "tools/build_eibi_codes.py": {
+      "group": "build",
+      "code": 36,
+      "net": 0
+    },
+    "tools/build_eti.py": {
+      "group": "build",
+      "code": 12,
+      "net": 0
+    },
+    "tools/build_liquid.ps1": {
+      "group": "build",
+      "code": 41,
+      "net": 0
+    },
+    "tools/build_opus.py": {
+      "group": "build",
+      "code": 43,
+      "net": 0
+    },
+    "tools/build_terrestrial.py": {
+      "group": "build",
+      "code": 12,
+      "net": 0
+    },
+    "tools/build_vdl2.py": {
+      "group": "build",
+      "code": 69,
+      "net": 0
+    },
+    "tools/build_voice_codecs.ps1": {
+      "group": "build",
+      "code": 37,
+      "net": 0
+    },
+    "tools/headless_iq.cpp": {
+      "group": "tools",
+      "code": 90,
+      "net": 0
+    },
+    "tools/install_receiver_codecs.py": {
+      "group": "build",
+      "code": 56,
+      "net": 0
+    },
+    "tools/noise_figure.py": {
+      "group": "tools",
+      "code": 233,
+      "net": 0
+    },
+    "tools/read_shared_iq.py": {
+      "group": "tools",
+      "code": 57,
+      "net": 0
+    },
+    "tools/restore_release_inputs.ps1": {
+      "group": "build",
+      "code": 48,
+      "net": 0
+    },
+    "tools/rtl_carrier_calibration.py": {
+      "group": "tools",
+      "code": 184,
+      "net": 0
+    },
+    "tools/rust_modem.py": {
+      "group": "build",
+      "code": 41,
+      "net": 0
+    },
+    "tools/sharp-bridge/SharpBridge.cs": {
+      "group": "runtime_bridges",
+      "code": 119,
+      "net": 0
+    },
+    "tools/tdoa_export.py": {
+      "group": "tools",
+      "code": 51,
+      "net": 0
+    }
+  }
+}

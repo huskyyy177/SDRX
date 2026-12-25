@@ -33,6 +33,19 @@ std::string readText(const std::filesystem::path& path) {
 
 } // namespace
 
+TEST_CASE("Receive buffer preferences survive a device switch and preserve explicit defaults", "[config][rx-buffers]") {
+    const auto path = testFile("sdrx-config-receive-buffers.toml");
+    writeText(path, "schema_version = 3\n[source.rx_buffers.invalid]\nmode = 'manual'\nsize = -1\n");
+    auto config = AppConfig::load(path, nullptr);
+    REQUIRE(config.source.rxBuffers.empty());
+    config.source.rxBuffers = {{"rtlsdr/id/one", {RxBufferMode::Driver}},
+                               {"rtlsdr/id/two", {RxBufferMode::Manual, 32768, 8}},
+                               {"lime/args/driver=lime", {RxBufferMode::Automatic}}};
+    REQUIRE(config.save(path, nullptr));
+    CHECK(AppConfig::load(path, nullptr).source.rxBuffers == config.source.rxBuffers);
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("Unavailable recording routes in an old profile fall back to the primary VFO", "[config][recording]") {
     const auto path = testFile("sdrx-config-absent-recording-vfo.toml");
     for (const auto* route : {"B", "mix"}) {

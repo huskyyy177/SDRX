@@ -384,7 +384,7 @@ void AppController::createEngine() {
                 settings.directSampling = config_.source.direct_sampling; settings.rtlAgc = config_.source.rtl_agc;
                 settings.offsetTuning = config_.source.offset_tuning; settings.biasTee = config_.source.bias_tee;
                 settings.frequencyShift = config_.source.frequency_shift_enabled ? config_.source.frequency_shift_hz : 0.0;
-                return std::make_unique<SoapySource>(std::move(settings));
+                return std::make_unique<SoapySource>(std::move(settings), &config_.source.rxBuffers);
             };
             auto hardware = openHardware();
             deviceCapabilities_ = hardware->capabilities();

@@ -36,6 +36,7 @@ if(SDRX_WITH_SOAPY AND SoapySDR_FOUND)
 endif()
 install(FILES "${CMAKE_SOURCE_DIR}/api/receiver.proto" DESTINATION api CONFIGURATIONS Release COMPONENT Runtime)
 install(FILES "${CMAKE_SOURCE_DIR}/tools/rx-bench.json" "${CMAKE_SOURCE_DIR}/tools/audio-bench.json"
+    "${CMAKE_SOURCE_DIR}/tools/fc0013-signals.json"
     "${CMAKE_SOURCE_DIR}/tools/tdoa_export.py" "${CMAKE_SOURCE_DIR}/tools/read_shared_iq.py" DESTINATION tools CONFIGURATIONS Release COMPONENT Runtime)
 install(FILES "${CMAKE_SOURCE_DIR}/src/plugin/PluginApi.h" DESTINATION sdk/include CONFIGURATIONS Release COMPONENT Runtime)
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/plugins/monitor_tools" DESTINATION sdk CONFIGURATIONS Release COMPONENT Runtime)
@@ -58,9 +59,11 @@ get_target_property(fftw_includes FFTW3::fftw3f INTERFACE_INCLUDE_DIRECTORIES)
 find_file(SDRX_FFTW_HEADER fftw3.h HINTS ${fftw_includes} REQUIRED)
 install(FILES "${SDRX_FFTW_HEADER}" "$<TARGET_LINKER_FILE:FFTW3::fftw3f>"
     DESTINATION sdk/audio/fftw ${audio_sdk})
-install(FILES "${CMAKE_SOURCE_DIR}/release/v${PROJECT_VERSION}.md"
-    DESTINATION release CONFIGURATIONS Release COMPONENT Runtime OPTIONAL)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/release/" DESTINATION release CONFIGURATIONS Release COMPONENT Runtime
+    FILES_MATCHING PATTERN "v*.md")
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/verification/2.0.0" "${CMAKE_SOURCE_DIR}/verification/2.1.0"
+    "${CMAKE_SOURCE_DIR}/verification/2.2.0"
+    "${CMAKE_SOURCE_DIR}/verification/2.3.0"
     "${CMAKE_SOURCE_DIR}/verification/${PROJECT_VERSION}"
     DESTINATION verification CONFIGURATIONS Release COMPONENT Runtime
     FILES_MATCHING PATTERN "*.json" PATTERN "*.csv")
@@ -103,7 +106,9 @@ endforeach()
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/docs/" DESTINATION docs CONFIGURATIONS Release COMPONENT Runtime
     FILES_MATCHING PATTERN "*.png" PATTERN "*.md")
 install(FILES "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/COPYING.md" "${CMAKE_SOURCE_DIR}/CHANGELOG.md" DESTINATION . CONFIGURATIONS Release COMPONENT Runtime)
-install(FILES "${CMAKE_SOURCE_DIR}/tools/noise_figure.py" "${CMAKE_SOURCE_DIR}/tools/noise_example.json" "${CMAKE_SOURCE_DIR}/tools/rtl_carrier_calibration.py" DESTINATION tools CONFIGURATIONS Release COMPONENT Runtime)
+install(FILES "${CMAKE_SOURCE_DIR}/tools/noise_figure.py" "${CMAKE_SOURCE_DIR}/tools/noise_example.json"
+    "${CMAKE_SOURCE_DIR}/tools/rtl_carrier_calibration.py" "${CMAKE_SOURCE_DIR}/tools/fm_pilot_survey.py"
+    DESTINATION tools CONFIGURATIONS Release COMPONENT Runtime)
 if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
     install(FILES "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/fftw3/copyright"
         DESTINATION licenses/fftw3 CONFIGURATIONS Release COMPONENT Runtime)

@@ -3,7 +3,7 @@ target_link_libraries(sdrx_audio_tests PRIVATE sdrx_audio_analysis Catch2::Catch
 set_target_properties(sdrx_audio_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 add_test(NAME sdrx_audio_tests COMMAND sdrx_audio_tests)
 
-add_executable(sdrx_instrument_tests test_instruments.cpp)
+add_executable(sdrx_instrument_tests test_instruments.cpp test_signal_measurements.cpp)
 target_link_libraries(sdrx_instrument_tests PRIVATE sdrx_core Catch2::Catch2WithMain Qt6::Core)
 set_target_properties(sdrx_instrument_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 add_test(NAME sdrx_instrument_tests COMMAND sdrx_instrument_tests)

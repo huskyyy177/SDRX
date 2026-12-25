@@ -139,6 +139,94 @@ ColumnLayout {
     }
 
     Card {
+        id: rxBuffer
+        objectName: "rxBufferCard"
+        readonly property var b: root.panel.buffers
+        readonly property bool canEdit: root.stopped && !app.deviceRefreshBusy
+        readonly property bool manual: b.mode === 2
+        function sizeText(n) {
+            if (!n) return qsTranslate("SDRX", "驱动默认")
+            return b.bytes ? (n % 512 === 0 ? (n / 1024) + " KiB" : n + " B") : n + " Sa"
+        }
+        Layout.fillWidth: true
+        visible: b.available
+        title: qsTranslate("SDRX", "USB 接收缓冲")
+        ColumnLayout {
+            width: parent.width
+            spacing: 7
+            SelectField {
+                objectName: "rxBufferMode"
+                Layout.fillWidth: true
+                readonly property var modes: rxBuffer.b.autoSupported ? [0, 1, 2] : [0, 2]
+                readonly property var names: [qsTranslate("SDRX", "驱动默认"), qsTranslate("SDRX", "自动低延迟 · 8 ms"), qsTranslate("SDRX", "手动设置")]
+                model: modes.map(n => names[n])
+                currentIndex: modes.indexOf(rxBuffer.b.mode)
+                enabled: rxBuffer.canEdit
+                Accessible.name: qsTranslate("SDRX", "缓冲模式")
+                onActivated: {
+                    app.setRxBuffer("mode", modes[index])
+                    currentIndex = Qt.binding(() => modes.indexOf(rxBuffer.b.mode))
+                }
+            }
+            FieldLabel {
+                visible: sizeInput.visible
+                text: qsTranslate("SDRX", "单块大小")
+            }
+            SelectField {
+                id: sizeInput
+                objectName: "rxBufferSize"
+                Layout.fillWidth: true
+                visible: rxBuffer.manual && rxBuffer.b.sizes.length > 0
+                enabled: rxBuffer.canEdit
+                model: rxBuffer.b.sizes.map(n => rxBuffer.sizeText(n))
+                currentIndex: rxBuffer.b.sizes.indexOf(rxBuffer.b.manualSize)
+                Accessible.name: qsTranslate("SDRX", "单块大小")
+                onActivated: {
+                    app.setRxBuffer("size", rxBuffer.b.sizes[index])
+                    currentIndex = Qt.binding(() => rxBuffer.b.sizes.indexOf(rxBuffer.b.manualSize))
+                }
+            }
+            FieldLabel {
+                visible: countInput.visible
+                text: qsTranslate("SDRX", "缓冲数量")
+            }
+            SelectField {
+                id: countInput
+                objectName: "rxBufferCount"
+                Layout.fillWidth: true
+                visible: rxBuffer.manual && rxBuffer.b.counts.length > 0
+                enabled: rxBuffer.canEdit
+                model: rxBuffer.b.counts.map(n => n ? String(n) : qsTranslate("SDRX", "驱动默认"))
+                currentIndex: rxBuffer.b.counts.indexOf(rxBuffer.b.manualCount)
+                Accessible.name: qsTranslate("SDRX", "缓冲数量")
+                onActivated: {
+                    app.setRxBuffer("count", rxBuffer.b.counts[index])
+                    currentIndex = Qt.binding(() => rxBuffer.b.counts.indexOf(rxBuffer.b.manualCount))
+                }
+            }
+            FieldLabel {
+                color: Theme.accent
+                visible: root.frontendReady && text.length > 0
+                text: [rxBuffer.b.size ? rxBuffer.sizeText(rxBuffer.b.size) : "",
+                       rxBuffer.b.count ? qsTranslate("SDRX", "%1 块").arg(rxBuffer.b.count) : ""].filter(Boolean).join("  ×  ")
+            }
+            FieldLabel {
+                objectName: "rxBufferEstimate"
+                visible: root.frontendReady && rxBuffer.b.intervalMs > 0
+                text: visible ? qsTranslate("SDRX", "预计 %1 ms / 批 · %2 批/秒")
+                    .arg(rxBuffer.b.intervalMs.toFixed(2)).arg((1000 / rxBuffer.b.intervalMs).toFixed(1)) : ""
+            }
+            FieldLabel {
+                visible: rxBuffer.b.fallback || app.running || rxBuffer.manual
+                color: rxBuffer.b.fallback ? Theme.warning : Theme.textMuted
+                text: rxBuffer.b.fallback ? qsTranslate("SDRX", "已保存的参数不兼容，使用驱动默认值。")
+                    : app.running ? qsTranslate("SDRX", "停止接收后可修改缓冲设置。")
+                    : qsTranslate("SDRX", "若出现溢出或丢样，请增大缓冲或恢复驱动默认值。")
+            }
+        }
+    }
+
+    Card {
         Layout.fillWidth: true
         title: qsTranslate("SDRX", "Airspy 增益")
         visible: root.airspy

@@ -53,6 +53,7 @@ set(SDRX_CORE_SOURCES
     core/CoherentCapture.cpp
     core/PairSpectrum.cpp
     core/SoapySource.cpp
+    core/RxBuffers.cpp
     core/RtlTcpSource.cpp
     core/NetworkIqSource.cpp
     core/AorIqSource.cpp
@@ -68,8 +69,11 @@ set(SDRX_CORE_SOURCES
     dsp/Resampler.cpp
     dsp/ChannelProbe.cpp
     dsp/ZoomSpectrum.cpp
+    dsp/Constellation.cpp
+    dsp/FrequencySymbols.cpp
     dsp/VectorAnalyzer.cpp
     dsp/OfdmAnalyzer.cpp
+    dsp/SpectralCorrelation.cpp
     dsp/IfProcessor.cpp
     dsp/Demodulator.cpp
     dsp/LiquidDsp.cpp
@@ -149,6 +153,7 @@ set(SDRX_QML_FILES
     "${CMAKE_SOURCE_DIR}/qml/components/SignalTools.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/ZoomView.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/VectorView.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/MeasurementTrace.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/OfdmView.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/PairView.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/BitComparison.qml"
@@ -229,6 +234,7 @@ qt_add_executable(sdrx
     ui/AudioPlot.cpp
     ui/AudioWaterfall.cpp
     ui/SpectrumItem.cpp
+    ui/ScfPlot.h
     ui/Palette.cpp
     ui/Theme.cpp
 )
@@ -353,6 +359,8 @@ add_custom_command(TARGET sdrx POST_BUILD
         "$<TARGET_FILE_DIR:sdrx>/demo/demo_nfm_240k.wav"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_SOURCE_DIR}/demo/rtty_sdrx.sdriq" "${CMAKE_SOURCE_DIR}/demo/television.ts" "${CMAKE_SOURCE_DIR}/demo/dab_sdrx.eti"
+        "${CMAKE_SOURCE_DIR}/demo/vsa-16qam.sigmf-meta" "${CMAKE_SOURCE_DIR}/demo/vsa-16qam.sigmf-data"
+        "${CMAKE_SOURCE_DIR}/demo/ofdm-pilots.sigmf-meta" "${CMAKE_SOURCE_DIR}/demo/ofdm-pilots.sigmf-data"
         "$<TARGET_FILE_DIR:sdrx>/demo"
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:sdrx>/licenses"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different "${FT8_DIR}/LICENSE" "$<TARGET_FILE_DIR:sdrx>/licenses/ft8-lib.txt"

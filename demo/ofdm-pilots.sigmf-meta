@@ -1,0 +1,15 @@
+{
+  "global": {
+    "core:datatype": "ci16_le",
+    "core:version": "1.0.0",
+    "core:sample_rate": 48000,
+    "core:description": "Synthetic 16QAM OFDM, N=256, CP=32, -347 Hz offset, pilots -24,-8,8,24:-1. Tune to the center, NFM 16 kHz IF."
+  },
+  "captures": [
+    {
+      "core:sample_start": 0,
+      "core:frequency": 95000000
+    }
+  ],
+  "annotations": []
+}

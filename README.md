@@ -1,4 +1,4 @@
-# SDRX 2.2.0
+# SDRX 2.4.0
 
 SDRX is a software-defined radio for Windows x64. Tune a local or network receiver, compare channels in the same passband, inspect spectrum statistics, and record or replay IQ with its acquisition timeline. You can start with an included demo or a file.
 
@@ -17,7 +17,8 @@ Open **Settings → Check for updates** and click **Check for updates**. Only th
 
 ## Receiver and analysis
 
-- **Diagnostics → Device check** reports FFT production and live display updates separately, including the 95th percentile and maximum frame intervals over the last two seconds. A display update can combine several FFT windows. SDRX uses the driver's default USB buffer settings. The bundled SoapyRTLSDR driver transfers 131,072 IQ samples per buffer, about 64 ms at 2.048 MSa/s or 546 ms at 240 kSa/s. At low rates this may cause uneven refresh and audio interruptions.
+- **Diagnostics → Device check** reports FFT production and live display updates separately, including the 95th percentile and maximum frame intervals over the last two seconds. A display update can combine several FFT windows. Check the estimated buffer interval and the stream MTU alongside sample losses and overflows.
+- Stop reception and open **Device → USB receive buffers** to select driver defaults, automatic low latency or manual size and count. The available controls depend on the local SoapySDR module. Settings follow the driver and device ID, falling back to the device selector. Automatic mode targets 8 ms using the hardware rate before software decimation. On FC0013 it is enabled by default and selects 32 KiB at 2.048 MSa/s. The bundled RTL driver defaults to 256 KiB (64 ms) when left in control. Other devices start with driver defaults. If overflows increase, try larger buffers or restore the defaults.
 - **Settings** opens in its own movable window. **Network check → Check now** checks DNS and TLS for nine built-in data providers with an eight-second timeout. Leaving the page cancels pending connections. A successful handshake does not guarantee API data. Custom receiver addresses and APRS gateways are outside this check.
 - Use independent receiver windows or up to 16 VFOs per window. CPU spectra use single-precision FFTW. A compatible NVIDIA runtime can accelerate large spectra. The UI reports the active backend.
 - Inspect PSD in dBFS/Hz, equivalent noise bandwidth, channel occupancy, adjacent power and percentile levels. Trigger on IQ amplitude, phase or instantaneous frequency. Export a marked SigMF clip with 200 ms before and 500 ms after the event.
@@ -32,10 +33,18 @@ Open **More → Signal tools** or press **Ctrl+Shift+T**. Drag the native title 
 | View | What to measure |
 | --- | --- |
 | [Zoom FFT](docs/zoom-fft.png) | Click the IF overview to select a sub-band. A dedicated downconverter and cascaded decimators feed a Hann FFT. Check the actual RBW and window duration, set video bandwidth and choose a detector. A held window supports a carrier counter, small-angle SSB phase noise, two-tone IM3 or mean density. |
-| [Vector analysis](docs/vsa-reference.png) | Estimate symbol clock, carrier offset, EVM and MER on BPSK, QPSK, 8PSK, 16QAM or 64QAM. An optional five-tap equalizer reserves the second half for scoring. Freeze to align known Gray-coded bits using a preamble and score only the payload. |
-| [OFDM and cyclic spectrum](docs/ofdm.png) | Inspect cyclic prefix, spacing, fractional frequency offset and carrier power. Inspect lagged periodicity even when prefix detection fails. |
+| [Vector analysis](docs/vsa-reference.png) | Recover PSK or square QAM through 1024QAM. Select 16APSK, OQPSK, 2/4FSK or GMSK manually. Compare time and symbol traces, RC/RRC filtering, adaptive equalization, timing, carrier tracking and I/Q imbalance. Frequency modes report discriminator errors in Hz. A known preamble supports separate payload EVM, BER and FER. |
+| [OFDM](docs/subcarriers.png) | Estimate cyclic prefix, spacing, fractional offset and PAPR. Supply the pilot map, optional repeating polarity and data constellation to estimate integer offset, common phase, channel response and per-carrier EVM. |
+| [Cyclic spectrum](docs/scf-focus.png) | Inspect complex spectral correlation density and magnitude-squared coherence even without an OFDM lock. Hold a cell, focus on a narrow range of cycle frequencies, plot a slice or try the selected rate in the VSA. The two tools share the held IF samples. |
 | Spectrum events | Arm CA-CFAR on unmerged FFT windows. Monitoring continues in the background until you stop it or stop receiving. Query the local SQLite archive by time and frequency, inspect a timeline and export the visible page. |
 | [Coherent RX pair](docs/coherent-pair.png) | Open a paired SDRX SigMF capture. An independent splitter measurement enables path correction and per-bin sum and difference beams. The peak angle assumes one far-field source and retains front/back ambiguity. |
+
+**Try the included signals.** Open either SigMF metadata file with **Ctrl+O** and leave its matching data file alongside it. Set the dial to 95 MHz, mode to NFM and bandwidth to 16 kHz. Mute playback. Both signals use a 48 kSa/s sample rate.
+
+- [16QAM](demo/vsa-16qam.sigmf-meta) uses 4800 Bd, RRC roll-off 0.35 and a +73 Hz carrier offset. See the [VSA example](docs/vsa-rrc.png).
+- [OFDM](demo/ofdm-pilots.sigmf-meta) uses 256 useful samples, a 32-sample prefix and 16QAM. Enter `-24,-8,8,24:-1` as the pilots and leave polarity blank. Expect 43 data carriers and a total offset near −347 Hz. See the [pilot grid](docs/ofdm-16qam.png).
+
+The [FC0013 measurements](verification/2.4.0/fc0013-signals.json) cover stream continuity and CPU use. The antenna survey found no qualifying stereo pilot. Digital accuracy checks used synthetic IQ. [Measurement guide in Chinese](docs/measurement-guide.md).
 
 The DSP and spectrum queues share read-only IQ pages while retaining independent loss accounting. At least four eligible narrowband VFOs can share a 16–256 channel polyphase bank at critical sampling or 2× oversampling. The receiver falls back to individual channels when the sub-band geometry or processing chain requires it. The audio and RF analyzers reuse bounded FFTW plans.
 
@@ -68,7 +77,7 @@ ctest --preset release --output-on-failure
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-For the full Windows build, start with an empty build directory. Run `./tools/restore_release_inputs.ps1 -RuntimeDir <extracted-2.2.0-folder>` before configuring, then add `-DSDRX_REQUIRE_BUNDLED=ON` to the configure command. This copies optional libraries, drivers and receiver helpers. Build the host from source as above. To stage the runtime, run `cmake --install build --config Release --component Runtime --prefix out/SDRX-2.2.0-x64-portable`. To reproduce the local recording tests, see [fixture requirements](tests/data/README.md) and set `SDRX_REQUIRE_LOCAL_FIXTURES=ON`. The [CI workflow](.github/workflows/ci.yml) also exercises a minimal profile.
+For the full Windows build, start with an empty build directory. Run `./tools/restore_release_inputs.ps1 -RuntimeDir <extracted-2.4.0-folder>` before configuring, then add `-DSDRX_REQUIRE_BUNDLED=ON` to the configure command. This copies optional libraries, drivers and receiver helpers. Build the host from source as above. To stage the runtime, run `cmake --install build --config Release --component Runtime --prefix out/SDRX-2.4.0-x64-portable`. To reproduce the local recording tests, see [fixture requirements](tests/data/README.md) and set `SDRX_REQUIRE_LOCAL_FIXTURES=ON`. The [CI workflow](.github/workflows/ci.yml) also exercises a minimal profile.
 
 For the receive-only CPU CLI on Ubuntu 24.04, install `cmake ninja-build g++ pkg-config libfftw3-dev qt6-base-dev libspdlog-dev libsoapysdr-dev`. This profile uses Qt Core and links the FFTW float threads library separately. It has no desktop UI, audio output, CUDA, VST, serial control or external decoder bundle. SoapySDR is optional and actual hardware requires a matching driver module.
 

@@ -7480,9 +7480,6 @@ Wheel tunes. Ctrl + wheel zooms. Right-drag pans.</translation>
     <message><source>PPS 设时失败</source><translation>Could not arm PPS time</translation></message>
     <message><source>S 表与功率历史</source><translation>S-meter and power history</translation></message>
     <message><source>UDP 音频输出无法启动</source><translation>Could not start UDP audio output</translation></message>
-    <message><source>点通带选 A/B · 拖中心线调谐 · 拖通带边缘改带宽
-滚轮按步进调谐 · Ctrl + 滚轮缩放 · 右键拖动平移</source><translation>Click a passband to select A/B; drag the tuning line or the passband edge
-Wheel to tune; Ctrl + wheel to zoom; right-drag to pan</translation></message>
     <message>
       <source>每点停留 (ms)</source>
       <translation>Dwell per frequency (ms)</translation>
@@ -9790,8 +9787,8 @@ D  After volume and balance, before the playback queue</translation>
       <translation>Waiting for 32,768 consecutive filtered IF samples</translation>
     </message>
     <message>
-      <source>未发现稳定的循环前缀，可在下方检查循环相关谱。</source>
-      <translation>No stable cyclic prefix detected. Inspect the cyclic spectrum below.</translation>
+      <source>未发现稳定的循环前缀，仍可观察循环相关和二维循环谱。</source>
+      <translation>No stable cyclic prefix. Cyclic correlation and the 2D SCF remain available.</translation>
     </message>
     <message>
       <source>FFT %1   ·   CP %2   ·   %3 个完整符号   ·   相关系数 %4</source>
@@ -9802,8 +9799,8 @@ D  After volume and balance, before the playback queue</translation>
       <translation>Spacing %1 Hz   ·   %2 Bd   ·   Fractional offset %3 Hz   ·   PAPR %4 dB</translation>
     </message>
     <message>
-      <source>已校正分数频偏，显示每个子载波的平均功率。频偏以子载波间隔为模，未估计整数偏移或导频信道响应。</source>
-      <translation>Average subcarrier power after fractional frequency correction. The offset is modulo one subcarrier spacing. Integer offsets and pilot channel response are not estimated.</translation>
+      <source>已冻结 %1 点 · %2 ms · 切换 VSA 与 OFDM 时保留这段中频</source>
+      <translation>Held %1 samples · %2 ms · VSA and OFDM share this IF window</translation>
     </message>
     <message>
       <source>时延跟随 FFT 长度</source>
@@ -10022,8 +10019,8 @@ D  After volume and balance, before the playback queue</translation>
       <translation>Baud · 0 auto</translation>
     </message>
     <message>
-      <source>五抽头均衡</source>
-      <translation>5-tap EQ</translation>
+      <source>逐符号公共相位</source>
+      <translation>Common phase per symbol</translation>
     </message>
     <message>
       <source>%1  ·  %2 Bd  ·  频偏 %3 Hz  ·  %4 个符号</source>
@@ -10066,8 +10063,16 @@ D  After volume and balance, before the playback queue</translation>
       <translation>Eye diagram · Two symbol periods before EQ</translation>
     </message>
     <message>
-      <source>按最近理想符号计算 EVM 和 MER，不能代替已知序列对比。均衡需至少 160 个符号，只统计未参与训练的后段。</source>
-      <translation>EVM and MER use the nearest ideal symbol. Validate with a known sequence. Equalization requires 160 symbols or more and scores only the section after training.</translation>
+      <source>关闭截面</source>
+      <translation>Hide slice</translation>
+    </message>
+    <message>
+      <source>固定 α 看频率</source>
+      <translation>Frequency at fixed α</translation>
+    </message>
+    <message>
+      <source>固定 f 看循环频率</source>
+      <translation>Cycle frequency at fixed f</translation>
     </message>
     <message>
       <source>Gray 判决比特 · 载波可能有旋转歧义，请先对齐参考序列</source>
@@ -10364,6 +10369,358 @@ D  After volume and balance, before the playback queue</translation>
     <message>
       <source>无法分析双路采集 · %1</source>
       <translation>Could not analyze RX pair · %1</translation>
+    </message>
+    <message>
+      <source>USB 接收缓冲</source>
+      <translation>USB receive buffers</translation>
+    </message>
+    <message>
+      <source>自动低延迟 · 8 ms</source>
+      <translation>Low latency · 8 ms target</translation>
+    </message>
+    <message>
+      <source>手动设置</source>
+      <translation>Manual</translation>
+    </message>
+    <message>
+      <source>缓冲模式</source>
+      <translation>Buffer mode</translation>
+    </message>
+    <message>
+      <source>单块大小</source>
+      <translation>Buffer size</translation>
+    </message>
+    <message>
+      <source>缓冲数量</source>
+      <translation>Buffer count</translation>
+    </message>
+    <message>
+      <source>%1 块</source>
+      <translation>%1 buffers</translation>
+    </message>
+    <message>
+      <source>预计 %1 ms / 批 · %2 批/秒</source>
+      <translation>Est. %1 ms per block · %2 blocks/s</translation>
+    </message>
+    <message>
+      <source>已保存的参数不兼容，使用驱动默认值。</source>
+      <translation>Saved settings are incompatible. Using driver defaults.</translation>
+    </message>
+    <message>
+      <source>停止接收后可修改缓冲设置。</source>
+      <translation>Stop reception to change buffer settings.</translation>
+    </message>
+    <message>
+      <source>若出现溢出或丢样，请增大缓冲或恢复驱动默认值。</source>
+      <translation>For overflows or lost samples, increase buffering or restore driver defaults.</translation>
+    </message>
+    <message>
+      <source>驱动流 MTU</source>
+      <translation>Driver stream MTU</translation>
+    </message>
+    <message>
+      <source>预计传输间隔</source>
+      <translation>Estimated block interval</translation>
+    </message>
+    <message>
+      <source>接收缓冲参数超出驱动支持范围</source>
+      <translation>Receive buffer values exceed the supported range</translation>
+    </message>
+    <message>
+      <source>已达到设备缓冲配置数量上限</source>
+      <translation>The device buffer profile limit has been reached</translation>
+    </message>
+    <message>
+      <source>驱动未接受接收缓冲设置，已恢复原配置</source>
+      <translation>Driver rejected the buffer settings. Previous settings restored.</translation>
+    </message>
+    <message>
+      <source>此设备不支持接收缓冲设置</source>
+      <translation>This device does not support receive buffer settings</translation>
+    </message>
+    <message>
+      <source>前导参考轴   ·   I/Q 增益差 %1 dB   ·   正交误差 %2°</source>
+      <translation>Preamble axes   ·   I/Q gain imbalance %1 dB   ·   Quadrature error %2°</translation>
+    </message>
+    <message>
+      <source>未找到具有静默间隔的有效突发</source>
+      <translation>No valid burst with a quiet interval</translation>
+    </message>
+    <message>
+      <source>请为 OQPSK、FSK 或 GMSK 输入符号率</source>
+      <translation>Enter a symbol rate for OQPSK, FSK or GMSK</translation>
+    </message>
+    <message>
+      <source>自适应均衡</source>
+      <translation>Adaptive EQ</translation>
+    </message>
+    <message>
+      <source>参考滤波</source>
+      <translation>Reference filter</translation>
+    </message>
+    <message>
+      <source>定时跟踪</source>
+      <translation>Timing loop</translation>
+    </message>
+    <message>
+      <source>相位跟踪</source>
+      <translation>Phase loop</translation>
+    </message>
+    <message>
+      <source>突发同步</source>
+      <translation>Burst sync</translation>
+    </message>
+    <message>
+      <source>鉴频分析每符号至少需要 4 点，整窗至少 69 个符号</source>
+      <translation>Frequency analysis needs at least four samples per symbol and 69 symbols per window</translation>
+    </message>
+    <message>
+      <source>外侧频偏</source>
+      <translation>Outer deviation</translation>
+    </message>
+    <message>
+      <source>鉴频残差 RMS</source>
+      <translation>RMS frequency error</translation>
+    </message>
+    <message>
+      <source>I/Q 增益差 %1 dB   ·   正交误差 %2°</source>
+      <translation>I/Q gain imbalance %1 dB   ·   Quadrature error %2°</translation>
+    </message>
+    <message>
+      <source>时钟修正 %1 ppm</source>
+      <translation>Clock correction %1 ppm</translation>
+    </message>
+    <message>
+      <source>%1 个突发   ·   最长段 [%2, %3) 点</source>
+      <translation>%1 bursts   ·   Longest span [%2, %3) samples</translation>
+    </message>
+    <message>
+      <source>符号轨迹</source>
+      <translation>Symbol trace</translation>
+    </message>
+    <message>
+      <source>鉴频残差</source>
+      <translation>Frequency residual</translation>
+    </message>
+    <message>
+      <source>幅度误差</source>
+      <translation>Magnitude error</translation>
+    </message>
+    <message>
+      <source>相位误差</source>
+      <translation>Phase error</translation>
+    </message>
+    <message>
+      <source>跟踪相位</source>
+      <translation>Tracked phase</translation>
+    </message>
+    <message>
+      <source>定时偏移</source>
+      <translation>Timing offset</translation>
+    </message>
+    <message>
+      <source>眼图</source>
+      <translation>Eye diagram</translation>
+    </message>
+    <message>
+      <source>时间</source>
+      <translation>Time</translation>
+    </message>
+    <message>
+      <source>符号序号</source>
+      <translation>Symbol number</translation>
+    </message>
+    <message>
+      <source>横轴为归一化频偏，误差以 Hz 表示。GMSK 使用 h = 0.5 和选定 BT 的高斯脉冲。</source>
+      <translation>The horizontal axis shows normalized deviation. Residuals are in Hz. GMSK uses h = 0.5 and the selected Gaussian BT.</translation>
+    </message>
+    <message>
+      <source>按最近点估计 EVM。曲线按段保留最大误差，CSV 保存所有符号。自适应均衡先训练半窗，再逐符号跟踪。</source>
+      <translation>EVM uses nearest decisions. The trace retains each segment’s peak error. CSV includes all symbols. Adaptive EQ trains on half the window and then tracks each symbol.</translation>
+    </message>
+    <message>
+      <source>按频率从低到高排列的 Gray 判决比特</source>
+      <translation>Gray decisions in ascending frequency order</translation>
+    </message>
+    <message>
+      <source>同步与循环相关</source>
+      <translation>Sync and cyclic correlation</translation>
+    </message>
+    <message>
+      <source>子载波与导频</source>
+      <translation>Subcarriers and pilots</translation>
+    </message>
+    <message>
+      <source>二维循环谱 · SCF</source>
+      <translation>2D spectral correlation · SCF</translation>
+    </message>
+    <message>
+      <source>请检查并应用子载波与导频设置</source>
+      <translation>Check and apply the subcarrier and pilot settings</translation>
+    </message>
+    <message>
+      <source>子载波功率已校正分数频偏。要测量整数偏移与信道响应，请在子载波页填写导频。</source>
+      <translation>Subcarrier power includes fractional CFO correction. Enter pilots in the subcarrier view to estimate integer offset and channel response.</translation>
+    </message>
+    <message>
+      <source>仅观察</source>
+      <translation>Observe only</translation>
+    </message>
+    <message>
+      <source>整数搜索 ±</source>
+      <translation>Search ± bins</translation>
+    </message>
+    <message>
+      <source>子载波编号</source>
+      <translation>Subcarrier</translation>
+    </message>
+    <message>
+      <source>固定导频</source>
+      <translation>Fixed pilots</translation>
+    </message>
+    <message>
+      <source>导频格式为 编号:I:Q，逗号分隔，默认值为 1、0。极性可留空，或从首个完整符号开始填写重复的 + 和 -。</source>
+      <translation>Enter comma-separated bin:I:Q pilots. I and Q default to 1 and 0. Optional repeating + and - signs start at the first complete symbol.</translation>
+    </message>
+    <message>
+      <source>极性</source>
+      <translation>Polarity</translation>
+    </message>
+    <message>
+      <source>导频已修改，请应用后再测量。</source>
+      <translation>Apply the edited pilots to update the measurement.</translation>
+    </message>
+    <message>
+      <source>请填写 2 至 64 个不重复的带内导频。极性仅限 + 和 -。</source>
+      <translation>Enter 2 to 64 distinct in-band pilots. Use only + and - for polarity.</translation>
+    </message>
+    <message>
+      <source>需要稳定的循环前缀才能显示子载波。</source>
+      <translation>Subcarriers need a stable cyclic prefix.</translation>
+    </message>
+    <message>
+      <source>整数频偏 %1 格   ·   总频偏 %2 Hz   ·   导频得分 %3   ·   %4 路数据   ·   EVM %5</source>
+      <translation>Integer CFO %1 bins   ·   Total %2 Hz   ·   Pilot score %3   ·   %4 data bins   ·   EVM %5</translation>
+    </message>
+    <message>
+      <source>仅校正分数频偏，星座保留未知信道和相位。</source>
+      <translation>Fractional CFO corrected. The constellation retains unknown channel gain and phase.</translation>
+    </message>
+    <message>
+      <source>需要至少 6 个完整符号及带内导频。</source>
+      <translation>At least 6 complete symbols and in-band pilots are required.</translation>
+    </message>
+    <message>
+      <source>导频相关不足，保留原始网格。</source>
+      <translation>Low pilot correlation. Showing the raw grid.</translation>
+    </message>
+    <message>
+      <source>整数频偏有多个候选，保留原始网格。</source>
+      <translation>Ambiguous integer offset. Showing the raw grid.</translation>
+    </message>
+    <message>
+      <source>均衡后星座</source>
+      <translation>Equalized constellation</translation>
+    </message>
+    <message>
+      <source>原始星座</source>
+      <translation>Raw constellation</translation>
+    </message>
+    <message>
+      <source>导频范围外</source>
+      <translation>Beyond pilots</translation>
+    </message>
+    <message>
+      <source>空载波</source>
+      <translation>Null</translation>
+    </message>
+    <message>
+      <source>导频</source>
+      <translation>Pilot</translation>
+    </message>
+    <message>
+      <source>接收功率 %1 dBFS</source>
+      <translation>Received power %1 dBFS</translation>
+    </message>
+    <message>
+      <source>单击频点选择子载波</source>
+      <translation>Click a bin to select the subcarrier</translation>
+    </message>
+    <message>
+      <source>逐载波 EVM</source>
+      <translation>EVM per subcarrier</translation>
+    </message>
+    <message>
+      <source>信道幅度</source>
+      <translation>Channel magnitude</translation>
+    </message>
+    <message>
+      <source>信道相位</source>
+      <translation>Channel phase</translation>
+    </message>
+    <message>
+      <source>公共相位</source>
+      <translation>Common phase</translation>
+    </message>
+    <message>
+      <source>谱相关密度</source>
+      <translation>Spectral correlation density</translation>
+    </message>
+    <message>
+      <source>幅值平方相干度</source>
+      <translation>Magnitude-squared coherence</translation>
+    </message>
+    <message>
+      <source>窗长</source>
+      <translation>Window</translation>
+    </message>
+    <message>
+      <source>循环频率范围</source>
+      <translation>Cycle frequency span</translation>
+    </message>
+    <message>
+      <source>%1 个 Hann 窗   ·   RBW %2 Hz   ·   Δf %3 Hz   ·   Δα %4 Hz</source>
+      <translation>%1 Hann windows   ·   RBW %2 Hz   ·   Δf %3 Hz   ·   Δα %4 Hz</translation>
+    </message>
+    <message>
+      <source>等待连续样本生成二维循环谱</source>
+      <translation>Waiting for contiguous samples for the 2D cyclic spectrum</translation>
+    </message>
+    <message>
+      <source>基带频率 f</source>
+      <translation>Baseband frequency f</translation>
+    </message>
+    <message>
+      <source>非零 α 峰值</source>
+      <translation>Peak at nonzero α</translation>
+    </message>
+    <message>
+      <source>单击冻结并选点。α = 0 为双边功率谱密度。循环峰可能是谐波，需用星座验证符号率。</source>
+      <translation>Click to hold and select a bin. At α = 0 the plot shows two-sided PSD. A peak may be a harmonic. Check the constellation.</translation>
+    </message>
+    <message>
+      <source>精查 α</source>
+      <translation>Focus α</translation>
+    </message>
+    <message>
+      <source>频点数</source>
+      <translation>Bins</translation>
+    </message>
+    <message>
+      <source>中心 α · Hz</source>
+      <translation>Center α · Hz</translation>
+    </message>
+    <message>
+      <source>整窗 Hann   ·   频域平滑 %1 点   ·   Δf %2 Hz   ·   Δα %3 Hz</source>
+      <translation>Full Hann window   ·   %1-bin frequency smoothing   ·   Δf %2 Hz   ·   Δα %3 Hz</translation>
+    </message>
+    <message>
+      <source>已选频点</source>
+      <translation>Selected bin</translation>
+    </message>
+    <message>
+      <source>VSA 试算 %1 Bd</source>
+      <translation>Try %1 Bd in VSA</translation>
     </message>
   </context>
 </TS>

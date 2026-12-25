@@ -8,6 +8,7 @@
 *.jpg binary
 *.png binary
 *.sdriq binary
+*.sigmf-data binary
 *.wav binary
 demo/television.ts binary
 

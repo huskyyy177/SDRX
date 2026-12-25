@@ -259,6 +259,67 @@ void AppController::setHardwareAgc(bool value) {
     if (sourceIndex() == 2 && engine_ && !engine_->setAutomaticGain(value)) { reportSourceFailure(); return; }
     config_.source.hardware_agc = value; readBackDeviceSettings(); emit devicesChanged(); scheduleSave();
 }
+namespace {
+QVariantList bufferChoices(const RxBufferField& field, int selected, int automatic, bool count) {
+    if (field.key.empty()) return {};
+    auto values = field.choices;
+    if (values.empty()) {
+        values = {field.minimum, field.maximum};
+        if (count) {
+            for (int n : {2, 4, 8, 12, 15, 16, 24, 32, 48, 64}) values.push_back(field.nearest(n));
+        } else {
+            for (int n = 1024; n <= 1048576; n *= 2) values.push_back(field.nearest(n));
+        }
+    }
+    for (int n : {selected, automatic, field.driverDefault})
+        if (n && field.accepts(n)) values.push_back(n);
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+    QVariantList result{0};
+    for (int n : values) result.append(n);
+    return result;
+}
+}
+
+bool AppController::setRxBuffer(const QString& field, int value) {
+    const auto& buffers = deviceCapabilities_.buffers;
+    const auto key = deviceCapabilities_.bufferProfile;
+    if (sourceIndex() != 2 || running_ || deviceRefreshing_ || !buffers.available() || key.empty()) return false;
+    auto next = buffers.request;
+    if (field == "mode" && value >= 0 && value <= 2) {
+        if (next.mode == RxBufferMode::Automatic && value == int(RxBufferMode::Manual) && !next.size)
+            next.size = buffers.size;
+        next.mode = RxBufferMode(value);
+        if (!buffers.accepts(next) && next.mode == RxBufferMode::Manual) next = {RxBufferMode::Manual};
+    } else if (next.mode == RxBufferMode::Manual && field == "size") next.size = value;
+    else if (next.mode == RxBufferMode::Manual && field == "count") next.count = value;
+    else return false;
+    if (!buffers.accepts(next)) {
+        emit errorOccurred(uiText("接收缓冲参数超出驱动支持范围"));
+        return false;
+    }
+    if (next == buffers.request && !buffers.fallback && engine_) return true;
+    auto& profiles = config_.source.rxBuffers;
+    if (profiles.size() >= 256 && !profiles.contains(key)) {
+        emit errorOccurred(uiText("已达到设备缓冲配置数量上限"));
+        return false;
+    }
+    auto previous = profiles.extract(key);
+    profiles.emplace(key, next);
+    createEngine();
+    const bool applied = engine_ && deviceCapabilities_.bufferProfile == key &&
+                         deviceCapabilities_.buffers.request == next && !deviceCapabilities_.buffers.fallback;
+    if (!applied) {
+        profiles.erase(key);
+        if (previous) profiles.insert(std::move(previous));
+        createEngine();
+        emit errorOccurred(uiText("驱动未接受接收缓冲设置，已恢复原配置"));
+    } else scheduleSave();
+    refreshStats();
+    emit devicesChanged();
+    return applied;
+}
+
 QVariantMap AppController::devicePanel() const {
     const auto& caps = deviceCapabilities_;
     QStringList clocks,times,antennas;
@@ -281,7 +342,17 @@ QVariantMap AppController::devicePanel() const {
     const auto hasCustomValue = [](const auto& ranges) {
         return std::any_of(ranges.begin(), ranges.end(), [](const auto& range) { return range.maximum > range.minimum; });
     };
+    const auto& b = caps.buffers;
+    const auto rate = engine_ ? sampleRate() * config_.source.decimation : requestedSampleRate();
+    const QVariantMap bufferPanel{
+        {"available", b.available() && !caps.bufferProfile.empty()}, {"autoSupported", b.automatic()},
+        {"mode", int(b.request.mode)}, {"size", b.size}, {"count", b.depth}, {"bytes", b.bytes},
+        {"sizes", bufferChoices(b.length, b.request.size, b.autoSize(rate), false)},
+        {"counts", bufferChoices(b.count, b.request.count, 0, true)},
+        {"manualSize", b.request.size}, {"manualCount", b.request.count},
+        {"intervalMs", b.intervalMs}, {"fallback", b.fallback}};
     return {{"isOpen", sourceIndex() == 2 && engine_ != nullptr}, {"known", caps.known},
+        {"buffers", bufferPanel},
         {"rxChannels",int(caps.channelCount)}, {"rxChannel",int(config_.source.frontend.channel)},
         {"referenceChannel",config_.source.frontend.referenceChannel},{"ppsEpoch",caps.ppsEpoch},
         {"clocks",clocks}, {"times",times}, {"clock",qstr(caps.currentClock)}, {"time",qstr(caps.currentTime)},

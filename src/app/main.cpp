@@ -12,6 +12,7 @@
 #include "app/SmokeTest.h"
 #include "log/Log.h"
 #include "ui/SpectrumItem.h"
+#include "ui/ScfPlot.h"
 #include "ui/AudioPlot.h"
 #include "ui/EarthSurface.h"
 #include "ui/ProgrammeGuide.h"
@@ -213,6 +214,7 @@ int main(int argc, char* argv[]) {
         qmlRegisterType<sdrx::ProgrammeGuide>("SDRX", 1, 0, "ProgrammeGuide");
         qmlRegisterType<sdrx::EarthSurface>("SDRX", 1, 0, "EarthSurface");
         qmlRegisterType<sdrx::SpectrumItem>("SDRX", 1, 0, "SpectrumItem");
+        qmlRegisterType<sdrx::ScfPlot>("SDRX", 1, 0, "ScfPlot");
         qmlRegisterType<sdrx::AudioPlot>("SDRX", 1, 0, "AudioPlot");
         qmlRegisterType<sdrx::NetworkCheck>("SDRX", 1, 0, "NetworkCheck");
         qmlRegisterType<sdrx::PairAnalyzer>("SDRX", 1, 0, "PairAnalyzer");

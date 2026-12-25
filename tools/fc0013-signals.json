@@ -1,0 +1,17 @@
+{
+  "seconds": 30,
+  "receivers": [
+    {
+      "device": "driver=rtlsdr",
+      "tuner": "FC0013",
+      "rate": 2048000,
+      "center_hz": 94770000,
+      "gain_db": 29,
+      "auto_buffer": true,
+      "fft": 32768,
+      "primary_mode": "WFM",
+      "offsets_hz": [230000, -384000, -320000, -256000, -192000, -128000, -64000, 64000],
+      "instruments": true
+    }
+  ]
+}

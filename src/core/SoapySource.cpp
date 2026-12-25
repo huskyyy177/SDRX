@@ -11,6 +11,8 @@
 #include <atomic>
 #include <cmath>
 #include <charconv>
+#include <cctype>
+#include <numeric>
 #include <exception>
 #include <limits>
 #include <mutex>
@@ -63,6 +65,84 @@ bool rtlDriver(std::string_view key) {
     // The factory registers "rtlsdr" but SoapyRTLSDR 0.3.4 returns "RTLSDR".
     // Preserve the original key in the device identity used for calibration.
     return key == "RTLSDR" || key == "rtlsdr";
+}
+
+std::string lowerKey(std::string s) {
+    for (auto& ch : s) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+int positiveArgument(const std::string& value) {
+    int number = 0;
+    const auto end = value.data() + value.size();
+    const auto [ptr, ec] = std::from_chars(value.data(), end, number);
+    return ec == std::errc{} && ptr == end && number > 0 ? number : 0;
+}
+
+RxBufferField bufferField(const SoapySDR::ArgInfo& arg, int low, int high, int alignment) {
+    RxBufferField field;
+    field.key = arg.key;
+    field.driverDefault = positiveArgument(arg.value);
+    const auto& range = arg.range;
+    int origin = 0, step = 1;
+    if (range.maximum() > 0) {
+        const auto whole = [](double n) { return n >= 0 && n <= 2147483647 && n == std::floor(n); };
+        if (!whole(range.minimum()) || !whole(range.maximum()) || !whole(range.step()) || range.step() > high)
+            return {};
+        origin = int(range.minimum());
+        step = std::max(1, int(range.step()));
+        low = std::max(low, origin);
+        high = std::min(high, int(range.maximum()));
+    }
+    // Intersect the device's stepped range with the transport's alignment.
+    if (low > high) return {};
+    low = (low + alignment - 1) / alignment * alignment;
+    while (low <= high && (low - origin) % step) low += alignment;
+    if (low > high) return {};
+    field.minimum = low;
+    field.step = std::lcm(step, alignment);
+    field.maximum = low + (high - low) / field.step * field.step;
+    std::vector<int> choices;
+    for (const auto& option : arg.options) {
+        const int n = positiveArgument(option);
+        if (n && field.accepts(n)) choices.push_back(n);
+    }
+    if (!arg.options.empty() && choices.empty()) return {};
+    field.choices = std::move(choices);
+    return field;
+}
+
+RxBuffers readBuffers(SoapySDR::Device* device, unsigned rx, const std::string& driverKey) {
+    RxBuffers result;
+    const auto driver = lowerKey(driverKey);
+    if (driver == "remote") return {};
+    const bool blade = driver == "bladerf", pluto = driver == "plutosdr";
+    result.rtl = driver == "rtlsdr";
+    auto args = device->getStreamArgsInfo(SOAPY_SDR_RX, rx);
+    // SoapyPlutoSDR accepts bufflen in IIO samples but advertises an empty list.
+    if (pluto && args.empty()) {
+        auto& arg = args.emplace_back();
+        arg.key = "bufflen"; arg.units = "samples"; arg.type = SoapySDR::ArgInfo::INT;
+    }
+    for (const auto& arg : args) {
+        const auto key = lowerKey(arg.key), unit = lowerKey(arg.units);
+        if (arg.type != SoapySDR::ArgInfo::INT) continue;
+        if (key == "buffers" || key == "numbuffers" || key == "buffer_count" || key == "buffercount") {
+            result.count = bufferField(arg, 2, 64, 1);
+            continue;
+        }
+        if (key != "bufflen" && key != "buflen" && key != "bufferlength" && key != "buffersize" &&
+            key != "buffer_size" && key != "buffer_length") continue;
+        // SoapyBladeRF's buflen feeds bladerf_sync_config in samples despite
+        // the older module spelling its unit as bytes. RTL uses unsigned I/Q.
+        const bool bytes = !blade && !pluto && (result.rtl || unit == "bytes" || unit == "byte" || unit == "b");
+        if (!bytes && !blade && !pluto && unit != "samples" && unit != "sample") continue;
+        const int alignment = result.rtl ? 512 : blade ? 1024 : pluto ? 256 : 1;
+        result.length = bufferField(arg, result.rtl ? 4096 : 1024, 1048576, alignment);
+        result.bytes = bytes;
+        result.unitsPerSample = result.rtl ? 2 : bytes ? 0 : 1;
+    }
+    return result;
 }
 
 bool inRanges(double value, const SoapySDR::RangeList& ranges) {
@@ -178,6 +258,7 @@ SoapyCapabilities readCapabilities(SoapySDR::Device* device, unsigned rx) {
     try { result.timeSources=device->listTimeSources(); result.currentTime=device->getTimeSource(); } catch (...) {}
     result.driverKey = device->getDriverKey();
     result.hardwareKey = device->getHardwareKey();
+    try { result.buffers = readBuffers(device, rx, result.driverKey); } catch (...) {}
     // Optional APIs vary across drivers, including older SoapyRemote servers.
     // A failing optional query should not hide the receiver's other controls.
     try { result.initialSampleRate = device->getSampleRate(SOAPY_SDR_RX, rx); } catch (...) {}
@@ -513,6 +594,7 @@ SoapyCapabilities SoapySource::queryCapabilities(const std::string& deviceArgs, 
         device = SoapySDR::Device::make(args);
         if (device == nullptr) throw std::runtime_error("驱动未能打开所选接收机");
         auto result = readCapabilities(device,rx);
+        if (args.contains("remote") || valueOr(args,"driver") == "remote") result.buffers = {};
         auto* releasing = std::exchange(device, nullptr);
         SoapySDR::Device::unmake(releasing);
         return result;
@@ -531,7 +613,7 @@ SoapyCapabilities SoapySource::queryCapabilities(const std::string& deviceArgs, 
     return {};
 }
 
-SoapySource::SoapySource(SoapySourceSettings settings) : impl_(std::make_unique<Impl>()) {
+SoapySource::SoapySource(SoapySourceSettings settings, const RxBufferProfiles* profiles) : impl_(std::make_unique<Impl>()) {
     impl_->settings = std::move(settings);
     impl_->info.type = "soapy";
     impl_->info.name = "SoapySDR 硬件接收机";
@@ -603,6 +685,24 @@ SoapySource::SoapySource(SoapySourceSettings settings) : impl_(std::make_unique<
             } catch (...) {}
         }
         if (identity.empty()) identity=valueOr(args,"device_id",valueOr(args,"addr",valueOr(args,"path")));
+        auto& buffers = impl_->capabilities.buffers;
+        if (args.contains("remote") || valueOr(args,"driver") == "remote") buffers = {};
+        if (buffers.available()) {
+            auto& profile = impl_->capabilities.bufferProfile;
+            profile = lowerKey(impl_->capabilities.driverKey) + "/" +
+                (identity.empty() ? "args/" + requested.deviceArgs : "id/" + identity);
+            if (profiles) {
+                const auto saved = profiles->find(profile);
+                if (saved != profiles->end()) {
+                    if (buffers.accepts(saved->second)) buffers.request = saved->second;
+                    else buffers.fallback = true;
+                } else if (buffers.rtl && buffers.automatic() && impl_->capabilities.hardwareKey == "FC0013") {
+                    buffers.request.mode = RxBufferMode::Automatic;
+                }
+            } else buffers.request = requested.buffers;
+        } else if (!profiles && requested.buffers.mode != RxBufferMode::Driver) {
+            throw std::runtime_error("此设备不支持接收缓冲设置");
+        }
         if (!impl_->capabilities.supportsSampleRate(requested.sampleRate))
             throw std::runtime_error("所选设备不支持此采样率");
         if (impl_->capabilities.directSamplingSupported || requested.directSampling != 0) {
@@ -703,9 +803,23 @@ SoapySource::SoapySource(SoapySourceSettings settings) : impl_(std::make_unique<
                 throw std::runtime_error("双通道采样率或实际 LO 不一致");
             inputs.push_back(ch);
         }
-        // Leave USB transfer sizing and buffer count at the driver's defaults.
-        impl_->stream = device->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CF32, inputs);
+        // settings.sampleRate is the hardware readback before software decimation.
+        const auto streamArgs = buffers.arguments(impl_->settings.sampleRate);
+        impl_->stream = device->setupStream(SOAPY_SDR_RX, SOAPY_SDR_CF32, inputs, streamArgs);
         if (impl_->stream == nullptr) throw std::runtime_error("设备未能建立 CF32 接收流");
+        impl_->settings.buffers = buffers.request;
+        if (buffers.available()) {
+            try {
+                const auto mtu = device->getStreamMTU(impl_->stream);
+                if (mtu > 0 && mtu <= 100000000) buffers.mtu = int(mtu);
+            } catch (...) {}
+            // Only the bundled RTL module defines its MTU as a whole USB block.
+            if (buffers.rtl && buffers.mtu > 0)
+                buffers.intervalMs = 1000. * buffers.mtu / impl_->settings.sampleRate;
+            spdlog::info("RX buffer: mode={}, size={} {}, count={}, MTU={} Sa, estimated interval={:.3f} ms",
+                int(buffers.request.mode), buffers.size, buffers.bytes ? "bytes" : "samples",
+                buffers.depth, buffers.mtu, buffers.intervalMs);
+        }
         applyOption(device, impl_->settings, "biastee", requested.biasTee ? "true" : "false", true);
         impl_->open = true;
         spdlog::info("Opened {}: rate={} Sa/s, center={} Hz", impl_->info.name,
@@ -718,6 +832,7 @@ SoapySource::SoapySource(SoapySourceSettings settings) : impl_(std::make_unique<
         impl_->release();
     }
 #else
+    (void)profiles;
     impl_->error = kUnavailable;
 #endif
 }

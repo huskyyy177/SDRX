@@ -1,0 +1,78 @@
+{
+  "utc": "2026-12-25T09:37:07.634902+00:00",
+  "tuner": "FC0013",
+  "rate": 2400000,
+  "tuner_gain_db": 19.7,
+  "centers_hz": [
+    88750000,
+    90550000,
+    92350000,
+    94150000,
+    95950000,
+    97750000,
+    99550000,
+    101350000,
+    103150000,
+    104950000,
+    106750000
+  ],
+  "first_dial_hz": 87700000,
+  "last_dial_hz": 107800000,
+  "dial_step_hz": 100000,
+  "integration_ms": 300,
+  "recording": false,
+  "audio_output": false,
+  "evaluated": 202,
+  "clipped_components": 0,
+  "candidates": [],
+  "highest_margins": [
+    {
+      "dial_hz": 96700000,
+      "rf_dbfs": -54.36,
+      "pilot_hz": 18986.67,
+      "pilot_min_margin_db": 8.07,
+      "deviation_peak_hz": 1713.8,
+      "candidate": false
+    },
+    {
+      "dial_hz": 103500000,
+      "rf_dbfs": -54.57,
+      "pilot_hz": 19000.0,
+      "pilot_min_margin_db": 6.57,
+      "deviation_peak_hz": 1530.3,
+      "candidate": false
+    },
+    {
+      "dial_hz": 93000000,
+      "rf_dbfs": -54.19,
+      "pilot_hz": 19000.0,
+      "pilot_min_margin_db": 6.25,
+      "deviation_peak_hz": 1613.4,
+      "candidate": false
+    },
+    {
+      "dial_hz": 91000000,
+      "rf_dbfs": -54.51,
+      "pilot_hz": 18986.67,
+      "pilot_min_margin_db": 6.2,
+      "deviation_peak_hz": 1406.8,
+      "candidate": false
+    },
+    {
+      "dial_hz": 100500000,
+      "rf_dbfs": -54.8,
+      "pilot_hz": 18993.33,
+      "pilot_min_margin_db": 6.02,
+      "deviation_peak_hz": 1596.1,
+      "candidate": false
+    }
+  ],
+  "strongest_channel": {
+    "dial_hz": 100800000,
+    "rf_dbfs": -51.06,
+    "pilot_hz": 18986.67,
+    "pilot_min_margin_db": 4.11,
+    "deviation_peak_hz": 634.4,
+    "candidate": false
+  }
+}

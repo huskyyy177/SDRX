@@ -1,4 +1,50 @@
-# SDRX 2.2.0 验证记录
+# SDRX 2.4.0 验证记录
+
+2026-12-25，Windows 11 x64 Release，Visual Studio 2022、Qt 6.8.3、FFTW3f。本次把未知天线接收与已知输入分开记录。所有射频操作均为接收，测试没有发射、录音或播放广播内容。
+
+## FC0013 与普通天线
+
+[30 秒接收报告](verification/2.4.0/fc0013-signals.json)使用[本地计划](tools/fc0013-signals.json)。驱动为 RTLSDR，调谐器为 Fitipower FC0013，关闭硬件 AGC 和 Bias-T。Soapy 总增益 29 dB。中心 94.770 MHz，主路 WFM 调至 95.000 MHz，通带 180 kHz。其余 7 路 NFM 共用 32 路 1× PFB。采样率 2.048 MSa/s，自动缓冲，MTU 16,384 点。主频谱用 CPU 和 32,768 点 FFT。
+
+| 项目 | 记录 |
+| --- | --- |
+| 连续性 | 30.006 秒内收到 61,440,000 个复样本，产生 1,875 帧 FFT。丢样、溢出、IQ 缺口、频谱队列丢失、跳窗均为 0。 |
+| 处理负载 | DSP 平均 9.44%，FFT 平均 1.77%。整个无界面进程平均占用 0.180 个逻辑核。采样到的工作集为 52.92–53.43 MiB，最大私有内存 30.83 MiB。各指标分母不同，不能相加。 |
+| 59 个中频分析窗 | VSA 耗时中位数 / P95 为 1.112 / 1.392 ms，前缀与一维循环相关为 2.132 / 2.547 ms，二维 SCF 为 15.349 / 16.303 ms。只对抽取的窗口计时，不含绘制。 |
+| 最后一个窗 | 256 kSa/s 中频，32,768 点。128 点 Hann、511 帧，Δf 为 2,000 Hz，Δα 为 500 Hz。非零 α 的最大密度位于 f=6,000 Hz、α=4,000 Hz，MSC 约 0.0532。单个峰不足以判定调制。 |
+| 锁定 | VSA 与循环前缀均为 0/59，立体声锁定轮询为 0/117。无法给出这次天线输入的数字星座、EVM 或 BER。 |
+
+[独立 FM 导频筛查](verification/2.4.0/fc0013-fm-pilots.json)按本地频段表，在 2.4 MSa/s、调谐器增益 19.7 dB 下，用 11 个中心覆盖 87.7–107.8 MHz 的 202 个候选频点，间隔 100 kHz。各点取两段 150 ms，检查 19 kHz 附近谱线。两段最小余量需达到 15 dB，同时导频频偏幅度需在 1,500–12,500 Hz 之间。最高余量在 96.7 MHz，为 8.07 dB。未检出合格立体声导频。该筛查不能排除单声道、弱台或其他时段的信号。
+
+短时数据表明，这一接收配置下 CPU 仍有余量。未测量内存带宽、持续全速绘制、GPU 数据搬运或多设备极限，尚无依据把整个处理链迁移到 GPU。也未用已标定的射频源评估绝对灵敏度、频率基准或数字调制精度。
+
+## 已知信号与界面
+
+[数值用例索引](verification/2.4.0/signal-tests.json)保留各阶段记录。首次 26 例中 25 例通过。一个突发场景的 I/Q 轴互换导致两项断言失败。相位改为相对原始采样窗起点，并加入已知前导参考轴检查后，该例 21 项断言均通过。另有 3 个动态场景共 17 项、2 个精查场景共 22 项断言通过。分阶段验证共覆盖 31 个不同用例。
+
+| 参考条件 | 结果 |
+| --- | --- |
+| 时变多径 | 先用前半段拟合五抽头，后半段每符号先评分再更新。相同评价区间内，判决 EVM 从 16.610% 降至 3.488%。 |
+| 已知 8PSK、64 符号前导 | [参考轴和载荷](docs/vsa-reference.png)中人为引入的 1 个错误被识别。BER 为 1/576，FER 为 1/4。 |
+| QPSK 数据的 OFDM | 256 点、前缀 64，间隔 187.5 Hz，整数偏移 +2 格，分数偏移 +42.493 Hz，总频偏约 417.493 Hz，输入为 417.5 Hz。37 路数据，聚合判决 EVM 约 1.092%。[导频与逐载波结果](docs/subcarriers.png)。 |
+| 冻结与图像 | 验证 32,768 点 OFDM → VSA 和 16,384 点 VSA → OFDM 两个方向。初次仅检查数据和截图写入，人工发现相干度热图空白。修正图层选择后，6,000 Bd QPSK 密度图 3,525 个和相干度图 2,276 个抽样像素全部匹配。 |
+| [4,800 Bd QPSK 精查](docs/scf-focus.png) | 48 kSa/s、32,768 点。Δα 从 93.75 Hz 缩小至 1.46484375 Hz。在 f=0、α=4,800.293 Hz 处 MSC 为 0.9632。VSA 使用同一冻结窗，频偏 82.74995 Hz，输入为 82.75 Hz。 |
+| [便携版 16QAM 样例](docs/vsa-rrc.png) | 直接打开随包 SigMF，4,800 Bd，RRC 0.35。输入 +73 Hz，测得 +73.00005 Hz，1,617 个判决符号的 RMS EVM 为 0.1952%。 |
+| [便携版 OFDM 样例](docs/ofdm-16qam.png) | 16QAM、256 点、前缀 32。输入 −347 Hz，测得 −347.039 Hz，偏移 −2 格。113 个完整符号、43 路数据，聚合判决 EVM 为 1.1733%。 |
+
+[离屏界面与样例记录](verification/2.4.0/signal-ui.json)收录 5 个场景的 25 个操作步骤，列出输入、窗口、导出和界面读数。[操作指南](docs/measurement-guide.md)说明导频编码、误差定义及各项局限。
+
+## SDRX 2.3.0 历史验证记录
+
+2026-12-25（本机时间），Windows 11 x64 Release，Visual Studio 2022、Qt 6.8.3。使用独立配置进行接收，无射频发射。
+
+## USB 接收缓冲
+
+- [本机 RTL2832U / FC0013 界面和驱动记录](verification/2.3.0/fc0013-usb.json)包含三项检查。2.048 MSa/s 时驱动默认回读 262,144 字节，手动 64 KiB 回读 65,536 字节，手动队列设为 8 块。自动模式回读 32,768 字节，MTU 为 16,384 个复样本，预计间隔 8 ms。接收时缓冲控件锁定。
+- 100 MHz、NFM、32,768 点 FFT、23.5% 重叠。启动 6.5 秒后采集的统计快照为 FFT 82.03 fps、画面 81.65 fps，最近两秒画面间隔 P95 为 17 ms，最大 19 ms。13,303,808 个样本期间，驱动溢出、丢样、频谱队列损失、跳窗均为 0。帧率来自各自最近的统计窗口。该次为静音短测，未评估长期稳定性和音质。
+- 针对性单元测试覆盖配置读写、按设备恢复、显式驱动默认、远程设备隔离、无元数据、软件抽取前采样率、非法档位、只调数量和不同单位。bladeRF、PlutoSDR、LimeSDR 及仅数量模式使用模拟驱动验证。未在这些型号上做实机验收。
+
+## SDRX 2.2.0 历史验证记录
 
 2026-12-24，Windows 11 x64 Release，Visual Studio 2022、Qt 6.8.3、FFTW3f。使用驱动默认缓冲，未进行射频发射。
 
@@ -142,7 +188,7 @@ $bin = "build/bin/Release"
 python tools/receiver_matrix.py "$bin/sdrx.exe" build/windows.json --case all
 python tools/audio_scenarios.py "$bin/sdrx_rx_replay.exe" build/audio.json
 python tools/noise_figure.py tools/noise_example.json build/noise.json
-$exe = "out/SDRX-2.2.0-x64-portable/sdrx.exe"
+$exe = "out/SDRX-2.4.0-x64-portable/sdrx.exe"
 python tools/verify_iq_formats.py $exe build/formats.json --require-timeline
 python tools/verify_receiver_io.py $exe build/receiver-check --usb --large-fft --cpu-fft --require-origin
 ```

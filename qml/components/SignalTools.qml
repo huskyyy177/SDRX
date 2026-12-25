@@ -155,6 +155,12 @@ WorkspaceWindow {
                 ColumnLayout {
                     width: scroll.availableWidth; spacing: 9
                     Text { text: root.allPages[root.page]; color: Theme.text; font.pixelSize: Theme.headingSize; font.bold: true }
+                    Note {
+                        visible: (root.page===20 || root.page===22) && !!root.f.hold && !!root.f.samples && !!root.f.rate
+                        color: Theme.accent
+                        text: visible ? qsTranslate("SDRX","已冻结 %1 点 · %2 ms · 切换 VSA 与 OFDM 时保留这段中频")
+                            .arg(root.f.samples).arg((1000*root.f.samples/root.f.rate).toFixed(2)) : ""
+                    }
                     RowLayout {
                         visible: root.tap > 0 && app.vfos.filter(v => v.present).length > 1
                         Note { text: qsTranslate("SDRX", "分析输入") }
@@ -172,10 +178,17 @@ WorkspaceWindow {
                         }
                     }
                     PairView { visible: root.page===23; Layout.fillWidth: true }
-                    OfdmView { visible: root.page===22; Layout.fillWidth: true }
+                    OfdmView {
+                        visible: root.page===22
+                        Layout.fillWidth: true
+                        onClockRequested: rate => {
+                            vectorPage.tryClock(rate)
+                            root.page=20
+                        }
+                    }
                     SpectrumEventsView { visible: root.page===21; Layout.fillWidth: true }
                     ZoomView { visible: root.page===19; Layout.fillWidth: true }
-                    VectorView { visible: root.page===20; Layout.fillWidth: true }
+                    VectorView { id: vectorPage; visible: root.page===20; Layout.fillWidth: true }
                     SpectrumDensityView { visible: root.page===17; Layout.fillWidth:true }
                     TriggerView { visible: root.page===18; Layout.fillWidth:true }
                     ColumnLayout {

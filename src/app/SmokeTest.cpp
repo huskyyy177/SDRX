@@ -448,6 +448,38 @@ QQuickWindow* uiWindow(UiSmokeState& state, const char* name) {
     return window;
 }
 
+// Verify the actual displayed raster, including switching layers on a frozen
+// frame. A correct CSV and an otherwise valid screenshot can hide an empty plot.
+QJsonObject captureScf(UiSmokeState& state, bool coherence) {
+    auto* item=qobject_cast<QQuickItem*>(uiObject(state,"scfHeatmap"));
+    auto* window=uiWindow(state,"signalToolsDialog");
+    const QString layer=coherence ? "coherence" : "density";
+    require(item && item->isVisible() && item->window()==window && item->property("layerName")==layer,
+            "Wrong or hidden cyclic spectrum layer");
+    const auto source=state.controller->probeFrame()["scf"].toMap().value(layer).value<QImage>();
+    const auto image=window->grabWindow();
+    require(!source.isNull() && image.save(QDir(state.directory).filePath(coherence ? "coherence.png" : "scf.png")),
+            "Missing cyclic spectrum image");
+    const auto rect=item->mapRectToScene(item->boundingRect());
+    QSet<QRgb> colors;
+    int compared=0,matched=0;
+    for (int y=1;y<source.height()-1;y+=2) for (int x=1;x<source.width()-1;x+=2) {
+        const auto expected=source.pixel(x,y);
+        if (!qAlpha(expected)) continue;
+        const int px=int((rect.x()+rect.width()*(x+.5)/source.width())*image.width()/window->width());
+        const int py=int((rect.y()+rect.height()*(y+.5)/source.height())*image.height()/window->height());
+        if (!image.valid(px,py)) continue;
+        const auto actual=image.pixel(px,py);
+        colors.insert(actual);
+        ++compared;
+        if (actual==expected) ++matched;
+    }
+    QJsonObject result{{"layer",layer},{"colors",int(colors.size())},{"sampled",compared},{"matched",matched}};
+    if (compared<128 || colors.size()<12 || matched<compared*.80)
+        throw CheckFailure("Cyclic spectrum is blank, stale or misaligned",result);
+    return result;
+}
+
 QQuickWindow* audioWindow(UiSmokeState& state) {
     auto* panel = qobject_cast<QQuickItem*>(uiObject(state, "audioAnalyzerWorkspace"));
     require(panel && panel->isVisible() && panel->window() && panel->window()->isVisible(), "Detached audio workspace");
@@ -3306,6 +3338,57 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         state->steps.push_back({delay, QString::fromUtf8(name), std::move(action)});
     };
 
+    if (QCoreApplication::arguments().contains("--verify-rtl-buffers")) {
+        // Explicit hardware-only check. Never selected by the normal smoke suite.
+        add(150, "RTL device panel and manual stream arguments", [](UiSmokeState& s) {
+            auto& c = *s.controller;
+            c.stop();
+            activateCombo(s, "sourceSelector", choiceIndex("rtl_usb"));
+            require(c.receiverCheck()["driver"] == "rtlsdr" && c.devicePanel()["isOpen"].toBool(),
+                    "No local RTL-SDR receiver");
+            require(c.applySampleRate("2048000"), "RTL hardware rate was rejected");
+            const auto buffer = [&] { return c.devicePanel()["buffers"].toMap(); };
+            const int initial = buffer()["mode"].toInt();
+            if (c.receiverCheck()["tuner"] == "FC0013") require(initial == 1, "Missing FC0013 automatic default");
+            activateCombo(s, "rxBufferMode", 0);
+            const int original = c.receiverCheck()["rtlBufferReadbackBytes"].toInt();
+            require(original > 0, "Driver MTU unavailable");
+            activateCombo(s, "rxBufferMode", 2);
+            activateCombo(s, "rxBufferSize", int(buffer()["sizes"].toList().indexOf(65536)));
+            activateCombo(s, "rxBufferCount", int(buffer()["counts"].toList().indexOf(8)));
+            const auto r = c.receiverCheck();
+            require(r["rtlBufferReadbackBytes"].toInt() == 65536 && r["bufferCount"].toInt() == 8,
+                    "Manual size or queue count missing");
+            return QJsonObject{{"default_bytes", original}, {"manual_readback_bytes", 65536},
+                               {"manual_buffer_count", 8}, {"initial_mode", initial}};
+        });
+        add(100, "Automatic sizing and live controls", [](UiSmokeState& s) {
+            auto& c = *s.controller;
+            activateCombo(s, "rxBufferMode", 1);
+            c.setFftSize(32768);
+            require(c.setSetting("display.fft_overlap_percent", 23.5), "Cannot set overlap");
+            require(c.receiverCheck()["rtlBufferReadbackBytes"].toInt() == 32768,
+                    "Automatic RTL buffer did not reach the driver");
+            c.start();
+            require(c.running() && !c.setRxBuffer("mode", 0) && !uiObject(s,"rxBufferMode")->property("enabled").toBool(),
+                    "Buffer changes must be disabled during reception");
+            return QJsonObject{{"fft_size", c.fftSize()}, {"overlap_percent", 23.5}};
+        });
+        add(6500, "New live spectra and continuity", [](UiSmokeState& s) {
+            auto& c = *s.controller;
+            const auto r = c.receiverCheck();
+            const auto result = QJsonObject::fromVariantMap(r);
+            s.window->grabWindow().save(QDir(s.directory).filePath("rx-buffers.png"));
+            c.stop();
+            if (r["fftFps"].toDouble() < 40 || r["spectrumFps"].toDouble() <= 0 ||
+                r["sourceOverflows"].toULongLong() || r["lostSamples"].toULongLong() ||
+                r["estimatedBufferMs"].toDouble() < 7.9 || r["estimatedBufferMs"].toDouble() > 8.1)
+                throw CheckFailure("Check live spectrum timing, sample loss and device rate", result);
+            return result;
+        });
+        scheduleNext(state); return;
+    }
+
     if (QCoreApplication::arguments().contains("--verify-releases")) {
         auto* engine=qmlEngine(window);
         auto* updates=engine ? engine->singletonInstance<ReleaseCheck*>(qmlTypeId("SDRX",1,0,"ReleaseCheck")) : nullptr;
@@ -4345,6 +4428,153 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         scheduleNext(state); return;
     }
 
+    if (QCoreApplication::arguments().contains("--verify-signal-examples")) {
+        const auto open=[](UiSmokeState& s,const QString& name) {
+            auto& c=*s.controller;
+            if (c.running()) c.stop();
+            c.setMuted(true);
+            const auto path=QDir(QCoreApplication::applicationDirPath()).filePath("demo/"+name+".sigmf-meta");
+            require(c.loadSigMfFile(QUrl::fromLocalFile(path)),"Cannot open the packaged SigMF pair");
+            c.setActiveFrequency(95e6);
+            c.setActiveMode(c.demodModes().indexOf("NFM"));
+            c.setActiveBandwidth(16000);
+            c.start();
+        };
+        add(100,"load the bundled pulse-shaped 16QAM via SigMF",[open](UiSmokeState& s) {
+            s.controller->setSetting("display.language","en");
+            open(s,"vsa-16qam");
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            uiWindow(s,"signalToolsDialog")->resize(1220,940);
+            invokeUi(uiObject(s,"signalToolPage20"),"clicked");
+            uiObject(s,"vectorBaud")->setProperty("value",4800);
+            activateCombo(s,"vectorMode",4);
+            activateCombo(s,"vectorFilter",1);
+            return QJsonObject{};
+        });
+        add(680,"measure the matched RRC example and change to the multicarrier source",[open](UiSmokeState& s) {
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame()["state"].toInt()==4;},2000),"16QAM example did not lock");
+            const auto f=c.probeFrame();
+            require(f["mode"].toInt()==4 && near(f["offset"].toDouble(),73,.2) &&
+                near(f["baud"].toDouble(),4800,.01) && f["evm"].toDouble()<3,"Unexpected RRC fixture measurement");
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("qam-rrc.png")),
+                    "Missing 16QAM example view");
+            open(s,"ofdm-pilots");
+            invokeUi(uiObject(s,"signalToolPage22"),"clicked");
+            activateCombo(s,"ofdmSection",1);
+            uiObject(s,"ofdmPilots")->setProperty("text","-24,-8,8,24:-1");
+            activateCombo(s,"ofdmModulation",4);
+            return QJsonObject{{"baud",f["baud"].toDouble()},{"evm_pct",f["evm"].toDouble()},
+                {"offset_hz",f["offset"].toDouble()},{"symbols",f["count"].toInt()}};
+        });
+        add(1000,"recover the negative two-bin offset and exclude the nulls from 16QAM data",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame()["tracking"].toInt()==4;},2300),"Packaged pilot example failed");
+            c.holdInstrument(true);
+            const auto f=c.probeFrame();
+            QJsonObject result{{"integer",f["integer"].toInt()},{"total_hz",f["totalHz"].toDouble()},
+                {"fractional_hz",f["offset"].toDouble()},{"bins",f["dataCount"].toInt()},
+                {"evm_pct",f["evm"].toDouble()},{"symbols",f["symbols"].toInt()}};
+            if (f["useful"].toInt()!=256 || f["prefix"].toInt()!=32 || f["integer"].toInt()!=-2 ||
+                !near(f["totalHz"].toDouble(),-347,1.) || f["dataCount"].toInt()!=43 ||
+                !f.contains("evm") || f["evm"].toDouble()>=5 || c.ofdmCarrier(13).contains("evm"))
+                throw CheckFailure("Incorrect 16QAM OFDM example grid",result);
+            return result;
+        });
+        add(120,"capture the pilot controls and channel profile in English",[](UiSmokeState& s) {
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("pilot-grid.png")),
+                    "Missing OFDM example view");
+            s.controller->stop();
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-scf-focus")) {
+        auto temp=std::make_shared<QTemporaryDir>();
+        add(90,"open a 4800 Bd source between the coarse cycle-frequency rows",[temp](UiSmokeState& s) {
+            auto& c=*s.controller;
+            if (c.running()) c.stop();
+            c.setMuted(true);
+            std::mt19937 data(246);
+            std::vector<cf32> x(48000*6);
+            cf32 z{};
+            for (std::size_t i=0;i<x.size();++i) {
+                if (!(i%10)) z={(data()&1) ? .23f : -.23f,(data()&1) ? .23f : -.23f};
+                x[i]=z*cf32(std::polar(1.,kTwoPi*82.75*i/48000.));
+            }
+            const auto path=temp->filePath("off-grid.cf32");
+            writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(x.data()),x.size()*sizeof(cf32)));
+            require(c.loadRawFile(QUrl::fromLocalFile(path),48000,100e6,"cf32_le"),"Cannot load fine SCF fixture");
+            c.setActiveFrequency(100e6);
+            c.setActiveMode(c.demodModes().indexOf("NFM"));
+            c.setActiveBandwidth(10000);
+            c.start();
+            invokeUi(uiObject(s,"openSignalTools"),"triggered");
+            uiWindow(s,"signalToolsDialog")->resize(1220,1010);
+            invokeUi(uiObject(s,"signalToolPage22"),"clicked");
+            activateCombo(s,"ofdmSection",2);
+            return QJsonObject{};
+        });
+        add(850,"focus on 4800 Hz and check the slice and CSV origin",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            require(pumpUntil([&]{return c.probeFrame()["scf"].toMap()["bins"].toInt()==128;},2000),"Missing overview");
+            c.holdInstrument(true);
+            const auto end=c.probeFrame()["endSample"].toULongLong();
+            const double coarse=c.probeFrame()["scf"].toMap()["alphaStep"].toDouble();
+            activateCombo(s,"scfRange",3);
+            auto* focus=uiObject(s,"scfFocusHz");
+            focus->setProperty("value",4800);
+            invokeUi(focus,"valueModified");
+            require(pumpUntil([&]{return c.probeFrame()["scf"].toMap()["averages"].toInt()==256;},2500),
+                    "Missing focused estimate on held IQ");
+            const auto map=c.probeFrame()["scf"].toMap();
+            const auto point=c.inspectScf(64,64);
+            const auto column=c.scfSlice(64,true,true);
+            require(near(coarse,93.75,.001) && near(point["alpha"].toDouble(),4800.29296875,.00001) &&
+                column.size()==256 && near(column[128].toDouble(),point["alpha"].toDouble(),1.e-6) &&
+                point["msc"].toDouble()>.7 && end==c.probeFrame()["endSample"].toULongLong(),
+                "Focused alpha or MSC does not match the source");
+            const auto path=QDir(s.directory).filePath("focused.csv");
+            require(c.exportScf(QUrl::fromLocalFile(path)),"Cannot export focused SCF");
+            QFile csv(path);
+            require(csv.open(QFile::ReadOnly) && csv.readLine().contains("smoothing,frequency_bins") &&
+                near(csv.readLine().split(',').first().toDouble(),column[0].toDouble(),.0001),"CSV lost the focused origin");
+            activateCombo(s,"scfMetric",1);
+            activateCombo(s,"scfSlice",2);
+            return QJsonObject{{"end_sample",qint64(end)},{"coarse_hz",coarse},{"step_hz",map["alphaStep"].toDouble()},
+                {"alpha_hz",point["alpha"].toDouble()},{"msc",point["msc"].toDouble()},{"first_hz",column[0].toDouble()}};
+        });
+        add(180,"pin the central cycle peak on the rendered map",[](UiSmokeState& s) {
+            const auto result=captureScf(s,true);
+            auto* plot=qobject_cast<QQuickItem*>(uiObject(s,"scfHeatmap"));
+            clickPoint(plot,{plot->width()*64.5/128,plot->height()*63.5/128});
+            require(uiObject(s,"ofdmView")->property("pinned").toMap()["row"].toInt()==64,"Cursor did not pin the selected row");
+            return result;
+        });
+        add(120,"send the selected cycle frequency to the VSA and recover the carrier",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            const auto end=c.probeFrame()["endSample"].toULongLong();
+            auto* button=uiObject(s,"scfTryClock");
+            require(button->property("enabled").toBool(),"Selected clock is unavailable");
+            invokeUi(button,"clicked");
+            require(pumpUntil([&]{return c.probeFrame()["state"].toInt()==4;},2000),"VSA could not use the selected cyclic peak");
+            const auto v=c.probeFrame();
+            require(v["hold"].toBool() && v["endSample"].toULongLong()==end && v["samples"].toInt()==32768 &&
+                v["mode"].toInt()==2 && near(v["offset"].toDouble(),82.75,.2) &&
+                uiObject(s,"vectorBaud")->property("value").toInt()==4800,"VSA changed the capture or selected the wrong clock");
+            uiObject(s,"vectorBaud")->setProperty("value",0);
+            activateCombo(s,"vectorMode",9);
+            return QJsonObject{{"end_sample",qint64(end)},{"baud",v["baud"].toDouble()},
+                {"evm_pct",v["evm"].toDouble()},{"offset_hz",v["offset"].toDouble()}};
+        });
+        add(100,"report a missing OQPSK symbol rate instead of waiting for more IQ",[](UiSmokeState& s) {
+            const auto label=uiObject(s,"vectorState")->property("text").toString();
+            require(s.controller->probeFrame()["state"].toInt()==6 && label.contains("OQPSK"),"Incorrect VSA status");
+            s.controller->stop();
+            return QJsonObject{{"message",label}};
+        });
+        scheduleNext(state);return;
+    }
     if (QCoreApplication::arguments().contains("--verify-ofdm")) {
         auto temp=std::make_shared<QTemporaryDir>();
         add(90,"open a band-limited OFDM recording in the filtered IF",[temp](UiSmokeState& s) {
@@ -4359,9 +4589,10 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
                 std::fill_n(fft.input(),n,cf32{});
                 for (int k=-21;k<=21;++k) if (k && k!=13)
                     fft.input()[(n+k)%n]=cf32((data()&1) ? .02f : -.02f,(data()&1) ? .02f : -.02f);
+                for (int k:{-21,-7,7,21}) fft.input()[(n+k)%n]=(k==21 ? -1.f : 1.f)*.02f*std::sqrt(2.f);
                 const auto wave=fft.executePrepared();
                 for (int i=-prefix;i<n;++i)
-                    iq.push_back(std::conj(wave[(n+i)%n])*cf32(std::polar(1.,kTwoPi*42.5*iq.size()/48000.)));
+                    iq.push_back(std::conj(wave[(n+i)%n])*cf32(std::polar(1.,kTwoPi*(42.5+2*187.5)*iq.size()/48000.)));
             }
             const auto path=temp->filePath("ofdm.cf32");
             writeBytes(path,QByteArray::fromRawData(reinterpret_cast<const char*>(iq.data()),iq.size()*sizeof(cf32)));
@@ -4372,7 +4603,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             c.start();
             invokeUi(uiObject(s,"openSignalTools"),"triggered");
             auto* tool=uiWindow(s,"signalToolsDialog");
-            tool->resize(1100,885);
+            tool->resize(1100,974);
             invokeUi(uiObject(s,"signalToolPage22"),"clicked");
             return QJsonObject{};
         });
@@ -4399,13 +4630,58 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
                     "Incorrect CP, CFO or clock");
             c.holdInstrument(true);
             require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("ofdm.png")),"Missing OFDM plot");
+            activateCombo(s,"ofdmSection",1);
+            require(uiObject(s,"ofdmPilots")->setProperty("text","-21,-7,7,21:-1"),"Pilot input missing");
+            activateCombo(s,"ofdmModulation",2);
+            require(pumpUntil([&]{return c.probeFrame()["tracking"].toInt()==4;},2200),"Frozen pilot grid did not match");
+            auto tracked=c.probeFrame();
+            require(tracked["hold"].toBool() && tracked["integer"].toInt()==2 && near(tracked["totalHz"].toDouble(),417.5,2)
+                && tracked["dataCount"].toInt()==37 && c.ofdmCarrier(1).contains("evm")
+                && !c.ofdmCarrier(13).contains("evm") && c.ofdmCarrier(7)["kind"].toInt()==2,
+                "Incorrect integer CFO, null or pilot mask");
             const auto csv=QDir(s.directory).filePath("grid.csv");
             require(c.exportInstrument(QUrl::fromLocalFile(csv)),"Cannot export OFDM");
             QFile file(csv);
             require(file.open(QFile::ReadOnly) && file.readAll().contains("carrier,0,13,2437.5,"),"Missing grid coordinates");
-            c.stop();
             return QJsonObject{{"offset_hz",f["offset"].toDouble()},{"spacing_hz",f["spacing"].toDouble()},
+                {"integer_bins",tracked["integer"].toInt()},{"data_evm_pct",tracked["evm"].toDouble()},
                 {"correlation",f["correlation"].toDouble()},{"symbols",f["symbols"].toInt()}};
+        });
+        add(170,"inspect the selected carrier and switch to the SCF of the held window",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            require(uiWindow(s,"signalToolsDialog")->grabWindow().save(QDir(s.directory).filePath("subcarriers.png")),"Missing carrier view");
+            activateCombo(s,"ofdmSection",2);
+            const auto scf=c.probeFrame()["scf"].toMap();
+            require(scf["bins"].toInt()==128 && scf["frames"].toInt()==511 &&
+                c.inspectScf(64,0)["msc"].toDouble()>.999 && c.inspectScf(0,20).isEmpty(),"Invalid SCF axes");
+            const auto path=QDir(s.directory).filePath("surface.csv");
+            require(c.exportScf(QUrl::fromLocalFile(path)),"Could not export SCF");
+            return QJsonObject{{"frames",scf["frames"].toInt()},{"alpha_step",scf["alphaStep"].toDouble()},
+                               {"rbw_hz",scf["rbw"].toDouble()}};
+        });
+        add(180,"capture the two-dimensional density surface",[](UiSmokeState& s) {
+            const auto picture=captureScf(s,false);
+            activateCombo(s,"scfMetric",1);
+            activateCombo(s,"scfSlice",2);
+            auto& c=*s.controller;
+            const auto column=c.scfSlice(64,true,true),row=c.scfSlice(0,false,false);
+            require(column.size()==256 && row.size()==256 && column[1].toDouble()>.999 &&
+                    near(row[0].toDouble(),-24000.,.001) && c.scfSlice(128,true,true).isEmpty(),
+                    "SCF slice coordinates or null mask invalid");
+            return picture;
+        });
+        add(120,"carry the same 32768 complex IF samples to the VSA without reacquiring",[](UiSmokeState& s) {
+            auto& c=*s.controller;
+            const auto end=c.probeFrame()["endSample"].toULongLong();
+            const auto picture=captureScf(s,true);
+            invokeUi(uiObject(s,"signalToolPage20"),"clicked");
+            require(pumpUntil([&]{return c.probeFrame().contains("state");},1600),"Shared IF did not reach the VSA");
+            const auto f=c.probeFrame();
+            require(f["hold"].toBool() && end>0 && f["endSample"].toULongLong()==end &&
+                f["samples"].toInt()==32768 && f["state"].toInt()!=4,"VSA lost the held sample range or falsely locked");
+            s.controller->stop();
+            return QJsonObject{{"samples",f["samples"].toInt()},{"end_sample",qint64(end)},{"vsa_state",f["state"].toInt()},
+                               {"image",picture}};
         });
         scheduleNext(state);return;
     }
@@ -4577,6 +4853,10 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             auto& c=*s.controller;
             require(pumpUntil([&]{return c.probeFrame()["state"].toInt()==4;},2200),"No 8PSK lock");
             c.holdInstrument(true);
+            const auto frame=c.probeFrame();
+            require(frame.contains("iqGain") && frame.contains("iqSkew") && frame["trend"].toList().size()>=7*256,
+                    "Missing VSA diagnostics");
+            require(c.exportInstrument(QUrl::fromLocalFile(QDir(s.directory).filePath("vsa.csv"))),"Missing VSA timeline");
             const auto bits=c.probeFrame()["bits"].toString();
             require(bits.size()>3*300,"Short capture");
             auto known=bits.mid(3*27,3*(64+192));
@@ -4634,12 +4914,12 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             auto* t=uiWindow(s,"signalToolsDialog");
             require(t->isTopLevel() && !t->transientParent() && t->modality()==Qt::NonModal &&
                 !(t->flags()&Qt::FramelessWindowHint),"Signal window is embedded or modal");
-            t->resize(1070,775);
+            t->resize(1120,980);
             const auto position=t->position()+QPoint(17,22);
             t->setPosition(position);
             invokeUi(uiObject(s,"signalToolPage20"),"clicked");
             invokeUi(uiObject(s,"openSignalTools"),"triggered");
-            require(t->position()==position && t->size()==QSize(1070,775) && s.window->geometry()==original &&
+            require(t->position()==position && t->size()==QSize(1120,980) && s.window->geometry()==original &&
                 uiWindow(s,"signalToolsDialog")==t && t->property("page").toInt()==20,"Reopen lost the detached window");
             return QJsonObject{};
         });
@@ -4653,12 +4933,31 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             grab(s,"constellation");
             c.holdInstrument(true);
             require(c.exportInstrument(QUrl::fromLocalFile(QDir(s.directory).filePath("symbols.csv"))),"Missing symbol CSV");
+            const auto end=f.value("endSample").toULongLong();
+            invokeUi(uiObject(s,"signalToolPage22"),"clicked");
+            require(pumpUntil([&]{return c.probeFrame()["scf"].toMap().contains("bins");},1800),
+                    "VSA window did not reach the cyclic spectrum");
+            const auto ofdm=c.probeFrame();
+            require(end>0 && ofdm["endSample"].toULongLong()==end && ofdm["samples"].toInt()==16384 &&
+                    ofdm["hold"].toBool() && !ofdm["useful"].toInt(),"Changed IF range or false prefix lock on QPSK");
+            activateCombo(s,"ofdmSection",2);
+            return QJsonObject{{"baud",f.value("baud").toDouble()},{"evm",f.value("evm").toDouble()},
+                {"mer",f.value("mer").toDouble()},{"offset",f.value("offset").toDouble()},
+                {"samples",ofdm["samples"].toInt()},{"end_sample",qint64(end)}};
+        });
+        add(160,"check the rendered SCF of the QPSK window before changing layers",[](UiSmokeState& s){
+            const auto picture=captureScf(s,false);
+            activateCombo(s,"scfMetric",1);
+            activateCombo(s,"scfSlice",2);
+            return picture;
+        });
+        add(180,"compare the frozen MSC heatmap against the expected screen pixels",[](UiSmokeState& s){
+            const auto picture=captureScf(s,true);
             invokeUi(uiObject(s,"signalToolPage19"),"clicked");
             auto* offset=uiObject(s,"zoomOffset");
             offset->setProperty("value",15120);
             invokeUi(offset,"valueModified");
-            return QJsonObject{{"baud",f.value("baud").toDouble()},{"evm",f.value("evm").toDouble()},
-                {"mer",f.value("mer").toDouble()},{"offset",f.value("offset").toDouble()}};
+            return picture;
         });
         add(860,"inspect independent zoom window alongside the overview",[grab](UiSmokeState& s){
             auto& c=*s.controller;

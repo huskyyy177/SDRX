@@ -5,7 +5,7 @@ find_package(spdlog CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 add_executable(sdrx_iq
     tools/headless_iq.cpp src/core/SampleSource.cpp src/core/RecordingTimeline.cpp
-    src/core/SoapySource.cpp src/core/CoherentCapture.cpp src/dsp/Fir.cpp src/dsp/Simd.cpp src/dsp/Fft.cpp
+    src/core/SoapySource.cpp src/core/RxBuffers.cpp src/core/CoherentCapture.cpp src/dsp/Fir.cpp src/dsp/Simd.cpp src/dsp/Fft.cpp
     src/dsp/GpuFft.cpp src/dsp/StreamScalar.cpp src/dsp/DspUtil.cpp src/dsp/SpectrumEngine.cpp)
 target_include_directories(sdrx_iq PRIVATE src)
 target_compile_definitions(sdrx_iq PRIVATE SDRX_SCALAR_ONLY=1 SDRX_VERSION="${PROJECT_VERSION}")

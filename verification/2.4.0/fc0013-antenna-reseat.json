@@ -1,0 +1,234 @@
+{
+  "utc": "2026-12-25T10:48:29.438533+00:00",
+  "tuner": "FC0013",
+  "source": "librtlsdr direct",
+  "sample_rate": 2400000,
+  "recording": false,
+  "audio_output": false,
+  "measurements": [
+    {
+      "lo": 100490000,
+      "step": "initial",
+      "regs": {
+        "00": 163,
+        "01": 7,
+        "02": 27,
+        "03": 39,
+        "04": 210,
+        "05": 135,
+        "06": 170,
+        "07": 58,
+        "0d": 1,
+        "0e": 106,
+        "13": 22,
+        "14": 16,
+        "1d": 29
+      },
+      "adc_std": 9.642,
+      "peak_hz": 100800000,
+      "peak_power_dbfs": -33.13,
+      "peak_db": 20.01,
+      "max_excess100k_db": 1.21,
+      "best_pilot": {
+        "dial_hz": 100900000,
+        "rf_dbfs": -31.19,
+        "pilot_hz": 18986.67,
+        "pilot_min_margin_db": 4.46,
+        "deviation_peak_hz": 1344.9,
+        "candidate": false
+      }
+    },
+    {
+      "lo": 100490000,
+      "step": -99,
+      "regs": {
+        "00": 163,
+        "01": 7,
+        "02": 27,
+        "03": 39,
+        "04": 210,
+        "05": 135,
+        "06": 170,
+        "07": 58,
+        "0d": 9,
+        "0e": 106,
+        "13": 10,
+        "14": 2,
+        "1d": 29
+      },
+      "adc_std": 7.428,
+      "peak_hz": 100800000,
+      "peak_power_dbfs": -27.38,
+      "peak_db": 29.97,
+      "max_excess100k_db": 0.76,
+      "best_pilot": {
+        "dial_hz": 100800000,
+        "rf_dbfs": -25.17,
+        "pilot_hz": 18993.33,
+        "pilot_min_margin_db": 5.77,
+        "deviation_peak_hz": 113.8,
+        "candidate": false
+      }
+    },
+    {
+      "lo": 100490000,
+      "step": 197,
+      "regs": {
+        "00": 163,
+        "01": 7,
+        "02": 27,
+        "03": 39,
+        "04": 210,
+        "05": 135,
+        "06": 170,
+        "07": 58,
+        "0d": 9,
+        "0e": 106,
+        "13": 10,
+        "14": 16,
+        "1d": 29
+      },
+      "adc_std": 4.562,
+      "peak_hz": 100800000,
+      "peak_power_dbfs": -39.84,
+      "peak_db": 19.71,
+      "max_excess100k_db": 1.11,
+      "best_pilot": {
+        "dial_hz": 100700000,
+        "rf_dbfs": -37.15,
+        "pilot_hz": 18986.67,
+        "pilot_min_margin_db": 3.97,
+        "deviation_peak_hz": 1071.9,
+        "candidate": false
+      }
+    },
+    {
+      "lo": 88945000,
+      "step": 197,
+      "regs": {
+        "00": 163,
+        "01": 6,
+        "02": 24,
+        "03": 211,
+        "04": 233,
+        "05": 135,
+        "06": 162,
+        "07": 58,
+        "0d": 9,
+        "0e": 80,
+        "13": 10,
+        "14": 16,
+        "1d": 29
+      },
+      "adc_std": 4.32,
+      "peak_hz": 88140000,
+      "peak_power_dbfs": -52.88,
+      "peak_db": 6.91,
+      "max_excess100k_db": 1.18,
+      "best_pilot": {
+        "dial_hz": 88300000,
+        "rf_dbfs": -37.59,
+        "pilot_hz": 18986.67,
+        "pilot_min_margin_db": 4.17,
+        "deviation_peak_hz": 1202.7,
+        "candidate": false
+      }
+    },
+    {
+      "lo": 94325000,
+      "step": 197,
+      "regs": {
+        "00": 163,
+        "01": 2,
+        "02": 26,
+        "03": 206,
+        "04": 56,
+        "05": 135,
+        "06": 162,
+        "07": 58,
+        "0d": 9,
+        "0e": 73,
+        "13": 10,
+        "14": 16,
+        "1d": 29
+      },
+      "adc_std": 4.479,
+      "peak_hz": 95100000,
+      "peak_power_dbfs": -51.45,
+      "peak_db": 8.24,
+      "max_excess100k_db": 2.07,
+      "best_pilot": {
+        "dial_hz": 95000000,
+        "rf_dbfs": -34.98,
+        "pilot_hz": 19000.0,
+        "pilot_min_margin_db": 12.94,
+        "deviation_peak_hz": 2490.9,
+        "candidate": false
+      }
+    },
+    {
+      "lo": 97365000,
+      "step": 197,
+      "regs": {
+        "00": 163,
+        "01": 8,
+        "02": 26,
+        "03": 46,
+        "04": 238,
+        "05": 135,
+        "06": 170,
+        "07": 58,
+        "0d": 9,
+        "0e": 112,
+        "13": 10,
+        "14": 16,
+        "1d": 29
+      },
+      "adc_std": 4.458,
+      "peak_hz": 97500000,
+      "peak_power_dbfs": -52.95,
+      "peak_db": 6.54,
+      "max_excess100k_db": 1.03,
+      "best_pilot": {
+        "dial_hz": 97900000,
+        "rf_dbfs": -37.43,
+        "pilot_hz": 19000.0,
+        "pilot_min_margin_db": 4.59,
+        "deviation_peak_hz": 1376.3,
+        "candidate": false
+      }
+    },
+    {
+      "lo": 106435000,
+      "step": 197,
+      "regs": {
+        "00": 163,
+        "01": 5,
+        "02": 29,
+        "03": 194,
+        "04": 216,
+        "05": 135,
+        "06": 170,
+        "07": 58,
+        "0d": 9,
+        "0e": 95,
+        "13": 10,
+        "14": 16,
+        "1d": 29
+      },
+      "adc_std": 4.223,
+      "peak_hz": 105600000,
+      "peak_power_dbfs": -52.05,
+      "peak_db": 7.93,
+      "max_excess100k_db": 1.07,
+      "best_pilot": {
+        "dial_hz": 107100000,
+        "rf_dbfs": -37.73,
+        "pilot_hz": 19000.0,
+        "pilot_min_margin_db": 4.37,
+        "deviation_peak_hz": 1419.5,
+        "candidate": false
+      }
+    }
+  ]
+}

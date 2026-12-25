@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/AirspySettings.h"
+#include "core/RxBuffers.h"
 #include "core/SampleSource.h"
 #include "core/SoapyFrontendSettings.h"
 
@@ -38,6 +39,7 @@ struct SoapySourceSettings {
     double frequencyShift = 0.0;
     SoapyFrontendSettings frontend;
     AirspySettings airspy;
+    RxBufferSettings buffers;
 };
 
 struct SoapyRetune {
@@ -70,6 +72,8 @@ struct SoapyCapabilities {
     std::string driverKey;
     std::string hardwareKey;
     std::string calibrationId;
+    std::string bufferProfile;
+    RxBuffers buffers;
     std::vector<std::string> antennas;
     std::vector<SoapyGainStage> gainStages;
     std::vector<double> bandwidths;
@@ -103,7 +107,7 @@ struct SoapyCapabilities {
 // never substitutes generated samples when a device or driver is unavailable.
 class SoapySource final : public ISampleSource {
 public:
-    explicit SoapySource(SoapySourceSettings settings = {});
+    explicit SoapySource(SoapySourceSettings settings = {}, const RxBufferProfiles* profiles = nullptr);
     ~SoapySource() override;
 
     SoapySource(const SoapySource&) = delete;
