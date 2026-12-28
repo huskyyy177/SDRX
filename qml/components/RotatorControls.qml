@@ -45,22 +45,25 @@ ColumnLayout {
         }
     }
     Text {
-        Layout.fillWidth: true; color: Theme.textMuted; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize
+        Layout.fillWidth: true; wrapMode:Text.Wrap; color: Theme.textMuted; font.family: Theme.fontSans; font.pixelSize: Theme.smallSize
         text: app.rotator.status + (app.rotator.ready ? qsTranslate("SDRX", "    方位 ") + app.rotator.azimuth.toFixed(1) + qsTranslate("SDRX", "°    仰角 ") + app.rotator.elevation.toFixed(1) + "°" : "")
     }
     RowLayout {
         Layout.fillWidth: true
-        SelectField { id: source; objectName: "rotatorTargetChoice"; model: [qsTranslate("SDRX", "手动角度"), qsTranslate("SDRX", "卫星"), qsTranslate("SDRX", "天体"), qsTranslate("SDRX", "选中的 ADS-B 飞机")]; enabled: !follow.running }
+        SelectField { id: source; Layout.fillWidth:true; objectName: "rotatorTargetChoice"; model: [qsTranslate("SDRX", "手动角度"), qsTranslate("SDRX", "卫星"), qsTranslate("SDRX", "天体"), qsTranslate("SDRX", "选中的 ADS-B 飞机")]; enabled: !follow.running }
         InputField { id: az; visible: source.currentIndex===0; placeholderText: qsTranslate("SDRX", "方位 °"); Layout.preferredWidth: 80; Accessible.name: qsTranslate("SDRX", "指令方位角") }
         InputField { id: el; visible: source.currentIndex===0; placeholderText: qsTranslate("SDRX", "仰角 °"); Layout.preferredWidth: 80; Accessible.name: qsTranslate("SDRX", "指令仰角") }
+    }
+    RowLayout {
+        Layout.fillWidth:true
         FlatButton { compact: true; label: source.currentIndex===0 ? qsTranslate("SDRX", "转向") : qsTranslate("SDRX", "开始跟踪")
-            enabled: app.rotator.ready && !follow.running && (source.currentIndex!==3 || !!panel.aircraftAngles()) && (source.currentIndex!==0 || (az.text.length>0 && el.text.length>0 && Number(az.text)>=0 && Number(az.text)<=360 && Number(el.text)>=0 && Number(el.text)<=180))
+            enabled: !app.geo.automated && app.rotator.ready && !follow.running && (source.currentIndex!==3 || !!panel.aircraftAngles()) && (source.currentIndex!==0 || (az.text.length>0 && el.text.length>0 && Number(az.text)>=0 && Number(az.text)<=360 && Number(el.text)>=0 && Number(el.text)<=180))
             onClicked: {
                 if (source.currentIndex===0) app.rotator.point(Number(az.text),Number(el.text))
                 else { panel.lastAz=NaN; panel.lastEl=NaN; panel.aircraftUid=panel.aircraft ? panel.aircraft.uid : ""; follow.start() }
             }
         }
-        FlatButton { compact: true; label: qsTranslate("SDRX", "停止转动"); enabled: app.rotator.ready; onClicked: { follow.stop(); app.rotator.stopMotion() } }
+        FlatButton { compact: true; label: qsTranslate("SDRX", "停止转动"); enabled: app.rotator.ready; onClicked: { follow.stop(); app.geo.stopRotor() } }
     }
     Timer {
         id: follow; interval: 1000; repeat: true; triggeredOnStart: true
@@ -80,5 +83,6 @@ ColumnLayout {
             panel.lastAz=azimuth; panel.lastEl=target.el
         }
     }
+    Connections { target:app.geo; function onJobsChanged(){if(app.geo.automated && follow.running){ follow.stop(); app.rotator.stopMotion() }} }
     Connections { target: app.rotator; function onChanged() { if (!app.rotator.ready) follow.stop() } }
 }

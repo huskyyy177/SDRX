@@ -51,7 +51,7 @@ std::optional<Message> AircraftReceiver::decode(std::span<const std::uint8_t> f,
     }
     const auto type=field(f,32,5);
     char hex[8]; std::snprintf(hex,sizeof(hex),"%06X",address);
-    Message m; m.station = hex; m.text = std::string("ICAO ") + hex;
+    Message m; m.raw.assign(f.begin(),f.end()); m.station = hex; m.text = std::string("ICAO ") + hex;
     if (!planes_.contains(address) && planes_.size() >= 256) {
         auto oldest = std::min_element(planes_.begin(), planes_.end(), [](const auto& a, const auto& b) {
             return a.second.last < b.second.last;
@@ -184,7 +184,16 @@ void AircraftReceiver::feed(std::span<const cf32> iq, double rate, const Report&
             const unsigned bits=p[16]>p[17] ? 112 : 56;
             const unsigned length=16+2*bits;
             if (pos+length>envelope_.size()) break;
-            for (unsigned i=0;i<bits;++i) frame[i/8] |= (p[16+2*i]>p[17+2*i]) << (7-i%8);
+            // A preamble followed by consistently opposed half-bit energies
+            // is stronger evidence for pulse-position modulation than crest
+            // factor alone. Keep this count independent of frame acceptance.
+            unsigned opposed=0;
+            for (unsigned i=0;i<bits;++i) {
+                const float a=p[16+2*i],b=p[17+2*i];
+                frame[i/8] |= (a>b) << (7-i%8);
+                opposed+=std::max(a,b)>std::max({3*quiet,.15f*pulse,3*std::min(a,b)});
+            }
+            if (4*opposed>=3*bits) ++pulseTrains_;
             if (auto message=decode(std::span(frame).first(bits/8),(consumed_+pos)/2e6)) {
                 report(std::move(*message)); pos+=length; continue;
             }

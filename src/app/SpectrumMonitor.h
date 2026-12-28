@@ -29,6 +29,7 @@ public:
     ~SpectrumMonitor() override;
     void observe(const SpectrumFrame& frame);
     bool enabled() const {return enabled_.load(std::memory_order_relaxed);}
+    QString session() const {return session_;}
     bool busy() const {return pending_;}
     int page() const {return int(previous_.size())+1;}
     bool more() const {return more_;}
@@ -42,6 +43,7 @@ public:
     Q_INVOKABLE bool searchUtc(double centerHz,double spanHz,const QString& from,const QString& until);
     Q_INVOKABLE void navigate(bool older);
     Q_INVOKABLE bool exportCsv(const QUrl& path) const;
+    Q_INVOKABLE QVariantMap observation(const QString& eventKey) const;
 signals:
     void changed();
     void historyChanged();

@@ -48,20 +48,28 @@ jobs:
       - uses: lukka/run-vcpkg@v11
         with:
           vcpkgJsonGlob: vcpkg.json
-      - name: Restore optional drivers and codecs from the matching distribution
+      - name: Restore optional Windows drivers and codecs
         if: matrix.profile == 'full'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $version = [regex]::Match((Get-Content -Raw CMakeLists.txt), 'project\(SDRX VERSION ([\d.]+)').Groups[1].Value
-          $base = "SDRX-$version-x64-portable"
-          gh release download "v$version" --repo huskyyy177/SDRX --pattern "$base.zip" --dir "$env:RUNNER_TEMP"
-          if ($LASTEXITCODE) { throw "Runtime for $version is unavailable" }
+          $inputs = $version
+          if ($version -eq '2.5.0') {
+            # This commit may precede the release. Only the ABI-compatible
+            # driver/codec inputs are shared. Always compile SDRX from HEAD.
+            $assets = gh api repos/huskyyy177/SDRX/releases --jq '.[].assets[].name'
+            if ($LASTEXITCODE) { throw "Cannot list release inputs" }
+            if ($assets -notcontains "SDRX-$version-x64-portable.zip") { $inputs = '2.4.0' }
+          }
+          $base = "SDRX-$inputs-x64-portable"
+          gh release download "v$inputs" --repo huskyyy177/SDRX --pattern "$base.zip" --dir "$env:RUNNER_TEMP"
+          if ($LASTEXITCODE) { throw "Optional inputs for $inputs are unavailable" }
           Expand-Archive -LiteralPath "$env:RUNNER_TEMP/$base.zip" -DestinationPath "$env:RUNNER_TEMP/runtime"
           $exe = @(Get-ChildItem -Path "$env:RUNNER_TEMP/runtime" -Filter sdrx.exe -File -Recurse)
           if ($exe.Count -ne 1) { throw "Expected one portable runtime" }
-          ./tools/restore_release_inputs.ps1 -RuntimeDir $exe[0].DirectoryName
+          ./tools/restore_release_inputs.ps1 -RuntimeDir $exe[0].DirectoryName -CompatibleCodecs:($inputs -ne $version)
       - name: Configure
         shell: pwsh
         run: |

@@ -7,6 +7,7 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QDir>
+#include <QLockFile>
 #include <map>
 
 namespace sdrx {
@@ -14,6 +15,7 @@ namespace sdrx {
 // declaration order keeps the QML context and controller alive during teardown.
 class ReceiverWindows : public QObject {
     struct Session {
+        std::unique_ptr<QLockFile> lock;
         std::unique_ptr<AppController> receiver;
         std::unique_ptr<QQmlContext> context;
         std::unique_ptr<QQuickWindow> window;
@@ -38,6 +40,11 @@ private:
         if (slot > 8) { emit origin.errorOccurred(uiText("已打开 RX1–RX8（含主窗口），请先关闭一个接收窗口")); return; }
         const auto profile = QDir(profiles_).filePath(QStringLiteral("receivers/RX%1").arg(slot));
         auto session = std::make_unique<Session>();
+        session->lock=std::make_unique<QLockFile>(QDir(profile).filePath("receiver.lock"));
+        session->lock->setStaleLockTime(0);
+        if (!QDir().mkpath(profile) || !session->lock->tryLock()) {
+            emit origin.errorOccurred(uiText("此接收窗口的配置目录正在使用或不可写")); return;
+        }
         session->receiver = std::make_unique<AppController>(profile, QDir(profile).filePath("logs"));
         auto* receiver = session->receiver.get();
         receiver->setSetting("display.language", main_.uiLanguage());

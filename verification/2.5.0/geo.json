@@ -1,0 +1,110 @@
+{
+  "platform": "Windows x64, Release",
+  "input": "Synthetic fixtures and built-in demo, no RF hardware",
+  "results": [
+    {
+      "group": "geo-offscreen",
+      "passed": true,
+      "unexpected_errors": 0,
+      "checks": [
+        {
+          "name": "open Geo Explorer and the offline SGP4 example",
+          "passed": true
+        },
+        {
+          "name": "render globe with ground track and spectrum",
+          "passed": true
+        },
+        {
+          "name": "check week forecast, conflicting jobs and IQ start",
+          "passed": true
+        },
+        {
+          "name": "add georeferenced sample during real demo IQ capture",
+          "passed": true
+        },
+        {
+          "name": "open locally recorded IQ and seek past measurement",
+          "passed": true
+        },
+        {
+          "name": "reconstruct target from capture time",
+          "passed": true
+        },
+        {
+          "name": "rewind removes future positions",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "group": "geo-reception",
+      "passed": true,
+      "unexpected_errors": 0,
+      "checks": [
+        {
+          "name": "decode independent AIS static reports and APRS telemetry",
+          "passed": true
+        },
+        {
+          "name": "execute a short scheduled reception in an isolated demo profile",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "group": "geo-migration",
+      "passed": true,
+      "unexpected_errors": 0,
+      "checks": [
+        {
+          "name": "index a portable track with an isolated archive and move it with IQ",
+          "passed": true
+        },
+        {
+          "name": "render portable airborne trail, then generate a timestamp-free APRS input",
+          "passed": true
+        },
+        {
+          "name": "decode a position using the relative sample clock",
+          "passed": true
+        },
+        {
+          "name": "correlate decoder, raw packet and map without a UTC anchor",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "group": "geo-layout-render",
+      "passed": true,
+      "unexpected_errors": 0,
+      "checks": [
+        {
+          "name": "load local radio and maritime features on a compact main window",
+          "passed": true
+        },
+        {
+          "name": "check spectrum association, feature pages, and local station persistence",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "group": "geo-satellite-form",
+      "passed": true,
+      "unexpected_errors": 0,
+      "checks": [
+        {
+          "name": "check compact orbital controls and manual TLE catalog selection",
+          "passed": true
+        },
+        {
+          "name": "check both edges of satellite form and rotator settings",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "check_count": 17
+}

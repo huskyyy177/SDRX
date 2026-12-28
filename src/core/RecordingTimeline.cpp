@@ -104,7 +104,7 @@ RfBlockState advanceRf(RfBlockState rf,std::uint64_t frames,double rate) {
         if (frames>std::numeric_limits<std::uint64_t>::max()-*rf.sourceIndex) rf.sourceIndex.reset();
         else *rf.sourceIndex+=frames;
     }
-    for (auto clock:{&rf.deviceTimeNs,&rf.captureUtcNs}) if (*clock) {
+    for (auto clock:{&rf.deviceTimeNs,&rf.captureUtcNs,&rf.playbackNs}) if (*clock) {
         const auto ns=double(frames)*1.e9/rate;
         if (!(ns>=0 && ns<9.22e18) || **clock>std::numeric_limits<std::int64_t>::max()-std::llround(ns))
             clock->reset();

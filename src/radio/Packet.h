@@ -14,7 +14,13 @@ namespace sdrx::radio {
 using Bytes = std::vector<std::uint8_t>;
 struct TrafficInfo {
     std::string call;
+    std::optional<unsigned> shipType;
     std::optional<double> altitudeFt, speedKt, course, climbFpm;
+};
+struct AprsTelemetry {
+    std::string sequence;
+    std::array<unsigned,5> analog{};
+    std::string digital;
 };
 struct Message {
     std::string text, station;
@@ -23,6 +29,8 @@ struct Message {
     TrafficInfo traffic;
     std::optional<std::int64_t> receptionMs; // from start of the contiguous decoder stream
     std::optional<int> audioOffsetHz; // FT8 offset from the dial frequency.
+    std::vector<std::uint8_t> raw;
+    std::optional<AprsTelemetry> telemetry;
 };
 using Report = std::function<void(Message)>;
 

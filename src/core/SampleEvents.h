@@ -67,5 +67,7 @@ struct RfBlockState {
     // UTC and device clocks have independent epochs. Either may be absent.
     std::optional<std::int64_t> captureUtcNs{};
     bool estimatedUtc=false,estimatedTuning=false;
+    // Position in the current input file, distinct from a recording's UTC.
+    std::optional<std::int64_t> playbackNs{};
 };
 } // namespace sdrx

@@ -7,6 +7,12 @@ ColumnLayout {
     id: chart
     objectName: "stationMap"
     property bool docked: false
+    property bool explorer:false
+    property bool footprint:true
+    property var propagation:[]
+    onPropagationChanged:repaint()
+    onFootprintChanged:repaint()
+    signal markerPicked(var marker)
     property Flickable scrollViewport
     signal exampleRequested()
     property double exampleEpoch: 0
@@ -107,6 +113,9 @@ ColumnLayout {
         {key:"adsb", label:qsTranslate("SDRX", "飞机"), color:"#ffce75"}, {key:"ais", label:qsTranslate("SDRX", "船舶"), color:"#6ed4fc"},
         {key:"ax25", label:"APRS", color:"#8fe1a1"}, {key:"rs41", label:qsTranslate("SDRX", "探空"), color:"#efabdc"}, {key:"droneburst", label:qsTranslate("SDRX", "无人机"), color:"#f5ad89"},
         {key:"vor", label:"VOR", color:"#d4b8ff"}, {key:"sat", label:qsTranslate("SDRX", "卫星"), color:"#ff9573"},
+        {key:"airport",label:"机场",color:"#86ddff"},
+        {key:"port",label:"港口",color:"#54d6e9"},{key:"route",label:"航道",color:"#fd9e67"},
+        {key:"station",label:"电台",color:"#f1d777"},{key:"sample",label:"场强",color:"#abdf8c"},
         {key:"beacon", label:qsTranslate("SDRX", "信标"), color:"#eff080"},
         {key:"tdoa", label:qsTranslate("SDRX", "时差交点"), color:"#54d6e9"}, {key:"site", label:qsTranslate("SDRX", "观测站"), color:"#e3edf5"}]
     readonly property var shown: markers.concat(earth.beacons,searchPin ? [searchPin] : []).filter(m => m && isFinite(m.lat) && isFinite(m.lon) && Math.abs(m.lat)<=90 && Math.abs(m.lon)<=180 && !hiddenKinds.includes(m.kind))
@@ -167,6 +176,7 @@ ColumnLayout {
         const result=[]
         if (m.altFt !== undefined) result.push(Math.round(m.altFt) + " ft")
         else if (m.altKm !== undefined) result.push(Number(m.altKm).toFixed(1) + " km")
+        if (m.shipType !== undefined) result.push("船型 "+m.shipType)
         if (m.speedKt !== undefined) result.push(Number(m.speedKt).toFixed(1) + " kn")
         if (m.course !== undefined) result.push(qsTranslate("SDRX", "航迹 ") + Math.round(m.course) + "°")
         if (m.climbFpm !== undefined) result.push(Math.round(m.climbFpm) + " ft/min")
@@ -180,6 +190,7 @@ ColumnLayout {
         }
         if (nearest!==selectedUid) following=false
         selectedUid=nearest
+        if(selected) markerPicked(selected)
     }
     RowLayout {
         Layout.fillWidth:true
@@ -235,6 +246,8 @@ ColumnLayout {
     Item {
         id: mapFrame
         Layout.fillWidth: true
+        Layout.fillHeight:chart.explorer
+        Layout.minimumHeight:chart.explorer ? 120 : implicitHeight
         implicitHeight: Math.max(235, Math.min(chart.docked ? 600 : 420, chart.width * 0.62))
         clip: true
         EarthSurface {
@@ -287,7 +300,18 @@ ColumnLayout {
                 }
                 if (!chart.hiddenKinds.includes("tdoa"))
                     for (const [i,curve] of chart.delayCurves.entries()) line(curve,i ? "#fd9e67" : "#51a5ee",false,false)
+                line(chart.propagation,"#fd9e67",false,true)
                 for (const m of chart.shown) {
+                    if (chart.footprint && m.kind==="sat" && m.altKm>0)
+                        line(app.geo.coverage(m.lat,m.lon,m.altKm),"#ff9b60",false,true)
+                    if(m.kind==="sample") {
+                        const p=chart.locate(m)
+                        if(p.z>=0) {
+                            ctx.save();ctx.globalAlpha=.42
+                            ctx.fillStyle=m.dbfs>-45?"#ff765a":m.dbfs>-75?"#eeca56":"#459cf0"
+                            ctx.beginPath();ctx.arc(p.x,p.y,15,0,Math.PI*2);ctx.fill();ctx.restore()
+                        }
+                    }
                     if (chart.trails) line(m.trail,chart.useRelief && !chart.globe ? "#365d8b" : colors[m.kind],chart.globe,false)
                     if (m.kind==="vor" && isFinite(m.bearing)) line(chart.radialFrom(m),"#865b9e",false,false)
                     if (chart.globe && chart.heightKm(m)>0) {
@@ -443,6 +467,7 @@ ColumnLayout {
     Text { visible:!!chart.details.text || !!chart.details.status; Layout.fillWidth:true; wrapMode:Text.Wrap; textFormat:Text.PlainText; color:Theme.textMuted; text:[chart.details.text,chart.details.source,chart.details.utc,chart.details.status].filter(Boolean).join(" · ") }
     Text {
         objectName: "mapSummary"
+        visible:!chart.explorer
         Layout.fillWidth:true; wrapMode:Text.Wrap; textFormat:Text.PlainText; color:chart.selected ? Theme.text : Theme.textMuted; font.pixelSize:Theme.smallSize
         text:chart.skyMode ? (sky.selected ? sky.selected.id+qsTranslate("SDRX", "   ·   方位 ")+sky.selected.az.toFixed(1)+qsTranslate("SDRX", "°   仰角 ")+sky.selected.el.toFixed(1)+"°" : qsTranslate("SDRX", "地平线以上  ")+sky.aboveHorizon.map(b=>b.id).join("、")) : chart.selected ? [chart.selected.id,chart.selected.call,chart.selected.source,chart.trafficText(chart.selected), Number(chart.selected.lat).toFixed(5)+"°, "+Number(chart.selected.lon).toFixed(5)+"°",chart.selected.time?new Date(chart.selected.time).toISOString().slice(11,19)+" UTC":"",chart.rangeFromSite(chart.selected),chart.selected.detail].filter(Boolean).join("  ·  ")
                             : qsTranslate("SDRX", "%1 个目标 · Natural Earth").arg(chart.shown.length)
@@ -450,7 +475,7 @@ ColumnLayout {
     Text { visible:!chart.skyMode && earth.streets && !!earth.streetError; text:earth.streetError; color:Theme.warning; font.pixelSize:Theme.smallSize; Layout.fillWidth:true; wrapMode:Text.Wrap }
     Text { visible:!chart.skyMode && !earth.streets && chart.hasTiles; Layout.fillWidth:true; wrapMode:Text.Wrap; textFormat:Text.PlainText; color:Theme.textMuted; font.pixelSize:Theme.smallSize; text:earth.tileCredit }
     ColumnLayout {
-        visible:!chart.skyMode && chart.shown.length>0; spacing:1; Layout.fillWidth:true
+        visible:!chart.explorer && !chart.skyMode && chart.shown.length>0; spacing:1; Layout.fillWidth:true
         readonly property bool wide:width>410*Theme.uiScale
         id:trafficTable
         component Cell: Text {

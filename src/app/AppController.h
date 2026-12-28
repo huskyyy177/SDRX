@@ -40,6 +40,8 @@
 #include <vector>
 
 namespace sdrx {
+class GeoService;
+class McpServer;
 class SpectrumItem;
 class AudioAnalyzerModel;
 class SpectrumMonitor;
@@ -209,6 +211,8 @@ class AppController : public QObject {
     Q_PROPERTY(QVariantMap audioEffect READ audioEffect NOTIFY audioEffectChanged)
     Q_PROPERTY(QVariantMap packetTrial READ packetTrial NOTIFY packetTrialChanged)
     Q_PROPERTY(QVariantMap passTracking READ passTracking NOTIFY passTrackingChanged)
+    Q_PROPERTY(QObject* geo READ geo CONSTANT)
+    Q_PROPERTY(QObject* mcp READ mcp CONSTANT)
     Q_PROPERTY(QObject* aprsNetwork READ aprsNetwork CONSTANT)
     Q_PROPERTY(QObject* shuttle READ shuttle CONSTANT)
     Q_PROPERTY(QObject* instruments READ instruments CONSTANT)
@@ -236,7 +240,8 @@ class AppController : public QObject {
     Q_PROPERTY(QString configWarning READ configWarning NOTIFY localizedModelsChanged)
 
 public:
-    AppController(QString configDirectory, QString logDirectory, QObject* parent = nullptr, bool enableAudio = true);
+    AppController(QString configDirectory, QString logDirectory, QObject* parent = nullptr, bool enableAudio = true,
+                  bool inspectOnly = false);
     ~AppController() override;
     QString appName() const { return QStringLiteral("SDRX"); }
     QString version() const;
@@ -455,6 +460,8 @@ public:
     Q_INVOKABLE void stopPassTracking();
     QObject* rotator() const;
     QObject* shuttle() const;
+    QObject* geo() const;
+    QObject* mcp() const;
     QObject* aprsNetwork() const;
     QObject* instruments() const;
     QVariantList rxModules() const;
@@ -747,6 +754,7 @@ private:
     void dailyTick();
     void dailyTickAt(qint64 ms);
     std::string recordingSourceKey() const;
+    QString missionSourceIdentity() const;
     QVariantList recordingJobs() const;
     QString scheduleOverlap() const;
     void finishDaily(const QString& message, const char* state="cancelled");
@@ -946,6 +954,7 @@ private:
     AorIqCapabilities aorCapabilities_;
     QString frontendDetail_;
     bool enableAudio_ = true;
+    bool inspectOnly_ = false;
     bool running_ = false, audioOk_ = false, diagnosticsActive_ = false;
     bool waterfallPaused_ = false, scanning_ = false;
     int scanIndex_ = -1;
@@ -980,6 +989,10 @@ private:
     QProcess sharpPanel_;
     QString sharpStatus_;
     std::unique_ptr<radio::Rotator> rotator_;
+    friend class GeoService;
+    friend class McpServer;
+    McpServer* mcp_=nullptr;
+    GeoService* geo_=nullptr;
     radio::AprsNetwork* aprsNetwork_ = nullptr;
     ShuttleDial* shuttle_ = nullptr;
     StationInstruments* instruments_ = nullptr;

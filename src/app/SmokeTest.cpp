@@ -1,3 +1,8 @@
+#include "app/GeoService.h"
+#include "app/McpServer.h"
+#include <QProcess>
+#include <QXmlStreamReader>
+#include "geo/OrbitCatalog.h"
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QBuffer>
@@ -850,6 +855,152 @@ void streamRtlDemo(QTcpSocket* peer) {
         if (count > 0) peer->write(bytes.constData(), 2 * count);
     });
     timer->start(33);
+}
+
+// Stream a deterministic, receive-only 250 kSa/s fixture over loopback.
+// The packet generator writes memory only. No transmitter or antenna opens.
+void streamMissionFixture(QTcpSocket* peer,bool image,bool delayed,AppController* oneShot=nullptr) {
+    constexpr int fs=250000;
+    auto* timer=new QTimer(peer);
+    timer->setTimerType(Qt::PreciseTimer);
+    QObject::connect(peer,&QTcpSocket::disconnected,timer,&QTimer::stop);
+    radio::TxChannel channel;
+    channel.mode=radio::TxMode::Packet;channel.source="LAB-7";channel.offset=25000;
+    channel.text="!4903.50N/07201.75W-LOCAL";
+    auto packet=image ? nullptr : std::make_shared<radio::TxMixer>(std::span(&channel,1),fs);
+    peer->write(rtlHeader());
+    QObject::connect(timer,&QTimer::timeout,peer,[peer,packet,delayed,oneShot,index=0,phase=.0]() mutable {
+        if (peer->state()!=QAbstractSocket::ConnectedState || peer->bytesToWrite()>65536) return;
+        std::array<cf32,5000> iq;
+        if (oneShot) {
+            // Exactly one short packet ends before the live decoder mounts.
+            if (oneShot->recordingIq()) ++index;
+            if (index>=4 && index<30) packet->read(iq);
+            else iq.fill({});
+        } else if (delayed && index<2*fs) {
+            // Carrier only for the first two seconds. The first observation
+            // has no valid protocol. A later snapshot should acquire AX.25.
+            for (auto& s:iq) s=cf32(std::polar(.65,kTwoPi*25000*(index++%fs)/fs));
+        } else if (packet) packet->read(iq);
+        else for (auto& s:iq) {
+            const int column=(index*4160LL/fs)%2080;
+            const double pattern=column>=4 && column<32 ? (column%4<2 ? 1. : .03) :
+                .20+.61*(column%1040)/1040.+.08*std::sin(kTwoPi*column/83);
+            const auto audio=pattern*std::sin(kTwoPi*2400*index/fs);
+            phase=std::remainder(phase+kTwoPi*(25000+13000*audio)/fs,kTwoPi);
+            s=cf32(std::polar(.8,phase));++index;
+        }
+        QByteArray bytes(2*iq.size(),Qt::Uninitialized);
+        for (int i=0;i<int(iq.size());++i) {
+            bytes[i*2]=char(std::clamp(std::lround(iq[i].real()*128.+127.5),0L,255L));
+            bytes[i*2+1]=char(std::clamp(std::lround(iq[i].imag()*128.+127.5),0L,255L));
+        }
+        peer->write(bytes);
+    });
+    timer->start(20);
+}
+
+QJsonObject receiveMissionFixture(const QString& directory,bool image,bool delayed) {
+    QTcpServer server;
+    require(server.listen(QHostAddress::LocalHost),"Cannot open a local receiver fixture");
+    QObject::connect(&server,&QTcpServer::newConnection,&server,[&] {
+        streamMissionFixture(server.nextPendingConnection(),image,delayed);
+    });
+    QTemporaryDir dir;
+    require(dir.isValid(),"Isolated profile is unavailable");
+    AppConfig config;
+    config.source.type="rtl_tcp";
+    config.source.rtlTcp={"127.0.0.1",server.serverPort(),250000,0,0,true};
+    config.source.center_frequency=image ? 137075000 : 144775000;
+    config.demod.offset_hz=25000;
+    if (delayed) {
+        config.recording.segment_mb=1;
+        config.recording.sigmf=true;
+    }
+    config.recording_directory=QDir(directory).absoluteFilePath("observations").toStdString();
+    config.audio.muted=true;
+    std::string err;
+    config.save(std::filesystem::path(dir.filePath("config.toml").toStdWString()),&err);
+    const auto hz=config.source.center_frequency+25000;
+    if (image) {
+        const auto utc=QDateTime::currentDateTimeUtc();
+        const auto t=utc.toMSecsSinceEpoch();
+        const auto tle=QString("OMM,LAB,2026-001A,%1,15.5,0.0005,51.64,55,100,0,0,U,12346,1,1,0.0001,0,0").arg(utc.toString("yyyy-MM-ddTHH:mm:ss.zzz"));
+        const auto p=radio::satellitePosition(tle,0,0,hz,utc,false);
+        require(p.contains("lat"),"Generated orbit unavailable");
+        QSettings settings(dir.filePath("geo.ini"),QSettings::IniFormat);
+        settings.setValue("jobs",QVariantList{QVariantMap{{"start",t+100},{"end",t+6500},{"mode","NFM"},
+            {"source","rtl_tcp"},{"lat",p["lat"]},{"lon",p["lon"]},{"hz",hz},{"kind","sat"},{"decoder","auto"},
+            {"tle",tle},{"audio",false},{"name","Synthetic APT"}}});
+        settings.sync();
+    }
+    AppController c(dir.path(),logsFor(dir.path()),nullptr,false);
+    auto* g=static_cast<GeoService*>(c.geo());
+    bool notified=false;
+    QObject::connect(g,&GeoService::aptReady,&c,[&](QUrl path,QString orbit,QString start){
+        notified=path.isLocalFile() && !orbit.isEmpty() && start.endsWith("Z");
+    });
+    if (!image) require(g->plan({{"id",delayed ? "<APRS> & LAB-7" : "APRS"},{"hz",hz}},0,delayed ? 9 : 5,"NFM","auto",false,15000),g->status());
+    require(pumpUntil([&]{return !g->reports().isEmpty();},15500),"No mission report: "+g->status());
+    const auto job=g->report(g->reports().first().toMap()["id"].toString());
+    const auto evidence=job["decode"].toMap();
+    const auto detail=" · "+job["result"].toString()+" · "+job["report"].toString();
+    require(job["state"]=="completed" && job["mounted"]==(image ? "apt" : "ax25"),"Unexpected auto decision"+detail);
+    require(!c.running() && !g->automated() && !c.recordingIq(),"Receiver did not release"+detail);
+    if (image) {
+        const auto layers=job["registered"].toList();
+        const QImage scan(job["image"].toString());
+        require(notified && scan.width()==2080 && scan.height()>=3 && layers.size()==2 &&
+                !evidence["validated"].toBool() && evidence["state"]=="image-lines","Missing APT image or registration"+detail);
+        int channel=0;
+        for (const auto& layer:layers) {
+            QXmlStreamReader xml(readBytes(layer.toString()));
+            int points=0;bool offset=false;
+            while (!xml.atEnd()) {
+                xml.readNext();
+                if (!xml.isStartElement()) continue;
+                if (xml.name()==QLatin1String("GCP")) ++points;
+                if (xml.name()==QLatin1String("SrcRect"))
+                    offset=xml.attributes().value("xOff").toInt()==86+1040*channel && xml.attributes().value("xSize").toInt()==909;
+            }
+            require(!xml.hasError() && points>=18 && offset,"Invalid georeferenced APT channel"+detail);
+            ++channel;
+        }
+    } else {
+        const auto rows=QJsonDocument::fromJson(readBytes(job["telemetry"].toString())).array();
+        require(evidence["validated"].toBool() && job["identities"].toStringList().contains("LAB-7") &&
+                !rows.isEmpty() && rows.first().toObject()["mission"].toString()==job["id"].toString() &&
+                QFileInfo(job["track"].toString()).size()>80,"No validated APRS position"+detail);
+        if (delayed) {
+            const auto id=job["id"].toString();
+            const auto observations=job["observationsLog"].toList();
+            require(observations.size()>=2 && observations.front().toMap()["decoder"].toString().isEmpty() &&
+                    observations.back().toMap()["decision"]=="validated","No second acquisition after a quiet interval"+detail);
+            const auto archived=g->missionEvents(id,200,0);
+            const auto saved=QJsonDocument::fromJson(readBytes(job["report"].toString())).object();
+            const auto html=readBytes(job["html"].toString());
+            const auto features=QJsonDocument::fromJson(readBytes(job["track"].toString())).object()["features"].toArray();
+            require(saved["id"].toString()==id && html.contains("&lt;APRS&gt; &amp; LAB-7") && !html.contains("<APRS>") &&
+                    archived.size()==rows.size() && rows.size()==saved["archivedEvents"].toInt() &&
+                    features.size()==saved["archivedPositions"].toInt() && archived.size()>1 &&
+                    g->missionEvents(id,1,1).value(0)==archived.at(1),"Archive, paging, or HTML mismatch"+detail);
+            const auto segments=job["segments"].toList();
+            int selected=-1;
+            for (int i=1;i<segments.size();++i) {
+                const auto part=segments[i].toMap();
+                if (!part.contains("track")) continue;
+                const auto pos=QJsonDocument::fromJson(readBytes(part["track"].toString()).split('\n').first()).object();
+                require(pos["mission"].toString()==id && !pos.contains("raw") && !pos.contains("recording") &&
+                        pos["id"]=="LAB-7","Invalid per-segment track"+detail);
+                selected=i;break;
+            }
+            require(selected>0 && !g->replay(id,int(segments.size())) && g->replay(id,selected) &&
+                    QFileInfo(c.wavPath())==QFileInfo(segments[selected].toMap()["metadata"].toString()),
+                    "Could not replay an individual SigMF segment"+detail);
+            c.stop();
+        }
+    }
+    return QJsonObject::fromVariantMap(job);
 }
 } // namespace
 
@@ -3338,6 +3489,460 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         state->steps.push_back({delay, QString::fromUtf8(name), std::move(action)});
     };
 
+    if(QCoreApplication::arguments().contains("--verify-geo-controls")) {
+        add(150,"check compact orbital controls and manual TLE catalog selection",[](UiSmokeState& s){
+            auto* w=uiObject(s,"geoWorkspace");
+            s.window->resize(1080,720);w->setProperty("visible",true);w->setProperty("page",1);
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            const auto path=QDir(s.directory).filePath("local.tle");
+            writeBytes(path,"Vanguard 1\n1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753\n2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667");
+            service->importCatalog(QUrl::fromLocalFile(path));
+            require(service->catalog().size()==1 && service->catalog().first().toMap()["norad"].toInt()==5,"Cannot load local TLE");
+            uiObject(s,"satelliteTle")->setProperty("text",service->catalog().first().toMap()["tle"]);
+            return QJsonObject{};
+        });
+        add(150,"check both edges of satellite form and rotator settings",[](UiSmokeState& s){
+            s.window->grabWindow().save(QDir(s.directory).filePath("satellite-form.png"));
+            auto* column=qobject_cast<QQuickItem*>(uiObject(s,"satelliteControls"));
+            for(auto id:{"importOrbit","saveStation","siteLongitude","satelliteTle","rotatorTargetChoice"}) {
+                auto* button=qobject_cast<QQuickItem*>(uiObject(s,id));
+                auto rect=button->mapRectToItem(column,button->boundingRect());
+                require(rect.left()>=-1 && rect.right()<=column->width()+1,QString("%1 extends to %2 of %3").arg(id).arg(rect.right()).arg(column->width()));
+            }
+            require(s.unexpectedErrors==0,"Unexpected errors in satellite controls");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if(QCoreApplication::arguments().contains("--verify-geo-layout")) {
+        add(150,"load local radio and maritime features on a compact main window",[](UiSmokeState& s){
+            s.window->resize(1080,720);
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            const auto path=QDir(s.directory).filePath("sample.geojson");
+            writeBytes(path,R"({"type":"FeatureCollection","features":[
+                {"type":"Feature","geometry":{"type":"Point","coordinates":[121.5,31.2]},"properties":{"name":"TEST AM","hz":100010000,"mode":"AM"}},
+                {"type":"Feature","geometry":{"type":"Point","coordinates":[122.3,31.5]},"properties":{"kind":"port","name":"TEST PORT"}},
+                {"type":"Feature","geometry":{"type":"LineString","coordinates":[[122.3,31.5],[122.6,31.6]]},"properties":{"name":"TEST ROUTE"}}]})");
+            auto layer=g->loadLayer(QUrl::fromLocalFile(path));
+            require(layer.size()==3 && layer[1].toMap()["kind"]=="port" && layer[2].toMap()["trail"].toList().size()==2,"GeoJSON radio or maritime data missing");
+            auto* w=uiObject(s,"geoWorkspace");
+            invokeUi(uiObject(s,"featuresButton"),"clicked");
+            w->setProperty("localObjects",layer);
+            require(QMetaObject::invokeMethod(w,"selectMarker",Q_ARG(QVariant,layer.front())),"Cannot select transmitter");
+            require(s.controller->activeModeName()=="AM" && std::abs(s.controller->activeFrequency()-100010000)<1,"Map did not tune AM preset");
+            return QJsonObject{};
+        });
+        add(250,"check spectrum association, feature pages, and local station persistence",[](UiSmokeState& s){
+            auto* w=uiObject(s,"geoWorkspace");
+            // In a hidden native window the first grab also performs layout polish.
+            const auto compact=s.window->grabWindow();
+            compact.save(QDir(s.directory).filePath("geo-station.png"));
+            auto* frame=qobject_cast<QQuickItem*>(uiObject(s,"earthSurface"));
+            require(frame && frame->width()>300 && frame->height()>120,
+                    QString("Compact map is %1 x %2").arg(frame?frame->width():0).arg(frame?frame->height():0));
+            auto* map=uiObject(s,"stationMap");
+            map->setProperty("selectedUid","");
+            s.controller->setActiveFrequency(100025000);
+            s.controller->setActiveFrequency(100010000);
+            require(map->property("selectedUid")=="local/0","VFO did not select associated transmitter");
+            for(int i:{3,4,1}) {
+                w->setProperty("page",i);pumpFor(100);
+                require(s.window->grabWindow().save(QDir(s.directory).filePath(QString("geo-page%1.png").arg(i))),"No page image");
+            }
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            service->remember(31.2,121.5,{},100010000,"AM");
+            require(service->station()["lon"].toDouble()==121.5 && !s.unexpectedErrors,"Station profile failed");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
+    if(QCoreApplication::arguments().contains("--verify-geo-portable")) {
+        add(100,"index a portable track with an isolated archive and move it with IQ",[](UiSmokeState& s){
+            const auto base=QDir(s.directory).filePath("flight.wav");
+            const qint64 t=1600000000000LL;
+            WavRecorder recorder;
+            RecordingOptions options;options.recordRfBlocks=true;
+            require(recorder.start(std::filesystem::path(base.toStdWString()),48000,2,1090e6,options),"Cannot create IQ segment");
+            RfBlockState state;state.captureUtcNs=t*1000000;state.centerHz=1090e6;
+            std::vector<cf32> samples(48000);
+            require(recorder.pushIq(samples.data(),samples.size(),state),"Missing sample block");
+            recorder.stop();
+            const auto segments=recorder.takeWindows();
+            require(segments.size()==1 && segments.front().startMs==t && segments.front().endMs==t+1000,"Segment boundary incorrect");
+            geo::Archive source(QDir(s.directory).filePath("foreign.sqlite"));
+            QVariantList rows;
+            for(int i=1;i<=4;++i) rows<<QVariantMap{{"id","ABCDEF"},{"uid","0/adsb/ABCDEF"},{"kind","adsb"},
+                {"lat",12.3+i*.01},{"lon",34.5},{"altFt",30000+i*100},{"time",t+i*250},{"raw","not for sharing"}};
+            require(source.append(rows) && source.saveTrack(base,t,t+1000).isEmpty(),"Cannot save portable track");
+            auto dest=QDir(s.directory).filePath("new-name.wav");
+            require(QFile::rename(base,dest) && QFile::rename(base+".geo.jsonl",dest+".geo.jsonl"),"Cannot relocate track");
+            auto bytes=readBytes(dest+".geo.jsonl");
+            require(bytes.count('\n')==3 && !bytes.contains("not for sharing"),"Segment leaked an endpoint or packet");
+            uiObject(s,"geoWorkspace")->setProperty("visible",true);
+            s.controller->loadWavFile(QUrl::fromLocalFile(dest));s.controller->stop();s.controller->seekPlayback(.66);
+            return QJsonObject{};
+        });
+        add(700,"render portable airborne trail, then generate a timestamp-free APRS input",[](UiSmokeState& s){
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            auto data=service->history();
+            require(data.size()==1 && data.front().toMap()["trail"].toList().size()==2 && data.front().toMap()["altFt"].toInt()==30200,"Incorrect imported aircraft trail");
+            auto& c=*s.controller;
+            require(c.addTxChannel("ax25",{{"source","GEO-7"},{"text","!4903.50N/07201.75W-Geo"}}) &&
+                    c.runTransmitter("file",{{"rate",48000},{"seconds",3}}),"Cannot synthesize APRS file");
+            return QJsonObject{};
+        });
+        add(0,"decode a position using the relative sample clock",[](UiSmokeState& s){
+            auto& c=*s.controller;
+            c.playTxFile();c.setActiveFrequency(c.centerFrequency());
+            require(c.mountReceiver("ax25",false,45.45,170,false),"Cannot mount APRS");
+            c.start();
+            return QJsonObject{};
+        });
+        state->steps.back().readyTimeoutMs=4000;
+        state->steps.back().ready=[](UiSmokeState& s){return !s.controller->txState()["busy"].toBool();};
+        add(0,"correlate decoder, raw packet and map without a UTC anchor",[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            auto rows=g->query("GEO-7",0,0);
+            require(!rows.isEmpty() && rows.front().toMap().contains("fileMs") && !rows.front().toMap()["raw"].toString().isEmpty(),"Relative clock or raw bytes missing");
+            require(g->history().size()==1 && g->history().front().toMap()["id"]=="GEO-7","Relative sample time did not reconstruct APRS");
+            auto* geo=uiObject(s,"geoWorkspace");
+            geo->setProperty("page",2);pumpFor(100);
+            s.window->grabWindow().save(QDir(s.directory).filePath("decoder-hub.png"));
+            invokeUi(geo,"dockRequested");pumpFor(100);
+            require(uiObject(s,"stationMap")->property("docked").toBool(),"Map was not reparented");
+            require(!s.unexpectedErrors,"Unexpected receiver error");
+            return QJsonObject::fromVariantMap(rows.front().toMap());
+        });
+        state->steps.back().readyTimeoutMs=6000;
+        state->steps.back().ready=[](UiSmokeState& s){return !static_cast<GeoService*>(s.controller->geo())->query("GEO-7",0,0).isEmpty();};
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-mission-review")) {
+        add(180,"prepare an English desktop and a single APRS burst",[](UiSmokeState& s){
+            auto& c=*s.controller;
+            if (c.running()) c.stop();
+            require(c.setSetting("display.language","en"),"Missing English catalog");
+            invokeUi(uiObject(s,"openMission"),"triggered");
+            c.selectSource(3);
+            auto* server=new QTcpServer(&c);
+            s.rtlServer=server;
+            require(server->listen(QHostAddress::LocalHost),"Loopback socket failed");
+            QObject::connect(server,&QTcpServer::newConnection,server,[server,&c] {
+                streamMissionFixture(server->nextPendingConnection(),false,false,&c);
+            });
+            require(c.configureRtlTcp("127.0.0.1",server->serverPort(),"250 kSa/s",0,0,true),"No loopback receiver");
+            c.setCenterFrequency(144775000);
+            require(c.setSetting("recording.segment_mb",1) && c.setSetting("recording.sigmf",true),"No segment configuration");
+            auto* g=static_cast<GeoService*>(c.geo());
+            require(g->plan({{"id","APRS   /   LAB-7"},{"hz",144800000}},0,4,"NFM","auto",false,15000),g->status());
+            uiObject(s,"missionCenter")->setProperty("section",2);
+            return QJsonObject{};
+        });
+        add(180,"keep verified snapshot evidence separate from silent streaming output",[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            const auto job=g->report(g->reports().first().toMap()["id"].toString());
+            const auto id=job["id"].toString();
+            const auto rows=g->missionEvents(id,50,0);
+            const auto first=rows.value(0).toMap();
+            require(job["mounted"]=="ax25" && job["analysis"].toMap()["decode"].toMap()["validated"].toBool() &&
+                    job["decode"].toMap()["state"]=="no-frames" && !job["packets"].toInt() &&
+                    job["snapshotPackets"].toInt()==1 && rows.size()==1 && first["phase"]=="snapshot" &&
+                    first["id"]=="LAB-7","The single packet was lost or counted twice: "+job["report"].toString());
+            require(!g->missionSnapshot(id,first["time"].toLongLong()).isEmpty() &&
+                    g->missionSnapshot("unrelated",first["time"].toLongLong()).isEmpty(),"Wrong mission track filter");
+            require(uiObject(s,"missionSegment")->property("count").toInt()>1 &&
+                    uiObject(s,"missionEventLog")->property("visible").toBool(),"No segment or event selection");
+            const auto html=readBytes(job["html"].toString());
+            require(html.contains("Protocol-checked snapshot frames") && html.contains("no-frames") &&
+                    html.contains("LAB-7"),"Report combined the two evidence sources");
+            auto image=capture(s,"mission-review.png",s.window->width(),s.window->height(),false);
+            invokeUi(uiObject(s,"missionEventLog"),"clicked");
+            return image;
+        });
+        state->steps.back().readyTimeoutMs=11500;
+        state->steps.back().ready=[](UiSmokeState& s) {
+            return !static_cast<GeoService*>(s.controller->geo())->reports().isEmpty();
+        };
+        add(180,"plan another observation from the archived packet at compact size",[](UiSmokeState& s){
+            auto* hub=uiObject(s,"missionHub");
+            const auto rows=hub->property("rows").toList();
+            require(rows.size()==1 && hub->property("filtered").toBool(),"Unfiltered decoder hub");
+            hub->setProperty("selected",rows.first());
+            invokeUi(uiObject(s,"eventPlan"),"clicked");
+            resizeWindow(s,1080,720);pumpFor(240);
+            auto* button=qobject_cast<QQuickItem*>(uiObject(s,"missionEnqueue"));
+            require(button && button->isVisible() && button->mapToScene(QPointF(0,button->height())).y()<720 &&
+                    uiObject(s,"missionHz")->property("text").toString()=="144800000" &&
+                    uiObject(s,"missionCenter")->property("section").toInt()==1,"Incomplete compact plan");
+            return capture(s,"mission-compact.png",1080,720,false);
+        });
+        add(100,"require explicit physical access and reset the permission on close",[](UiSmokeState& s){
+            auto* center=uiObject(s,"missionCenter");
+            center->setProperty("section",3);
+            auto* access=uiObject(s,"missionMcpAccess");
+            auto* toggle=uiObject(s,"missionMcpToggle");
+            auto* consent=uiObject(s,"missionConsent");
+            auto* server=static_cast<McpServer*>(s.controller->mcp());
+            uiObject(s,"missionMcpName")->setProperty("text","review-"+QString::number(QCoreApplication::applicationPid()));
+            access->setProperty("currentIndex",2);
+            require(!toggle->property("enabled").toBool(),"Physical mode enabled without confirmation");
+            consent->setProperty("checked",true);
+            invokeUi(toggle,"clicked");
+            require(server->listening() && server->access()==2,"Cannot enable permission");
+            invokeUi(toggle,"clicked");
+            require(!server->listening() && server->access()==0 && access->property("currentIndex").toInt()==0 &&
+                    !consent->property("checked").toBool(),"Permission survived closing");
+            pumpFor(150);
+            return capture(s,"mission-access.png",1080,720,false);
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-mission-apt") ||
+        QCoreApplication::arguments().contains("--verify-mission-packet") ||
+        QCoreApplication::arguments().contains("--verify-mission-delayed")) {
+        const bool image=QCoreApplication::arguments().contains("--verify-mission-apt");
+        const bool delayed=QCoreApplication::arguments().contains("--verify-mission-delayed");
+        add(120,delayed ? "reacquire delayed bursts and replay their individual SigMF segment" :
+                image ? "auto-select APT and register both orbital image strips" :
+                        "auto-select AX.25 and archive validated APRS telemetry",[image,delayed](UiSmokeState& s){
+            return receiveMissionFixture(s.directory,image,delayed);
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-mission")) {
+        add(160,"open mission center and start a receive-only survey",[](UiSmokeState& s){
+            auto& c=*s.controller;
+            if (c.running()) c.stop();
+            c.setDemoIndex(6);c.setMuted(true);
+            invokeUi(uiObject(s,"openMission"),"triggered");
+            require(uiObject(s,"missionCenter")->property("visible").toBool(),"Mission Center is not reachable");
+            invokeUi(uiObject(s,"missionDiscover"),"clicked");
+            auto* g=static_cast<GeoService*>(c.geo());
+            require(g->survey()["enabled"].toBool() && !g->survey()["capture"].toBool(),"Survey did not start");
+            return QJsonObject{};
+        });
+        add(160,"inspect multiple detected signals and create a plan from an AM observation",[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            auto* center=uiObject(s,"missionCenter");
+            int identified=0;
+            for (const auto& v:g->discoveries()) {
+                const auto row=v.toMap();
+                if (row["analysis"].toMap()["modulation"]=="AM" && std::abs(row["hz"].toDouble()-99950000)<500) {
+                    center->setProperty("pickedHz",row["hz"]);++identified;
+                }
+            }
+            require(identified && !s.controller->recordingIq(),"No AM observation or unexpected recording");
+            pumpFor(120);
+            auto image=capture(s,"mission-center.png",s.window->width(),s.window->height(),false);
+            invokeUi(uiObject(s,"missionDiscover"),"clicked");
+            invokeUi(uiObject(s,"missionPlan"),"clicked");
+            require(center->property("section").toInt()==1,"Plan did not inherit the detection");
+            resizeWindow(s,1080,720);
+            uiObject(s,"missionSeconds")->setProperty("text","3");
+            uiObject(s,"missionStart")->setProperty("text",QDateTime::currentDateTimeUtc().addSecs(3).toString(Qt::ISODateWithMs));
+            invokeUi(uiObject(s,"missionEnqueue"),"clicked");
+            require(g->queue().size()==1,"No queued job: "+g->status()+" / "+center->property("error").toString());
+            return image;
+        });
+        state->steps.back().readyTimeoutMs=11000;
+        state->steps.back().ready=[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            return g->survey()["rounds"].toInt()>=2 && g->discoveries().size()>=3;
+        };
+        add(340,"inspect compact plan and queue",[](UiSmokeState& s){
+            return capture(s,"mission-plan.png",1080,720,false);
+        });
+        add(100,"record a scheduled signal with the reserved receiver",[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            require(g->task()["state"]=="recording" && s.controller->recordingIq(),"No active mission: "+g->status());
+            uiObject(s,"missionCenter")->setProperty("section",2);
+            return QJsonObject{};
+        });
+        state->steps.back().readyTimeoutMs=5500;
+        state->steps.back().ready=[](UiSmokeState& s){return s.controller->recordingIq();};
+        add(100,"review archive and load the exact captured channel",[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            auto job=g->report(g->reports().value(0).toMap()["id"].toString());
+            require(job["state"]=="completed" && job["analysis"].toMap()["modulation"]=="AM","Mission incomplete: "+g->status());
+            pumpFor(130);
+            auto image=capture(s,"mission-archive.png",1080,720,false);
+            require(g->replay(job["id"].toString()) && s.controller->sourceIndex()==1,"IQ replay failed: "+g->status());
+            require(std::abs(s.controller->activeFrequency()-job["hz"].toDouble())<1,"Replay tuned to wrong channel");
+            uiObject(s,"missionCenter")->setProperty("section",3);
+            return image;
+        });
+        state->steps.back().readyTimeoutMs=7500;
+        state->steps.back().ready=[](UiSmokeState& s){
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            return !g->automated() && !g->reports().isEmpty();
+        };
+        add(320,"connect an independent read-only MCP client through the desktop bridge",[](UiSmokeState& s){
+            auto* server=static_cast<McpServer*>(s.controller->mcp());
+            const auto pipe="ui-"+QString::number(QCoreApplication::applicationPid());
+            uiObject(s,"missionMcpName")->setProperty("text",pipe);
+            invokeUi(uiObject(s,"missionMcpToggle"),"clicked");
+            require(server->listening() && server->access()==0,"Local read-only bridge unavailable");
+            const auto client=QJsonDocument::fromJson(uiObject(s,"missionMcpConfig")->property("text").toString().toUtf8())
+                               .object()["mcpServers"].toObject()["sdrx"].toObject();
+            require(client["args"].toArray().last()==pipe,"Client JSON does not match selected instance");
+            QProcess bridge;
+            bridge.start(client["command"].toString(),{"--mcp-connect",pipe});
+            require(bridge.waitForStarted(4000),"Client did not launch");
+            bridge.write(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"desktop","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sdrx_receive","arguments":{"enabled":false}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sdrx_state"}}
+)");
+            bridge.closeWriteChannel();
+            require(pumpUntil([&]{return bridge.state()==QProcess::NotRunning;},7000) && bridge.exitCode()==0,"Bridge did not finish");
+            const auto replies=bridge.readAllStandardOutput().trimmed().split('\n');
+            require(replies.size()==4 && replies[0].contains("2024-11-05") && !replies[1].contains("sdrx_receive") &&
+                    replies[2].contains("-32602") && !replies[3].contains("structuredContent") && server->lastTool()=="sdrx_state",
+                    "Bad permissions, framing or protocol negotiation");
+            pumpFor(100);
+            auto image=capture(s,"mission-mcp.png",1080,720,false);
+            invokeUi(uiObject(s,"missionMcpToggle"),"clicked");
+            require(!server->listening() && !s.unexpectedErrors,"Bridge still listening or unexpected receiver error");
+            return image;
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-geo-session")) {
+        add(180,"decode independent AIS static reports and APRS telemetry",[](UiSmokeState& s){
+            radio::Bytes ais(20);
+            auto write=[&](int first,int count,unsigned value) {
+                for(int i=0;i<count;++i) if((value>>(count-i-1))&1) ais[(first+i)/8]|=1<<(7-(first+i)%8);
+            };
+            write(0,6,24);write(8,30,123456789);write(40,6,1);write(46,6,2);
+            auto a=radio::readAis(ais);
+            require(a && a->traffic.call=="AB" && !a->latitude,"Type 24A did not preserve ship name");
+            ais.assign(21,0);write(0,6,24);write(8,30,123456789);write(38,2,1);write(40,8,70);
+            auto b=radio::readAis(ais);
+            require(b && b->traffic.shipType==70 && !b->latitude,"Type 24B did not preserve ship type");
+            radio::Bytes frame(14,0x40);
+            frame[0]='A'<<1;frame[7]='B'<<1;frame[6]=0x60;frame[13]=0x61;
+            frame.push_back(3);frame.push_back(0xf0);
+            const std::string payload="T#001,012,123,000,255,109,10010101";
+            frame.insert(frame.end(),payload.begin(),payload.end());
+            auto m=radio::readPacket(frame);
+            require(m && m->raw==frame && m->telemetry && m->telemetry->analog[3]==255 && m->telemetry->digital=="10010101","Missing decoded telemetry");
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            auto link=g->link(0,179.5,0,-179.5,100e6,30,30,300,5,"0,400,0");
+            require(link["km"].toDouble()>111 && link["km"].toDouble()<112 && link["clearance"].toDouble()<0 &&
+                    link["muf"].toDouble()>5 && link["path"].toList().size()==97,"Path and terrain obstruction failed");
+            return QJsonObject{};
+        });
+        add(0,"execute a short scheduled reception in an isolated demo profile",[](UiSmokeState& s){
+            QTemporaryDir isolated;
+            require(isolated.isValid(),"No temporary profile available");
+            auto dir=isolated.path();
+            const auto t=QDateTime::currentMSecsSinceEpoch();
+            const auto tle=QString("OMM,TEST,2026-001A,%1,15.5,0.0005,51.64,55,100,0,0,U,12345,1,1,0.0001,0,0").arg(QDateTime::currentDateTimeUtc().toString("yyyy-MM-ddTHH:mm:ss.zzz"));
+            auto p=radio::satellitePosition(tle,0,0,100025000,QDateTime::currentDateTimeUtc(),false);
+            require(p.contains("lat"),"No synthetic SGP4 position");
+            AppConfig config;
+            config.recording_directory=QDir(s.directory).absoluteFilePath("mission/output").toStdString();config.audio.muted=true;
+            std::string err;
+            config.save(std::filesystem::path(QDir(dir).filePath("config.toml").toStdWString()),&err);
+            QSettings settings(QDir(dir).filePath("geo.ini"),QSettings::IniFormat);
+            settings.setValue("jobs",QVariantList{QVariantMap{{"start",t},{"end",t+4800},{"mode","NFM"},{"source","demo"},
+                {"lat",p["lat"]},{"lon",p["lon"]},{"hz",100025000},{"vfo",0},{"tle",tle},{"audio",true},{"name","TEST"}}});
+            settings.sync();
+            AppController test(dir,logsFor(dir),nullptr,false);
+            auto* service=static_cast<GeoService*>(test.geo());
+            require(pumpUntil([&]{return test.recordingIq() && test.recordingAudio() && test.passTracking()["active"].toBool();},3400),
+                    "Pass did not acquire: "+service->status());
+            require(pumpUntil([&]{return !service->automated();},6500),"LOS cleanup did not run");
+            require(pumpUntil([&]{return !service->finalizing();},4000),"Mission reports still pending");
+            require(!test.running() && !test.recordingIq() && !test.recordingAudio() && !test.passTracking()["active"].toBool(),"Owned receiver not released");
+            QDir out(QString::fromStdString(config.recording_directory));
+            require(service->reports().size()==1,"Missing reception report");
+            const auto record=service->report(service->reports().first().toMap()["id"].toString());
+            auto report=QJsonDocument::fromJson(readBytes(record["report"].toString())).object();
+            require(report["start"].toInteger()==t,"Stale pass report");
+            require(QFileInfo(report["iq"].toString()).size()>8192 && QFileInfo(report["audioFile"].toString()).size()>8192,"IQ/audio did not contain samples");
+            require(report["state"]=="completed" && report["kind"]=="sat" && report["analysis"].toObject().contains("samples") &&
+                    QFileInfo(report["track"].toString()).size()>80 && !report["decode"].toObject()["validated"].toBool(),
+                    "Pass analysis, independent frame verdict or orbital track missing");
+            return report;
+        });
+        scheduleNext(state);return;
+    }
+    if (QCoreApplication::arguments().contains("--verify-geo")) {
+        add(180,"open Geo Explorer and the offline SGP4 example",[](UiSmokeState& s){
+            s.controller->start();
+            invokeUi(uiObject(s,"featuresButton"),"clicked");
+            auto* geo=uiObject(s,"geoWorkspace");
+            require(geo->property("visible").toBool() && !uiObject(s,"settingsDialog")->property("visible").toBool(),"Workspace navigation failed");
+            invokeUi(geo,"previewOrbit");
+            return QJsonObject{};
+        });
+        add(420,"render globe with ground track and spectrum",[](UiSmokeState& s){
+            auto* surface=qobject_cast<QQuickItem*>(uiObject(s,"earthSurface"));
+            require(surface && surface->isVisible() && surface->height()>160,"Globe is not visible");
+            auto image=capture(s,"geo-explorer.png",s.window->width(),s.window->height(),false);
+            uiObject(s,"geoWorkspace")->setProperty("page",1);
+            const auto epoch=QDateTime::currentDateTimeUtc().toString("yyyy-MM-ddTHH:mm:ss.zzz");
+            auto data=QString(R"({"OBJECT_NAME":"TEST","EPOCH":"%1","MEAN_MOTION":15.5,"ECCENTRICITY":0.0005,"INCLINATION":51.64,"RA_OF_ASC_NODE":55,"ARG_OF_PERICENTER":100,"MEAN_ANOMALY":0,"NORAD_CAT_ID":12345,"BSTAR":0.0001})").arg(epoch);
+            auto rows=geo::elements(data.toUtf8());
+            require(rows.size()==1,"OMM import failed");
+            uiObject(s,"satelliteTle")->setProperty("text",rows.first().toMap()["tle"]);
+            invokeUi(uiObject(s,"weekForecast"),"clicked");
+            return image;
+        });
+        add(320,"check week forecast, conflicting jobs and IQ start",[](UiSmokeState& s){
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            auto passes=service->prediction()["passes"].toList();
+            require(passes.size()>7,"Seven-day forecast incomplete");
+            const auto last=passes.size()-1;
+            require(service->schedule(int(last),"NFM","",false,false),"Task rejected");
+            require(!service->schedule(int(last),"NFM","",false,false),"Overlap accepted");
+            service->cancel(0);
+            auto image=capture(s,"geo-passes.png",s.window->width(),s.window->height(),false);
+            uiObject(s,"geoWorkspace")->setProperty("page",2);
+            s.controller->toggleIqRecording();
+            s.iqPath=s.controller->recordingStatus();
+            return image;
+        });
+        state->steps.back().readyTimeoutMs=6000;
+        state->steps.back().ready=[](UiSmokeState& s){return !static_cast<GeoService*>(s.controller->geo())->computing();};
+        add(850,"add georeferenced sample during real demo IQ capture",[](UiSmokeState& s){
+            require(s.controller->recordingIq(),"IQ did not start");
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            service->measure(34.1,118.2);
+            auto data=service->query("sample",0,0);
+            require(data.size()==1,"Missing measurement");
+            for(const QString format:{"JSON","GeoJSON","CSV"}) {
+                auto path=QDir(s.directory).filePath("events."+format.toLower());
+                service->exportRows(QUrl::fromLocalFile(path),format,data);
+                require(readBytes(path).contains("118.2"),"Missing exported longitude");
+            }
+            return QJsonObject{};
+        });
+        add(1050,"open locally recorded IQ and seek past measurement",[](UiSmokeState& s){
+            auto image=capture(s,"geo-decoder.png",s.window->width(),s.window->height(),false);
+            s.controller->toggleIqRecording();
+            s.controller->loadWavFile(QUrl::fromLocalFile(s.iqPath));
+            s.controller->stop();
+            s.controller->seekPlayback(s.controller->playbackDuration()-.15);
+            uiObject(s,"geoWorkspace")->setProperty("page",0);
+            return image;
+        });
+        add(700,"reconstruct target from capture time",[](UiSmokeState& s){
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            require(service->replayUtc()>0 && service->history().size()==1,"IQ timeline did not recover the target");
+            s.controller->seekPlayback(0);
+            return QJsonObject{};
+        });
+        add(700,"rewind removes future positions",[](UiSmokeState& s){
+            auto* service=static_cast<GeoService*>(s.controller->geo());
+            require(service->replayUtc()>0 && service->history().isEmpty(),"Future event leaked after rewind");
+            require(!s.unexpectedErrors,"Unexpected controller errors");
+            return QJsonObject{};
+        });
+        scheduleNext(state);return;
+    }
     if (QCoreApplication::arguments().contains("--verify-rtl-buffers")) {
         // Explicit hardware-only check. Never selected by the normal smoke suite.
         add(150, "RTL device panel and manual stream arguments", [](UiSmokeState& s) {
@@ -4822,6 +5427,31 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
                     pumpUntil([&]{return !m->busy();}) && m->history().size()==26,"Narrow frequency query failed");
             return QJsonObject{{"filtered_events",m->history().size()}};
         });
+        add(180,"schedule a follow-up from the filtered CFAR row and preserve its evidence",[monitor](UiSmokeState& s) {
+            auto* m=monitor(s);
+            const auto event=m->history().first().toMap();
+            auto* g=static_cast<GeoService*>(s.controller->geo());
+            const auto key=event["eventKey"].toString();
+            require(!key.isEmpty() && m->observation(key).value("spectrumEvent")==event &&
+                    m->observation("unavailable").isEmpty(),"CFAR selection did not resolve a stable ID");
+            require(s.controller->setRecordingDirectory(QUrl::fromLocalFile(QDir(s.directory).absoluteFilePath("follow-up"))),
+                    "Could not isolate the observation folder");
+            invokeUi(uiObject(s,"cfarPlan0"),"clicked");
+            require(uiObject(s,"geoWorkspace")->property("page").toInt()==5 &&
+                    uiObject(s,"missionCenter")->property("section").toInt()==1 &&
+                    std::abs(uiObject(s,"missionHz")->property("text").toDouble()-event["frequency"].toDouble())<1,
+                    "The plan did not inherit the selected peak");
+            uiObject(s,"missionStart")->setProperty("text",QDateTime::currentDateTimeUtc().addSecs(60).toString(Qt::ISODateWithMs));
+            invokeUi(uiObject(s,"missionEnqueue"),"clicked");
+            require(g->queue().size()==1,"Could not queue the follow-up: "+g->status());
+            const auto job=g->queue().first().toMap();
+            require(job["kind"]=="cfar" && job["targetId"]==key && job["spectrumEvent"].toMap()["hits"]==event["hits"],
+                    "Filtered event identity or evidence changed");
+            auto image=capture(s,"cfar-plan.png",s.window->width(),s.window->height(),false);
+            require(g->cancelMission(job["id"].toString()) && pumpUntil([&]{return g->finalizing()==0;}) &&
+                    g->report(job["id"].toString())["spectrumEvent"].toMap()["eventKey"]==key,"Missing provenance in the archived report");
+            return image;
+        });
         scheduleNext(state);return;
     }
     if (QCoreApplication::arguments().contains("--verify-reference-vsa")) {
@@ -5170,44 +5800,23 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         });
         for (bool docked : {false, true}) {
             for (int projection : {0, 1, 2}) {
-                add(75, "scroll over the map and check the controls below it", [docked,projection](UiSmokeState& s) {
+                add(75, "check map projections in the explorer and dock", [docked,projection](UiSmokeState& s) {
                     if (projection == 0) {
-                        if (docked) invokeUi(uiObject(s, "radioWorkbench"), "dockRequested");
+                        if (docked) invokeUi(uiObject(s, "geoWorkspace"), "dockRequested");
                         else {
                             invokeUi(uiObject(s, "uiFontSetting")->property("popup").value<QObject*>(), "close");
-                            uiObject(s, "settingsDialog")->setProperty("pageIndex", 6);
-                            uiObject(s, "radioWorkbench")->setProperty("page", 2);
+                            invokeUi(uiObject(s,"settingsDialog"),"close");
+                            invokeUi(uiObject(s,"featuresButton"),"clicked");
                         }
                     }
                     auto* map = uiObject(s, "stationMap");
                     QMetaObject::invokeMethod(map, "changeProjection", Q_ARG(QVariant, QVariant(projection)));
-                    auto* scroll = uiObject(s, docked ? "mapDockScroll" : "settingsScroll");
-                    auto* view = scroll->property("contentItem").value<QQuickItem*>();
-                    QMetaObject::invokeMethod(view, "cancelFlick");
-                    view->setProperty("contentY", 0.0);
                     pumpFor(60);
-                    auto* frame = qobject_cast<QQuickItem*>(uiObject(s, projection == 2 ? "stationSky" : "mapGestures"));
-                    auto* summary = qobject_cast<QQuickItem*>(uiObject(s, "mapSummary"));
-                    auto* layers = qobject_cast<QQuickItem*>(uiObject(s, "mapFileControlsToggle"));
-                    const QRectF visibleMap = frame->mapRectToScene(frame->boundingRect()).intersected(view->mapRectToScene(view->boundingRect()));
-                    require(frame->isVisible() && visibleMap.height() > 40, "Map is outside the scroll viewport");
-                    require(frame->mapToScene({0, frame->height()}).y() <= summary->mapToScene({0, 0}).y() + 1 &&
-                            summary->mapToScene({0, summary->height()}).y() <= layers->mapToScene({0, 0}).y() + 1,
-                            "Map or labels overlap the next row");
-                    const auto pos = visibleMap.center();
-                    const double zoom = map->property("zoom").toDouble();
-                    auto* target=frame->window();
-                    require(target == (docked ? s.window.data() : uiWindow(s,"settingsDialog")), "Map attached to wrong window");
-                    QWheelEvent wheel(pos, target->mapToGlobal(pos.toPoint()), {}, {0,-360}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-                    QCoreApplication::sendEvent(target, &wheel);
-                    const bool scrolled = pumpUntil([&] { return view->property("contentY").toReal() > 10; });
-                    require(scrolled && near(zoom, map->property("zoom").toDouble()),
-                            QString("Page scroll failed in dock=%1 projection=%2, offset=%3, view=%4x%5, content=%6, point=%7/%8, zoom=%9/%10")
-                                .arg(docked).arg(projection).arg(view->property("contentY").toReal()).arg(view->width()).arg(view->height())
-                                .arg(view->property("contentHeight").toReal()).arg(pos.x()).arg(pos.y()).arg(zoom).arg(map->property("zoom").toDouble()));
-                    if (projection == 2) {
-                        target->grabWindow().save(QDir(s.directory).filePath(docked ? "sky-docked.png" : "sky-settings.png"));
-                    }
+                    auto* frame=qobject_cast<QQuickItem*>(uiObject(s,projection==2?"stationSky":"mapGestures"));
+                    require(frame && frame->isVisible() && frame->height()>80 && frame->window()==s.window,
+                            "Map outside the workspace");
+                    require(map->property("docked").toBool()==docked,"Wrong map host");
+                    if(projection==2) s.window->grabWindow().save(QDir(s.directory).filePath(docked?"sky-docked.png":"sky-explorer.png"));
                     return QJsonObject{{"docked",docked},{"projection", projection}};
                 });
             }
@@ -5317,7 +5926,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
                 activateCombo(s, "languageSetting", english ? 1 : 0);
                 s.controller->setSetting("display.ui_scale", scale);
                 require(s.controller->uiLanguage() == (english ? "en" : "zh_CN"), "Language setting was not applied");
-                dialog->setProperty("pageIndex",6); uiObject(s,"radioWorkbench")->setProperty("page",2);
+                dialog->setProperty("pageIndex",6); uiObject(s,"geoWorkspace")->setProperty("page",4);
                 uiObject(s,"skyTargetPicker")->setProperty("currentIndex",2);
                 uiObject(s,"stationHardwareToggle")->setProperty("checked",true);
                 uiObject(s,"mapFileControlsToggle")->setProperty("checked",true);
@@ -5474,7 +6083,9 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         state->steps.back().readyTimeoutMs=12000;
         state->steps.back().ready=[](UiSmokeState& s){auto rows=s.controller->radioChannels(); return !rows.isEmpty() && rows.first().toMap()["text"].toString().contains("LOOP 73");};
         add(0,"measure numbered AX.25 packets from the feature page",[](UiSmokeState& s){
-            uiObject(s,"radioWorkbench")->setProperty("page",2);
+            invokeUi(uiObject(s,"settingsDialog"),"close");
+            invokeUi(uiObject(s,"featuresButton"),"clicked");
+            uiObject(s,"geoWorkspace")->setProperty("page",4);
             invokeUi(uiObject(s,"runPacketTrial"),"clicked");
             return QJsonObject{};
         });
@@ -5495,7 +6106,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         add(0,"mount APRS and pin the existing map beside the receiver",[](UiSmokeState& s){
             auto& c=*s.controller; c.playTxFile(); c.setActiveFrequency(c.centerFrequency());
             require(c.mountReceiver("ax25",false,45.45,170,false),"Cannot mount map receiver"); c.setZoom(1.0); c.start();
-            invokeUi(uiObject(s,"radioWorkbench"),"dockRequested"); return QJsonObject{};
+            invokeUi(uiObject(s,"geoWorkspace"),"dockRequested"); return QJsonObject{};
         });
         state->steps.back().readyTimeoutMs=4000;
         state->steps.back().ready=[](UiSmokeState& s){return !s.controller->txState()["busy"].toBool();};
@@ -5561,7 +6172,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
         add(100,"capture globe beside the live receiver",[](UiSmokeState& s){ return capture(s,"map-3d.png",s.window->width(),s.window->height(),false); });
         add(0,"TDOA candidates cannot replace the map observer",[](UiSmokeState& s){
             auto* map = uiObject(s,"stationMap");
-            auto* wb = uiObject(s,"radioWorkbench");
+            auto* wb = uiObject(s,"geoWorkspace");
             auto* lat = uiObject(s,"siteLatitude");
             auto* lon = uiObject(s,"siteLongitude");
             const auto oldLat = lat->property("text"), oldLon = lon->property("text");
@@ -5633,7 +6244,7 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             map->setProperty("latitude",0.);map->setProperty("longitude",0.);
             require(surface->project(100,0).z()<0 && surface->projectAtAltitude(100,0,900).z()>=0 && surface->projectAtAltitude(180,0,900).z()<0,"Altitude horizon or Earth occultation is wrong");
             map->setProperty("longitude",lon);map->setProperty("latitude",lat);
-            const auto value=uiObject(s,"satellitePassPlot")->property("samples");
+            const auto value=uiObject(s,"mapPassInset")->property("samples");
             const auto curve=value.metaType()==QMetaType::fromType<QJSValue>() ? value.value<QJSValue>().toVariant().toList() : value.toList();
             require(curve.size()>2,"Visible pass has no polar plot samples");
             return QJsonObject{};

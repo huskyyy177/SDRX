@@ -20,6 +20,8 @@
 #include "radio/M17Modem.h"
 #include "core/WavRecorder.h"
 #include <deque>
+#include <atomic>
+#include <map>
 #include <memory>
 #include <mutex>
 
@@ -68,6 +70,7 @@ bool rxAvailable(RxKind kind);
 struct GeoFix { double latitude, longitude; std::optional<double> altitudeFt; };
 struct MapTarget : Message {
     std::int64_t receivedMs = 0;
+    double dbfs=-180;
     std::deque<GeoFix> trail;
 };
 struct HeardFt8 {
@@ -85,7 +88,7 @@ struct RxReading {
     bool estimatedUtc=false;
     std::deque<HeardFt8> heard;
     std::string text, status;
-    std::uint64_t frames = 0, samples = 0;
+    std::uint64_t frames = 0, samples = 0, pulseTrains = 0;
     std::optional<std::uint64_t> rejected;
     double frequency = 0, rate = 0, offset = 0, power = -180;
     std::vector<MapTarget> targets;
@@ -102,10 +105,25 @@ public:
     bool failed() const { return failed_; }
     GrantBatch grantsAfter(std::uint64_t cursor) const { std::lock_guard lock(mutex_);return grants_.after(cursor); }
     bool renderSpeech(std::vector<float>& stereo); // DSP worker
+    void followDoppler(bool enabled) { doppler_=enabled; }
     void setChirp(ChirpSettings settings) { chirp_=settings; } // before mounting
     void setSurfaceReference(double lat,double lon) { surfaceReference_={{lat,lon}}; }
     void configureTrunk(StreamMode mode,TrunkOptions options) { trunkMode_=mode; trunk_=std::move(options); } // before mounting
     void discontinuity(); // DSP worker, or after it has joined
+    struct Event {
+        Message message;
+        std::int64_t utcMs;
+        double hz, dbfs;
+        bool estimated;
+        std::optional<std::int64_t> playbackNs;
+    };
+    std::deque<Event> takeEvents(std::uint64_t& missed) {
+        std::lock_guard lock(mutex_);
+        missed+=missed_; missed_=0;
+        std::deque<Event> out;
+        out.swap(events_);
+        return out;
+    }
     RxReading reading() const;
     const std::filesystem::path& outputPath() const { return path_; }
     Bytes image(int& rows, int* width=nullptr, std::int64_t* firstLineMs=nullptr) const;
@@ -116,10 +134,17 @@ private:
     void resetFormat();
     mutable std::mutex mutex_;
     RxReading reading_;
+    std::deque<Event> events_;
+    std::map<std::string,TrafficInfo> vessels_;
+    std::uint64_t missed_=0;
+    std::atomic_bool doppler_=false;
+    RfBlockState eventClock_;
+    double eventPower_=-180;
     GrantQueue grants_;
     RfBlockState firstClock_;
     std::uint64_t sampleCount_=0,expiredSpeechFrames_=0;
-    bool finished_=false, failed_=false;
+    bool finished_=false;
+    std::atomic_bool failed_=false;
     void updateSpeechStats();
     std::deque<Bytes> rows_;
     std::deque<std::int64_t> aptRowTimes_;

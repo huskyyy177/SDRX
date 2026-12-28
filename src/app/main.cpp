@@ -4,6 +4,7 @@
 #include "app/PairAnalyzer.h"
 #include "plugin/PluginWorker.h"
 #include "app/RemoteControl.h"
+#include "app/McpServer.h"
 #include "app/ReceiverWindows.h"
 #include "app/ReceiverBenchmark.h"
 #include "app/AudioBenchmark.h"
@@ -28,6 +29,7 @@
 #include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QLockFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -43,6 +45,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <csignal>
+#include <cstdio>
 #include <cstring>
 
 namespace {
@@ -87,6 +90,13 @@ int runHeadless(QGuiApplication& application, const QString& configDirectory, co
 } // namespace
 
 int main(int argc, char* argv[]) {
+    const bool mcp=argc>1 && std::strcmp(argv[1],"--mcp")==0;
+    const bool bridge=argc>1 && std::strcmp(argv[1],"--mcp-connect")==0;
+    if ((mcp || bridge) && !sdrx::McpServer::prepareStdio()) return 2;
+    if (bridge) {
+        QCoreApplication client(argc,argv);
+        return argc==3 ? sdrx::McpServer::bridge(client.arguments()[2]) : 2;
+    }
     if (argc>1 && std::strcmp(argv[1],"--audio-bench")==0) {
         QCoreApplication batch(argc,argv);
         batch.setApplicationVersion(QStringLiteral(SDRX_VERSION));
@@ -101,7 +111,7 @@ int main(int argc, char* argv[]) {
     bool headless = false;
     for (int i = 1; i < argc; ++i) if (std::strcmp(argv[i], "--headless") == 0) headless = true;
     const bool benchmark=argc>1 && std::strcmp(argv[1],"--rx-bench")==0;
-    if ((headless || benchmark) && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
+    if ((mcp || headless || benchmark) && qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) qputenv("QT_QPA_PLATFORM", "offscreen");
     QGuiApplication application(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("SDRX"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("sdrx.local"));
@@ -128,6 +138,10 @@ int main(int argc, char* argv[]) {
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     const auto arguments = QCoreApplication::arguments();
+    const int mcpAccess=arguments.contains("--mcp-read-only") ? 0 : arguments.contains("--mcp-physical") ? 2 : 1;
+    if ((arguments.contains("--mcp") && !mcp) || (mcp && (headless || arguments.contains("--mcp-listen") ||
+        arguments.contains("--self-test") || arguments.contains("--smoke-test"))) ||
+        (arguments.contains("--mcp-read-only") && arguments.contains("--mcp-physical"))) return 2;
     if (benchmark) return arguments.size()==4 ? sdrx::runReceiverBenchmark(arguments[2],arguments[3]) : 2;
     const auto optionValue = [&arguments](const QString& name) {
         const auto index = arguments.indexOf(name);
@@ -137,26 +151,47 @@ int main(int argc, char* argv[]) {
     const QString smokeDirectory = optionValue(QStringLiteral("--smoke-test"));
     if (!smokeDirectory.isEmpty() && !QDir().mkpath(smokeDirectory)) return 2;
     QString configDirectory = optionValue(QStringLiteral("--config-dir"));
-    std::unique_ptr<QTemporaryDir> eventTestProfile;
-    if (!smokeDirectory.isEmpty() && arguments.contains("--verify-event-archive")) {
-        eventTestProfile=std::make_unique<QTemporaryDir>();
-        if (!eventTestProfile->isValid()) return 2;
-        configDirectory=eventTestProfile->path();
+    std::unique_ptr<QTemporaryDir> testProfile;
+    if (!smokeDirectory.isEmpty() && std::any_of(arguments.cbegin(),arguments.cend(),[](const auto& a) {
+            return a=="--verify-event-archive" || a=="--verify-geo-session" || a.startsWith("--verify-mission");
+        })) {
+        testProfile=std::make_unique<QTemporaryDir>();
+        if (!testProfile->isValid()) return 2;
+        configDirectory=testProfile->path();
     }
     if (configDirectory.isEmpty() && !smokeDirectory.isEmpty())
         configDirectory = QDir(smokeDirectory).filePath(QStringLiteral("profile"));
     if (configDirectory.isEmpty() && selfTest)
         configDirectory = QDir(QDir::tempPath()).filePath(QStringLiteral("sdrx-controller-%1").arg(QCoreApplication::applicationPid()));
-    if (configDirectory.isEmpty())
+    if (configDirectory.isEmpty()) {
         configDirectory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        if (mcp) configDirectory=QDir(configDirectory).filePath("mcp");
+    }
     const QString dataDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
-    const QString logDirectory = QDir(optionValue(QStringLiteral("--config-dir")).isEmpty() && smokeDirectory.isEmpty() && !selfTest
+    const QString logDirectory = QDir(!mcp && optionValue(QStringLiteral("--config-dir")).isEmpty() && smokeDirectory.isEmpty() && !selfTest
                                          ? dataDirectory : configDirectory).filePath(QStringLiteral("logs"));
-    QDir().mkpath(configDirectory);
+    if (!QDir().mkpath(configDirectory)) return 2;
+    // One scheduler owns a profile. Other MCP clients can attach to the
+    // running instance, or use a separate profile for another receiver.
+    QLockFile profileLock(QDir(configDirectory).filePath("receiver.lock"));
+    profileLock.setStaleLockTime(0);
+    if (!profileLock.tryLock()) {
+        std::fprintf(stderr,"SDRX profile in use or not writable. Use --mcp-connect or another --config-dir.\n");
+        return 2;
+    }
 
     const bool verbose = QCoreApplication::arguments().contains(QStringLiteral("--verbose"));
     sdrx::Log::init(std::filesystem::path(logDirectory.toStdWString()), verbose);
     spdlog::info("SDRX starting on {} {}", QSysInfo::prettyProductName().toStdString(), QSysInfo::currentCpuArchitecture().toStdString());
+    if (mcp) {
+        int result=0;
+        {
+            sdrx::AppController receiver(configDirectory,logDirectory,nullptr,false,mcpAccess==0);
+            result=static_cast<sdrx::McpServer*>(receiver.mcp())->serveStdio(mcpAccess);
+        }
+        sdrx::Log::shutdown();
+        return result;
+    }
 
     const auto optionInt = [&](const QString& key, int fallback) {
         if (!arguments.contains(key)) return fallback;
@@ -191,6 +226,10 @@ int main(int argc, char* argv[]) {
     {
         sdrx::Theme theme;
         sdrx::AppController controller(configDirectory, logDirectory);
+        if (arguments.contains("--mcp-listen") &&
+            !static_cast<sdrx::McpServer*>(controller.mcp())->listen(optionValue("--mcp-listen"),mcpAccess)) {
+            spdlog::error("Cannot open the requested local MCP interface");return 2;
+        }
         if (!sharedKey.isNull()) {
             std::string detail;
             controller.broadcast()->sharedIq = sdrx::SharedIq::create(sharedKey.toStdString(), detail);

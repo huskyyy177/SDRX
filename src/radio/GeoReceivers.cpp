@@ -29,7 +29,7 @@ bool checkedBlock(std::span<const std::uint8_t> f, size_t at, unsigned type, uns
 }
 std::optional<Message> readSonde(std::span<const std::uint8_t> f) {
     if (!checkedBlock(f,0x39,0x79,40) || !checkedBlock(f,0x112,0x7b,21) || f[0x126]<4) return {};
-    Message m; m.station.assign(f.begin()+0x3d,f.begin()+0x45);
+    Message m; m.raw.assign(f.begin(),f.end()); m.station.assign(f.begin()+0x3d,f.begin()+0x45);
     if (!std::all_of(m.station.begin(),m.station.end(),[](char c){return (c>='0' && c<='9') || (c>='A' && c<='Z');})) return {};
     const double x=metres(&f[0x114]), y=metres(&f[0x118]), z=metres(&f[0x11c]), p=std::hypot(x,y);
     constexpr double a=6378137., e2=.0066943799901413165;

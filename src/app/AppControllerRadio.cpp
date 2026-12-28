@@ -1,6 +1,7 @@
 #include "app/UiText.h"
 #include "app/AdifLog.h"
 #include "app/AppController.h"
+#include "app/GeoService.h"
 #include <QTimeZone>
 #include "app/AppControllerUtils.h"
 #include "radio/Navigation.h"
@@ -317,10 +318,11 @@ QVariantList AppController::radioChannels() const {
                 trail.append(point);
             }
             QVariantMap target{{"id",qstr(t.station)}, {"uid",QString::number(id)+"/"+m->id+"/"+qstr(t.station)},
-                {"kind",m->id}, {"source","VFO "+qstr(vfoName(id))}, {"detail",qstr(t.text)},
+                {"kind",m->id},{"hz",r.frequency},{"vfo",id},{"dbfs",t.dbfs}, {"source","VFO "+qstr(vfoName(id))}, {"detail",qstr(t.text)},
                 {"lat",*t.latitude}, {"lon",*t.longitude}, {"trail",trail}, {"time",t.receivedMs}};
             const auto& info = t.traffic;
             if (!info.call.empty()) target.insert("call",qstr(info.call));
+            if (info.shipType) target.insert("shipType",*info.shipType);
             if (info.altitudeFt) target.insert("altFt",*info.altitudeFt);
             if (info.speedKt) target.insert("speedKt",*info.speedKt);
             if (info.course) target.insert("course",*info.course);
@@ -431,6 +433,7 @@ bool AppController::mountReceiver(const QString& key,bool newChannel,double baud
     emit statsChanged(); return true;
 }
 void AppController::unmountReceiver(int id) {
+    if(geo_) geo_->collect();
     if (engine_ && engine_->setNativeChannel(id,nullptr)) emit statsChanged();
 }
 bool AppController::logContact(const QString& station,const QString& call,const QString& band,const QString& mode,double hz,const QString& utc,bool swl) {

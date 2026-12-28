@@ -1,8 +1,16 @@
-# SDRX 2.4.0
+# SDRX 2.5.0
 
 SDRX is a software-defined radio for Windows x64. Tune a local or network receiver, compare channels in the same passband, inspect spectrum statistics, and record or replay IQ with its acquisition timeline. You can start with an included demo or a file.
 
 Windows x64 local build · [中文操作手册](README.zh-CN.md) · [Release notes](CHANGELOG.md) · [Test results](VALIDATION.md)
+
+## Radio Mission Center
+
+Choose **More → Radio Mission Center**. Start a survey with the multi-signal demo and select a detection. The inspector shows modulation, occupied bandwidth, symbol timing, synchronization and candidate protocols where supported. Frame checks and streaming results are separate from feature scores. Enable **Auto IQ** to schedule bounded observations after two independent detections.
+
+Create a plan from a signal, a CFAR event, a map target, a decoded packet or a satellite pass. The scheduler checks receiver availability, allocates a VFO and records the full IQ window. The archive links the capture, timestamped telemetry, tracks, decoder evidence and offline HTML and JSON reports. Satellite observations can track Doppler and an explicitly enabled rotator. Synchronized APT lines can produce a PNG and two georeferenced VRTs. See the [mission guide](docs/mission-center.md) and [geospatial guide](docs/geo-guide.md).
+
+**More → AI · MCP** connects local AI clients to this receiver. The desktop listener is off by default. Copy its generated client configuration or launch `sdrx.exe --mcp` for an independent session. Read-only, receive and physical controls have separate permissions. Transmit authorization stays with the local operator. See the [MCP setup](api/mcp.md) and [tool catalog](api/mcp-tools.json).
 
 ## First reception
 
@@ -77,7 +85,9 @@ ctest --preset release --output-on-failure
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-For the full Windows build, start with an empty build directory. Run `./tools/restore_release_inputs.ps1 -RuntimeDir <extracted-2.4.0-folder>` before configuring, then add `-DSDRX_REQUIRE_BUNDLED=ON` to the configure command. This copies optional libraries, drivers and receiver helpers. Build the host from source as above. To stage the runtime, run `cmake --install build --config Release --component Runtime --prefix out/SDRX-2.4.0-x64-portable`. To reproduce the local recording tests, see [fixture requirements](tests/data/README.md) and set `SDRX_REQUIRE_LOCAL_FIXTURES=ON`. The [CI workflow](.github/workflows/ci.yml) also exercises a minimal profile.
+For the full Windows build, start with an empty build directory. Run `./tools/restore_release_inputs.ps1 -RuntimeDir <extracted-2.5.0-folder>` before configuring, then add `-DSDRX_REQUIRE_BUNDLED=ON` to the configure command. This copies optional libraries, drivers and receiver helpers. Build the host from source as above. To stage the runtime, run `cmake --install build --config Release --component Runtime --prefix out/SDRX-2.5.0-x64-portable`. To reproduce the local recording tests, see [fixture requirements](tests/data/README.md) and set `SDRX_REQUIRE_LOCAL_FIXTURES=ON`. The [CI workflow](.github/workflows/ci.yml) also exercises a minimal profile.
+
+Until the 2.5.0 portable assets are published, the full CI job can use the compatible 2.4.0 driver and codec inputs with `-CompatibleCodecs`. The host is always compiled from the current source. Local input restoration requires a matching version by default.
 
 For the receive-only CPU CLI on Ubuntu 24.04, install `cmake ninja-build g++ pkg-config libfftw3-dev qt6-base-dev libspdlog-dev libsoapysdr-dev`. This profile uses Qt Core and links the FFTW float threads library separately. It has no desktop UI, audio output, CUDA, VST, serial control or external decoder bundle. SoapySDR is optional and actual hardware requires a matching driver module.
 

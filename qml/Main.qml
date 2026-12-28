@@ -96,18 +96,53 @@ ApplicationWindow {
         onOpenWavRequested: wavDialog.open()
         onSignalToolsRequested: signalToolsLoader.openTools()
         onAudioAnalyzerRequested: root.openAnalyzer()
+        onMissionRequested: mcpPage => {
+            mapDock.pinned = false
+            if (root.audioMode === 1) root.showAnalyzer(0)
+            geo.visible = true
+            if (mcpPage) geo.openMcp()
+            else geo.page = 5
+        }
+        featuresOpen:geo.visible
+        onFeaturesRequested: {
+            if (!geo.visible) { mapDock.pinned=false; if(root.audioMode===1) root.showAnalyzer(0) }
+            geo.visible=!geo.visible
+        }
         mapDocked: mapDock.pinned
-        onMapToggleRequested: mapDock.pinned = !mapDock.pinned
+        onMapToggleRequested: { geo.visible=false; mapDock.pinned = !mapDock.pinned }
         onDiagnosticsRequested: diagnosticsDrawer.open()
         onSettingsRequested: settingsDialog.open()
     }
     footer: StatusBar { width: root.width }
+    Connections {
+        target: app.mcp
+        function onViewRequested(page) {
+            if (page >= 0) {
+                mapDock.pinned = false
+                if (root.audioMode === 1) root.showAnalyzer(0)
+                geo.page = page
+            }
+            geo.visible = page >= 0
+        }
+    }
+    GeoWorkspace {
+        id:geo; objectName:"geoWorkspace"; visible:false
+        anchors.left:parent.left; anchors.right:parent.right; anchors.top:parent.top
+        height:parent.height-(page===0 && spectrum ? Math.max(176,Math.round(parent.height*.265)) : 0)
+        mapHost:mapDock
+        onDockRequested:{visible=false;mapDock.pinned=true}
+        onCloseRequested:visible=false
+        onOpenIq:wavDialog.open()
+        onCalendarRequested: { settingsDialog.pageIndex = 3; settingsDialog.open() }
+    }
     RowLayout {
+        visible:!geo.visible || (geo.page===0 && geo.spectrum)
         anchors.fill: parent
+        anchors.topMargin:geo.visible ? geo.height : 0
         layoutDirection: app.settings["display.sidebar_right"] ? Qt.RightToLeft : Qt.LeftToRight
         spacing: 0
         Rectangle {
-            visible: root.sidebarVisible
+            visible: !geo.visible && root.sidebarVisible
             Layout.preferredWidth: Math.min(root.width * 0.34, (app.settings["display.sidebar_width"] || (root.width < 1200 ? 290 : 318)) * Math.min(1.23, Theme.uiScale))
             Layout.minimumWidth: Layout.preferredWidth
             Layout.maximumWidth: Layout.preferredWidth
@@ -149,7 +184,7 @@ ApplicationWindow {
                 PanadapterCard {
                     visible:root.audioMode !== 1 && (!mapDock.pinned || !mapDock.expanded)
                     Layout.fillWidth:true; Layout.fillHeight:true
-                    Layout.minimumHeight: Math.min(330, root.height * 0.3)
+                    Layout.minimumHeight: geo.visible ? 0 : Math.min(330, root.height * 0.3)
                 }
                 Rectangle {
                     visible:root.audioMode !== 1 && mapDock.pinned; Layout.fillHeight:true
@@ -191,6 +226,7 @@ ApplicationWindow {
             }
             Rectangle {
                 Layout.fillWidth: true
+                visible: !geo.visible
                 Layout.preferredHeight: dockContent.implicitHeight + 10
                 color: Theme.surface
                 radius: Theme.radius
@@ -358,7 +394,7 @@ ApplicationWindow {
     }
     FrequencyDialog { id: frequencyDialog }
     SettingsDialog {
-        id: settingsDialog; mapHost: mapDock
+        id: settingsDialog
         receiverWindow: root
         workspaceLayout: ({ width: root.width, height: root.height, map: mapDock.pinned,
                             expanded: mapDock.expanded, deck: controlDeck.pageIndex })
@@ -495,7 +531,17 @@ ApplicationWindow {
     Loader {
         id: signalToolsLoader
         active: false
-        sourceComponent: Component { SignalTools { receiverWindow: root } }
+        sourceComponent: Component {
+            SignalTools {
+                receiverWindow: root
+                onPlanRequested: target => {
+                    mapDock.pinned = false
+                    if (root.audioMode === 1) root.showAnalyzer(0)
+                    geo.visible = true
+                    geo.openPlan(target)
+                }
+            }
+        }
         function openTools() {
             active = true
             if (item) item.open()

@@ -4,7 +4,9 @@
 #include <vector>
 #include <QVariantMap>
 #include <optional>
+namespace libsgp4 { class Tle; }
 namespace sdrx::radio {
+libsgp4::Tle parseElements(const QString& text);
 QPointF subsolarPoint(const QDateTime& utc);
 struct PassCommand {
     bool acquire;

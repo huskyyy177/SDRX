@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$RuntimeDir,
-    [string]$BuildDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'build')
+    [string]$BuildDir = (Join-Path (Split-Path -Parent $PSScriptRoot) 'build'),
+    [switch]$CompatibleCodecs
 )
 # Seed only optional Windows Release build inputs from an installed or extracted matching Setup.
 # Never restore an old main executable, generated CMake projects, object files or user settings.
@@ -9,9 +10,12 @@ $ErrorActionPreference = 'Stop'
 $runtime = (Get-Item -LiteralPath $RuntimeDir).FullName
 $root = Split-Path -Parent $PSScriptRoot
 $expected = [regex]::Match((Get-Content -Raw -LiteralPath "$root/CMakeLists.txt"), 'project\(SDRX VERSION ([\d.]+)').Groups[1].Value
-if (!$expected -or (Get-Item -LiteralPath "$runtime/sdrx.exe").VersionInfo.ProductVersion -ne $expected) {
+$inputVersion = (Get-Item -LiteralPath "$runtime/sdrx.exe").VersionInfo.ProductVersion
+$compatible = $CompatibleCodecs -and $expected -eq '2.5.0' -and $inputVersion -eq '2.4.0'
+if (!$expected -or ($inputVersion -ne $expected -and !$compatible)) {
     throw "Supply a complete SDRX $expected runtime"
 }
+if ($compatible) { Write-Output "Using $inputVersion driver and codec inputs for $expected." }
 function Copy-Input([string]$from, [string]$to) {
     $src = Join-Path $runtime $from
     $dst = Join-Path $BuildDir $to

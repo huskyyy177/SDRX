@@ -13,7 +13,6 @@ WorkspaceWindow {
     color: Theme.surface
     property int pageIndex: 0
     property var workspaceLayout: ({})
-    property Item mapHost
     property string validationMessage: ""
     readonly property var categories: [qsTranslate("SDRX", "界面"), qsTranslate("SDRX", "频谱 / 瀑布"), qsTranslate("SDRX", "音频"), qsTranslate("SDRX", "录制"), qsTranslate("SDRX", "设备 / 高级"), "CAT / Hamlib", qsTranslate("SDRX", "无线电工作台"), qsTranslate("SDRX", "联网检测"), qsTranslate("SDRX", "检查更新")]
     readonly property var presentVfos: app.vfos.filter(channel => channel.present).map(channel => channel.name)
@@ -1002,7 +1001,7 @@ WorkspaceWindow {
                         ColumnLayout {
                             visible: root.pageIndex === 6
                             Layout.fillWidth: true
-                            RadioWorkbench { settingsViewport: settingsScroll.contentItem; mapHost:root.mapHost; onDockRequested:{ root.mapHost.pinned=true; root.close() } }
+                            RadioWorkbench {}
                         }
 
                         ColumnLayout {

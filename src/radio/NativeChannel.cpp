@@ -52,6 +52,7 @@ void NativeChannel::resetFormat() {
     if (video_ || terrestrial_) {video_.reset(); cleanup.retire(terrestrial_); fileClosed_=true;}
     if (recorder_) { cleanup.retire(recorder_); fileClosed_=true; }
     std::lock_guard lock(mutex_);
+    vessels_.clear();
     grants_.clear();reading_={};reading_.grantSequence=grants_.sequence(); rows_.clear(); aptRowTimes_.clear(); tvPicture_.clear();
     reading_.status=fileClosed_ ? "录制已结束，文件已保存" : "等待信道 I/Q";
 }
@@ -88,6 +89,23 @@ void NativeChannel::record(Message message) {
         event.deviceTimeNs=clock.deviceTimeNs;event.relativeMs=offset;event.estimated=clock.estimatedUtc;
         reading_.heard.push_back(std::move(event));
     }
+    if(kind==RxKind::Ais && !message.station.empty()) {
+        if(vessels_.size()>=2048 && !vessels_.contains(message.station)) vessels_.erase(vessels_.begin());
+        auto& facts=vessels_[message.station];
+        if(!message.traffic.call.empty()) facts.call=message.traffic.call;
+        if(message.traffic.shipType) facts.shipType=message.traffic.shipType;
+        message.traffic.call=facts.call;
+        message.traffic.shipType=facts.shipType;
+        if(!message.latitude) for(auto& target:reading_.targets) if(target.station==message.station) {
+            target.traffic.call=facts.call;
+            target.traffic.shipType=facts.shipType;
+            break;
+        }
+    }
+    if (events_.size()>=4096) { events_.pop_front(); ++missed_; }
+    const auto stamp=message.receptionMs ? advanceRf(firstClock_,*message.receptionMs,1000.) : eventClock_;
+    const auto nowMs=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    events_.push_back({message,stamp.captureUtcNs ? *stamp.captureUtcNs/1000000 : nowMs,frequency_,eventPower_,!stamp.captureUtcNs || stamp.estimatedUtc,stamp.playbackNs});
     ++reading_.frames;
     if (kind != RxKind::Rtty && kind != RxKind::Psk31 && !reading_.text.empty()) reading_.text+='\n';
     reading_.text+=message.text;
@@ -106,6 +124,7 @@ void NativeChannel::record(Message message) {
         const auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
         if (now - target.receivedMs > 900000) target.trail.clear();
         target.receivedMs = now;
+        target.dbfs=eventPower_;
         auto& trail = target.trail;
         if (trail.empty() || trail.back().latitude != *message.latitude || trail.back().longitude != *message.longitude
             || trail.back().altitudeFt != message.traffic.altitudeFt) {
@@ -125,7 +144,11 @@ void NativeChannel::record(Message message) {
 void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth,const RfBlockState& clock) {
     if (iq.empty() || fileClosed_ || finished_) return;
     // Keep the decoder's channel plan, slot and home frequency through its own rigctl retunes.
-    if (kind==RxKind::Trunk && stream_ && rate==rate_ && width_==bandwidth) frequency_=frequency;
+    if (((kind==RxKind::Trunk && stream_) || doppler_.load(std::memory_order_relaxed)) && rate==rate_ && width_==bandwidth && frequency_!=frequency) {
+        frequency_=frequency;
+        std::lock_guard lock(mutex_);
+        reading_.frequency=frequency;
+    }
     if (rate!=rate_ || frequency!=frequency_ || width_!=bandwidth) {
         resetFormat(); if (fileClosed_) return;
         rate_=rate; frequency_=frequency; width_=bandwidth;firstClock_=clock;
@@ -175,6 +198,12 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
         reading_.status=kind==RxKind::File ? "正在写入信道 I/Q" : "接收中";
         reading_.frequency=frequency; reading_.rate=rate;
     }
+    eventClock_=clock;
+    // Bounded block RMS estimate, independent of the currently selected VFO.
+    double energy=0;
+    const auto stride=std::max<std::size_t>(1,iq.size()/256);
+    for (std::size_t i=0;i<iq.size();i+=stride) energy+=std::norm(iq[i]);
+    eventPower_=10*std::log10(std::max(1e-18,energy/((iq.size()+stride-1)/stride)));
     sampleCount_+=iq.size();
     if (angel_) {
         const auto count=angel_->receive(iq,speech_);
@@ -262,6 +291,7 @@ void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency
     if (aircraft_ || lora_) {
         std::lock_guard lock(mutex_);
         reading_.rejected=aircraft_ ? aircraft_->rejected() : lora_->rejected();
+        if (aircraft_) reading_.pulseTrains=aircraft_->pulseTrains();
     }
     if (kind==RxKind::Apt) apt(iq);
     if (recorder_ && !recorder_->push(iq.data(),iq.size())) {
@@ -382,7 +412,8 @@ void NativeChannel::apt(std::span<const cf32> iq) {
         {
             std::lock_guard lock(mutex_);
             if (reacquired) { rows_.clear(); aptRowTimes_.clear(); }
-            if (rows_.size()==512) { rows_.pop_front(); aptRowTimes_.pop_front(); }
+            // Keep up to 34 minutes of contiguous APT at two lines/s.
+            if (rows_.size()==4096) { rows_.pop_front(); aptRowTimes_.pop_front(); }
             rows_.push_back(std::move(row)); aptRowTimes_.push_back(rowCenterMs); ++reading_.frames;
         }
         pixels_.erase(pixels_.begin(),first+2072);

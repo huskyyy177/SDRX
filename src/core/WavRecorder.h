@@ -357,6 +357,16 @@ public:
     }
     bool active() const { return active_.load(std::memory_order_acquire); }
     std::uint64_t bytesWritten() const { return bytesWritten_.load(std::memory_order_relaxed); }
+    struct SegmentWindow {
+        std::filesystem::path path;
+        std::int64_t startMs,endMs;
+    };
+    std::deque<SegmentWindow> takeWindows() {
+        std::lock_guard lock(mutex_);
+        std::deque<SegmentWindow> ready;
+        ready.swap(windows_);
+        return ready;
+    }
     RecordingProgress progress() const {
         std::lock_guard lock(mutex_);
         const auto bytes = bytesWritten();
@@ -646,6 +656,17 @@ private:
             if (!metadataOk) fail("录音元数据结束信息写入失败");
             if (!metadataFile_.close()) { metadataOk = false; fail("关闭录音元数据失败"); }
         }
+        // Only publish completed IQ segments. The application correlates the
+        // interval with location events without touching the sample queue.
+        if(iqRecording_ && headerOk && closeOk && dataBytes_ && !timeline_.empty()) {
+            auto first=timeline_.front().rf.captureUtcNs;
+            auto last=rfAt(timeline_,dataBytes_/frameBytes_,inputRate_);
+            if(first && last && last->captureUtcNs && *last->captureUtcNs>*first) {
+                std::lock_guard lock(mutex_);
+                if(windows_.size()>=512) windows_.pop_front();
+                windows_.push_back({currentPath_,*first/1000000,*last->captureUtcNs/1000000});
+            }
+        }
         return headerOk && closeOk && metadataOk;
     }
     // Subtract integer epochs before converting, keeping nanosecond resolution
@@ -772,6 +793,7 @@ private:
     }
 
     mutable std::mutex mutex_;
+    std::deque<SegmentWindow> windows_;
     std::condition_variable wake_;
     std::thread worker_;
     wav_detail::ExclusiveFile file_;

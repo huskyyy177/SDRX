@@ -163,7 +163,7 @@ std::optional<Message> readPacket(std::span<const std::uint8_t> data) {
         if (data[pos-1] & 1) break;
     }
     if (calls.size() < 2 || !(data[pos-1]&1) || pos >= data.size()) return {};
-    Message m; m.station = calls[1]; m.text = calls[1] + '>' + calls[0];
+    Message m; m.raw.assign(data.begin(),data.end()); m.station = calls[1]; m.text = calls[1] + '>' + calls[0];
     for (std::size_t i = 2; i < calls.size(); ++i) m.text += ',' + calls[i];
     unsigned control = data[pos++];
     if ((control & 0xef) != 0x03 || pos >= data.size() || data[pos++] != 0xf0) {
@@ -172,6 +172,20 @@ std::optional<Message> readPacket(std::span<const std::uint8_t> data) {
     std::string payload(data.begin()+pos, data.end());
     for (char& c : payload) if (static_cast<unsigned char>(c) < 32) c = ' ';
     m.text += ':' + payload;
+    // APRS101 chapter 13. Keep raw counts: calibration depends on the sender.
+    if (payload.starts_with("T#") && payload.size()>=34 && payload[5]==',') {
+        AprsTelemetry t;
+        t.sequence=payload.substr(2,3);
+        bool valid=t.sequence=="MIC" || t.sequence.find_first_not_of("0123456789")==std::string::npos;
+        for (int i=0;i<5 && valid;++i) {
+            const auto at=6+4*i;
+            const auto value=payload.substr(at,3);
+            valid=payload[at+3]==',' && value.find_first_not_of("0123456789")==std::string::npos;
+            if(valid) {t.analog[i]=unsigned(std::stoi(value));valid=t.analog[i]<=255;}
+        }
+        t.digital=payload.substr(26,8);
+        if(valid && t.digital.find_first_not_of("01")==std::string::npos) m.telemetry=t;
+    }
     readAprsPosition(m,payload);
     return m;
 }
@@ -179,8 +193,27 @@ std::optional<Message> readAis(std::span<const std::uint8_t> data) {
     if (data.size() < 5) return {};
     unsigned type = field(data,0,6), mmsi = field(data,8,30);
     if (!type || type > 27 || !mmsi) return {};
-    Message m; m.station = std::to_string(mmsi);
+    Message m; m.raw.assign(data.begin(),data.end()); m.station = std::to_string(mmsi);
     m.text = "AIS " + std::to_string(type) + " · MMSI " + m.station;
+    // AIS static reports (5, 19, and the two halves of 24) are independent
+    // from position reports. Never infer a new fix from a vessel name.
+    const auto bits=data.size()*8;
+    const auto part=type==24?field(data,38,2):2;
+    unsigned nameAt=0;
+    if(type==5 && bits>=240) { nameAt=112;m.traffic.shipType=field(data,232,8); }
+    if(type==19 && bits>=271) { nameAt=143;m.traffic.shipType=field(data,263,8); }
+    if(type==24 && part==0 && bits>=160) nameAt=40;
+    if(type==24 && part==1 && bits>=48) m.traffic.shipType=field(data,40,8);
+    if(nameAt) {
+        for(unsigned i=0;i<20;++i) {
+            auto ch=field(data,nameAt+6*i,6);
+            if(!ch) break;
+            m.traffic.call+=char(ch<32?ch+64:ch);
+        }
+        while(!m.traffic.call.empty() && m.traffic.call.back()==' ') m.traffic.call.pop_back();
+        if(!m.traffic.call.empty()) m.text+=" · "+m.traffic.call;
+    }
+    if(m.traffic.shipType) m.text+=" · 船型 "+std::to_string(*m.traffic.shipType);
     if (type==8 && data.size()>=7) {
         m.text+=" · DAC "+std::to_string(field(data,40,10))+" / FI "+std::to_string(field(data,50,6))+" · ";
         constexpr char hex[]="0123456789ABCDEF";

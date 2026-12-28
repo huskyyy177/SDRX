@@ -11,11 +11,13 @@ class QNetworkAccessManager;
 namespace sdrx {
 class NearbyStations final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QVariantList geoMarkers READ geoMarkers NOTIFY labelsChanged)
     Q_PROPERTY(QVariantMap view READ view NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
 public:
     explicit NearbyStations(const QString& directory, QObject* parent);
+    QVariantList geoMarkers() const;
     QVariantList labels(double lowHz, double highHz) const;
     QVariantMap view() const { return view_; }
     bool busy() const { return busy_; }

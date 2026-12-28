@@ -48,6 +48,7 @@ public:
     virtual std::ptrdiff_t read(cf32* dst, std::size_t maxSamples) = 0;
     virtual std::ptrdiff_t readBlock(cf32* dst,std::size_t maxSamples) { return read(dst,maxSamples); }
     virtual bool playback() const { return false; }
+    virtual std::optional<RfBlockState> recordedAt(double) const { return {}; }
     virtual std::optional<RfBlockState> lastRecordedState() const {return {};}
     virtual bool start(std::string* error = nullptr) { (void)error; return true; }
     // Callable concurrently with read(). Must promptly release any blocking wait.
@@ -123,6 +124,9 @@ enum class WavMediaHint { TaggedIq, LikelyIq, LikelyAudio, Uncertain };
 
 class WavIqSource final : public ISampleSource {
 public:
+    std::optional<RfBlockState> recordedAt(double seconds) const override {
+        return rfAt(timeline_,std::uint64_t(seconds*sampleRate_),sampleRate_);
+    }
     explicit WavIqSource(std::filesystem::path path, bool loop = true, bool paced = true, unsigned pair = 0);
     WavMediaHint mediaHint();
     unsigned channelPairs() const { return channels_ / 2; }
@@ -195,6 +199,9 @@ bool readSdrIqHeader(const std::filesystem::path& path, RawIqSettings& settings,
 
 class RawIqSource final : public ISampleSource {
 public:
+    std::optional<RfBlockState> recordedAt(double seconds) const override {
+        return rfAt(settings_.timeline,std::uint64_t(seconds*settings_.sampleRate),settings_.sampleRate);
+    }
     RawIqSource(std::filesystem::path path, RawIqSettings settings, bool loop = true, bool paced = true);
     const SourceInfo& info() const override { return info_; }
     std::ptrdiff_t read(cf32* dst, std::size_t maxSamples) override;

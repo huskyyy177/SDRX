@@ -14,6 +14,7 @@ WorkspaceWindow {
     minimumHeight: 490
     color: Theme.surface
     readonly property bool observing: visible && visibility !== Window.Minimized
+    signal planRequested(var target)
     function open() { present(false) }
     Shortcut { sequence: "Escape"; onActivated: root.close() }
     property int page: 0
@@ -186,7 +187,10 @@ WorkspaceWindow {
                             root.page=20
                         }
                     }
-                    SpectrumEventsView { visible: root.page===21; Layout.fillWidth: true }
+                    SpectrumEventsView {
+                        visible: root.page===21; Layout.fillWidth: true
+                        onPlanRequested: target => { root.planRequested(target); root.close() }
+                    }
                     ZoomView { visible: root.page===19; Layout.fillWidth: true }
                     VectorView { id: vectorPage; visible: root.page===20; Layout.fillWidth: true }
                     SpectrumDensityView { visible: root.page===17; Layout.fillWidth:true }

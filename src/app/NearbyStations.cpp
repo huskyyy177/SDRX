@@ -23,7 +23,7 @@ namespace sdrx {
 namespace {
 constexpr qsizetype maxBody = 32 * 1024 * 1024;
 constexpr int maxMarkers = 2000;
-struct Candidate { double hz, km; QString name; };
+struct Candidate { double hz, km; QString name; double lat,lon; };
 struct Selection { double lat, lon; int radius; };
 
 bool validCoordinates(double lat, double lon) {
@@ -88,20 +88,20 @@ bool readColumns(const QByteArray& csv, const QList<QByteArray>& names, Visit vi
 }
 
 bool airports(const QList<QByteArray>& csv, const Selection& site, QList<Candidate>& results) {
-    QHash<QByteArray, double> local;
+    QHash<QByteArray, Candidate> local;
     const bool validSites = readColumns(csv[0], {"ident", "latitude_deg", "longitude_deg", "type"}, [&](const auto& row) {
         bool latOk, lonOk;
         const double lat = row[1].toDouble(&latOk), lon = row[2].toDouble(&lonOk);
         if (!latOk || !lonOk || !validCoordinates(lat, lon) || row[3] == "closed" || row[0].isEmpty()) return;
         const double km = distance(site, lat, lon);
-        if (km <= site.radius) local.insert(row[0], km);
+        if (km <= site.radius) local.insert(row[0], {0,km,{},lat,lon});
     });
     if (!validSites) return false;
     return readColumns(csv[1], {"airport_ident", "type", "frequency_mhz"}, [&](const auto& row) {
         const auto found = local.constFind(row[0]);
         const double hz = std::round(row[2].toDouble() * 1e6);
         if (found != local.cend() && validReceiveFrequency(hz) && !row[1].isEmpty())
-            results.append({hz, found.value(), QString::fromUtf8(row[0] + ' ' + row[1]).left(100)});
+            results.append({hz, found->km, QString::fromUtf8(row[0] + ' ' + row[1]).left(100),found->lat,found->lon});
     });
 }
 
@@ -118,7 +118,7 @@ bool repeaters(const QByteArray& json, const Selection& site, QList<Candidate>& 
         ++known;
         if (row["operational"].toInt() != 1) continue;
         const double km = distance(site, lat, lon);
-        if (km <= site.radius) results.append({hz, km, (call + ' ' + row["mode"].toString().left(24)).trimmed()});
+        if (km <= site.radius) results.append({hz, km, (call + ' ' + row["mode"].toString().left(24)).trimmed(),lat,lon});
     }
     return known > 0;
 }
@@ -149,6 +149,21 @@ NearbyStations::NearbyStations(const QString& directory, QObject* parent) : QObj
     if (saved["version"].toInt() != 1 || markers.size() > 2*maxMarkers) return;
     view_ = saved["view"].toObject().toVariantMap();
     markers_ = markers.toVariantList();
+}
+QVariantList NearbyStations::geoMarkers() const {
+    QVariantList result;
+    for(const auto& value:markers_) {
+        auto m=value.toMap();
+        if(!m.contains("lat") || !m.contains("lon")) continue;
+        auto provider=m["provider"].toString();
+        m["source"]=provider;
+        m["id"]=m["name"];m["hz"]=m["start"];
+        m["uid"]=provider+"/"+m["name"].toString()+"/"+m["hz"].toString();
+        m["kind"]=provider=="OurAirports"?"airport":"station";
+        if(provider=="OurAirports") m["mode"]="AM";
+        result<<m;
+    }
+    return result;
 }
 QVariantList NearbyStations::labels(double low, double high) const {
     QVariantList labels;
@@ -268,7 +283,7 @@ void NearbyStations::finish(const std::shared_ptr<Request>& req) {
         for (const auto& match : matches) {
             if (!seen.emplace(match.hz, match.name).second) continue;
             rows << QVariantMap{{"name", match.name}, {"start", match.hz}, {"end", match.hz}, {"marker", true}, {"index", -1},
-                                {"provider", req->provider}, {"km", match.km}};
+                                {"provider", req->provider}, {"km", match.km},{"lat",match.lat},{"lon",match.lon}};
             if (rows.size() == maxMarkers) break;
         }
         return {true, rows};

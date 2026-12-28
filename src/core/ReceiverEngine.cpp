@@ -516,14 +516,18 @@ void ReceiverEngine::setPreroll(unsigned seconds, AudioRoute route) {
     if (seconds!=preSeconds_ || preRoute_!=route) { audioPrefix_.clear(); audioPrefixSeconds_=0; audioPrefixAfter_=queuedDspFrames_; }
     preRoute_=route; preSeconds_=std::min(seconds,30u);
 }
-bool ReceiverEngine::startIqRecording(const std::filesystem::path& path,bool includeHistory) {
+bool ReceiverEngine::startIqRecording(const std::filesystem::path& path,bool includeHistory,
+                                      std::optional<int> missionVfo,std::uint64_t* historyStart) {
     std::lock_guard recordingLock(recordingControlMutex_);
     SourceControlLock lock(sourceMutex_, sourceControlReady_, sourceControlsPending_,controlPeakNs_);
     if (iqRecorder_.active()) { setError("已有 IQ 录制在进行"); return false; }
     if (!source_->ready()) { setError("信号源尚未收到数据，暂不能录制 IQ"); return false; }
     auto options = recordingOptions_;
     const auto source = source_->streamInfo();
-    const auto demod = channels_[0]->demod.params();
+    const auto target=channel(missionVfo.value_or(0));
+    if (!target || !target->enabled) {setError("录制 VFO 不可用");return false;}
+    const auto demod = target->demod.params();
+    if (missionVfo) options.writeMetadata=true;
     // Snapshot the device under its lock and reserve the next dispatch boundary.
     options.iqProcessing = {correctIq_, invertSpectrum_, removeDc_};
     options.frequencyCorrectionPpm = sourcePpm_;
@@ -536,7 +540,15 @@ bool ReceiverEngine::startIqRecording(const std::filesystem::path& path,bool inc
     const bool result = iqRecorder_.start(path, source.sampleRate, 2, source.centerFrequency, options,
         includeHistory ? iqPrefix_.take() : std::deque<HistoryBlock>{});
     iqPrefixSeconds_=iqPrefix_.seconds();
-    if (!result) setError(iqRecorder_.lastError());
+    if (result) {
+        if (historyStart) {
+            // Mark the same dispatch boundary that opens the recorder.
+            surveyHistory_=true;
+            if (!history_.enabled()) history_.enable(true);
+            *historyStart=history_.cursor();
+        }
+        ++iqSession_;
+    } else setError(iqRecorder_.lastError());
     return result;
 }
 bool ReceiverEngine::startAudioRecording(const std::filesystem::path& path, AudioRoute route,
@@ -568,7 +580,8 @@ bool ReceiverEngine::startAudioRecording(const std::filesystem::path& path, Audi
     options.encoding = encoding;
     const bool result = audioRecorder_.start(path, kAudioSampleRate, channels,
         std::numeric_limits<double>::quiet_NaN(), options);
-    if (!result) setError(audioRecorder_.lastError());
+    if (result) ++audioSession_;
+    else setError(audioRecorder_.lastError());
     if (result && !onSquelch && route==preRoute_) for (const auto& prefix:audioPrefix_.take())
         audioRecorder_.pushStereo(reinterpret_cast<const float*>(prefix.bytes.data()),prefix.bytes.size()/sizeof(float));
     audioPrefixSeconds_=audioPrefix_.seconds();
@@ -591,12 +604,18 @@ void ReceiverEngine::stopAudioRecording() {
 }
 void ReceiverEngine::enableHistory(bool enabled) {
     std::lock_guard dispatch(dispatchMutex_);
-    history_.enable(enabled); historySeconds_=0;
+    replayHistory_=enabled;
+    if (!surveyHistory_) {history_.enable(enabled); historySeconds_=0;}
+}
+void ReceiverEngine::enableSurvey(bool enabled) {
+    std::lock_guard dispatch(dispatchMutex_);
+    surveyHistory_=enabled;
+    if (!replayHistory_ && history_.enabled()!=enabled) {history_.enable(enabled); historySeconds_=0;}
 }
 double ReceiverEngine::historySeconds() { return historySeconds_.load(); }
-IqHistory::Frozen ReceiverEngine::freezeHistory() {
+IqHistory::Frozen ReceiverEngine::freezeHistory(std::size_t limit,std::uint64_t after) {
     std::lock_guard dispatch(dispatchMutex_);
-    return history_.freeze();
+    return history_.freeze(limit,after);
 }
 void ReceiverEngine::sourceLoop(std::stop_token stop) {
     try {
@@ -680,6 +699,7 @@ void ReceiverEngine::sourceLoop(std::stop_token stop) {
                     RfBlockState rf{center,sourcePpm_,stamp,position,++sequence,rfRevision_.load(),gap};
                     rf.processing={correctIq_,invertSpectrum_,removeDc_};
                     rf.indexExact=exact;rf.estimatedTuning=source_->tuneStatus().estimated;
+                    if(playback) rf.playbackNs=std::llround(1.e9*std::max(0.,source_->positionSeconds()-size/rate));
                     if (!playback) {
                         if (!liveAnchor || gap) {
                             utcPosition=position;

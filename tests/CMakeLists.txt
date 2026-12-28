@@ -3,7 +3,7 @@ target_link_libraries(sdrx_audio_tests PRIVATE sdrx_audio_analysis Catch2::Catch
 set_target_properties(sdrx_audio_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 add_test(NAME sdrx_audio_tests COMMAND sdrx_audio_tests)
 
-add_executable(sdrx_instrument_tests test_instruments.cpp test_signal_measurements.cpp)
+add_executable(sdrx_instrument_tests test_instruments.cpp test_signal_measurements.cpp test_mission.cpp)
 target_link_libraries(sdrx_instrument_tests PRIVATE sdrx_core Catch2::Catch2WithMain Qt6::Core)
 set_target_properties(sdrx_instrument_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
 add_test(NAME sdrx_instrument_tests COMMAND sdrx_instrument_tests)
@@ -89,10 +89,26 @@ if(SDRX_REQUIRE_BUNDLED)
 endif()
 
 add_test(NAME sdrx_workbench_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/native-workbench-ui" --verify-native-radio -platform offscreen)
+add_test(NAME sdrx_mission_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/mission-ui" --verify-mission -platform offscreen)
+add_test(NAME sdrx_mission_pass COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/mission-pass" --verify-geo-session -platform offscreen)
+add_test(NAME sdrx_mission_apt COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/mission-apt" --verify-mission-apt -platform offscreen)
+add_test(NAME sdrx_mission_packet COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/mission-packet" --verify-mission-packet -platform offscreen)
+add_test(NAME sdrx_mission_delayed COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/mission-delayed" --verify-mission-delayed -platform offscreen)
+add_test(NAME sdrx_mission_review COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/mission-review" --verify-mission-review -platform offscreen)
+set(mission_checks sdrx_mission_ui sdrx_mission_pass sdrx_mission_apt sdrx_mission_packet sdrx_mission_delayed sdrx_mission_review)
+find_package(Python3 3.9 QUIET COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME sdrx_mission_mcp COMMAND "${Python3_EXECUTABLE}" -X utf8 "${CMAKE_CURRENT_SOURCE_DIR}/mission_mcp.py" "$<TARGET_FILE:sdrx>")
+    list(APPEND mission_checks sdrx_mission_mcp)
+endif()
+set_tests_properties(${mission_checks} PROPERTIES TIMEOUT 70 ENVIRONMENT "QT_QUICK_BACKEND=software")
+if(Python3_Interpreter_FOUND)
+    set_tests_properties(sdrx_mission_mcp PROPERTIES TIMEOUT 150)
+endif()
 set_tests_properties(sdrx_workbench_ui PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QUICK_BACKEND=software")
 
 if(WIN32)
-    set_property(TEST sdrx_workbench_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
+    set_property(TEST ${mission_checks} sdrx_workbench_ui APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{SystemRoot}/Fonts")
 endif()
 
 add_test(NAME sdrx_analysis_ui COMMAND sdrx --smoke-test "${CMAKE_BINARY_DIR}/analysis-ui" --verify-analysis -platform offscreen)
@@ -136,6 +152,10 @@ if(WIN32 AND NOT SDRX_DEPLOY_QT)
     get_target_property(sdrx_test_qmake Qt6::qmake IMPORTED_LOCATION)
     get_filename_component(sdrx_test_bin "${sdrx_test_qmake}" DIRECTORY)
     get_filename_component(sdrx_test_qt "${sdrx_test_bin}" DIRECTORY)
+    set_property(TEST ${mission_checks} APPEND PROPERTY ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:${sdrx_test_bin}"
+        "QT_PLUGIN_PATH=path_list_prepend:${sdrx_test_qt}/plugins"
+        "QML_IMPORT_PATH=path_list_prepend:${sdrx_test_qt}/qml")
     set_property(TEST sdrx_tests sdrx_controller_tests sdrx_workbench_ui sdrx_receiver_settings_ui sdrx_network_timeout_ui sdrx_analysis_ui sdrx_instrument_ui sdrx_external_audio sdrx_update_ui sdrx_ofdm_ui sdrx_metrology_ui sdrx_reference_vsa sdrx_event_archive sdrx_coherent_pair sdrx_audio_ui sdrx_audio_reference sdrx_audio_response sdrx_audio_clips sdrx_audio_capture sdrx_waterfall_ui sdrx_audio_gpu sdrx_audio_palette sdrx_measurement_filter
         APPEND PROPERTY ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:${sdrx_test_bin}"

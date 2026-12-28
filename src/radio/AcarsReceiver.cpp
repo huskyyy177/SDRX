@@ -44,7 +44,9 @@ std::optional<Message> AcarsReceiver::Slicer::bit(bool one) {
         info.push_back(c>=32 && c<127 ? c : ' ');
     }
     auto registration=info.substr(1,7), label=info.substr(9,2);
-    return Message{"ACARS · "+registration+" · "+label+" · "+info.substr(12),registration};
+    Message result{"ACARS · "+registration+" · "+label+" · "+info.substr(12),registration};
+    result.raw=bytes;
+    return result;
 }
 AcarsReceiver::AcarsReceiver(double rate) : to12k_(rate,12000,4400) {
     for (size_t i=0;i<10;++i) window_[i]=std::sin(kPi*(i+.5)/10.);

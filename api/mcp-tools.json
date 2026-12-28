@@ -1,0 +1,2948 @@
+{
+  "server": "sdrx",
+  "version": "2.5.0",
+  "minimumAccess": {
+    "sdrx_state": "read",
+    "sdrx_devices": "read",
+    "sdrx_frontend": "read",
+    "sdrx_diagnostics": "read",
+    "sdrx_settings": "read",
+    "sdrx_band": "read",
+    "sdrx_bookmarks": "read",
+    "sdrx_decoders": "read",
+    "sdrx_signals": "read",
+    "sdrx_analysis": "read",
+    "sdrx_events": "read",
+    "sdrx_probe": "read",
+    "sdrx_ofdm_carrier": "read",
+    "sdrx_scf": "read",
+    "sdrx_capture_state": "read",
+    "sdrx_trigger_view": "read",
+    "sdrx_missions": "read",
+    "sdrx_archive": "read",
+    "sdrx_mission_events": "read",
+    "sdrx_report": "read",
+    "sdrx_telemetry": "read",
+    "sdrx_targets": "read",
+    "sdrx_satellites": "read",
+    "sdrx_passes": "read",
+    "sdrx_pointing": "read",
+    "sdrx_sky": "read",
+    "sdrx_orbit": "read",
+    "sdrx_footprint": "read",
+    "sdrx_propagation": "read",
+    "sdrx_tdoa": "read",
+    "sdrx_rotator": "read",
+    "sdrx_tx_state": "read",
+    "sdrx_recordings": "read",
+    "sdrx_receive": "receive",
+    "sdrx_source": "receive",
+    "sdrx_rtl_tcp": "receive",
+    "sdrx_refresh_devices": "receive",
+    "sdrx_refresh_frontend": "receive",
+    "sdrx_frontend_option": "receive",
+    "sdrx_device": "receive",
+    "sdrx_sample_rate": "receive",
+    "sdrx_gain": "receive",
+    "sdrx_agc": "receive",
+    "sdrx_ppm": "receive",
+    "sdrx_antenna": "receive",
+    "sdrx_rf_bandwidth": "receive",
+    "sdrx_hardware_input": "receive",
+    "sdrx_buffer": "receive",
+    "sdrx_center": "receive",
+    "sdrx_tune": "receive",
+    "sdrx_vfo_add": "receive",
+    "sdrx_vfo_select": "receive",
+    "sdrx_vfo_remove": "receive",
+    "sdrx_setting": "receive",
+    "sdrx_if_option": "receive",
+    "sdrx_bookmark_add": "receive",
+    "sdrx_bookmark_recall": "receive",
+    "sdrx_scan_range": "receive",
+    "sdrx_scan_options": "receive",
+    "sdrx_scan": "receive",
+    "sdrx_scan_skip": "receive",
+    "sdrx_record": "receive",
+    "sdrx_open_iq": "receive",
+    "sdrx_seek": "receive",
+    "sdrx_replay_buffer": "receive",
+    "sdrx_save_buffer": "receive",
+    "sdrx_trigger": "receive",
+    "sdrx_save_trigger": "receive",
+    "sdrx_dual": "receive",
+    "sdrx_record_bank": "receive",
+    "sdrx_bursts": "receive",
+    "sdrx_snr_log": "receive",
+    "sdrx_mount": "receive",
+    "sdrx_unmount": "receive",
+    "sdrx_discover": "receive",
+    "sdrx_stop_discovery": "receive",
+    "sdrx_analyze": "receive",
+    "sdrx_probe_select": "receive",
+    "sdrx_vsa": "receive",
+    "sdrx_ofdm": "receive",
+    "sdrx_zoom": "receive",
+    "sdrx_hold": "receive",
+    "sdrx_slice": "receive",
+    "sdrx_cfar": "receive",
+    "sdrx_event_page": "receive",
+    "sdrx_event_plan": "receive",
+    "sdrx_event_search": "receive",
+    "sdrx_mission_plan": "receive",
+    "sdrx_mission_cancel": "receive",
+    "sdrx_mission_replay": "receive",
+    "sdrx_station": "receive",
+    "sdrx_predict": "receive",
+    "sdrx_pass_schedule": "receive",
+    "sdrx_doppler": "receive",
+    "sdrx_show": "receive",
+    "sdrx_stop_motion": "receive",
+    "sdrx_stop_tx": "receive",
+    "sdrx_point": "physical",
+    "sdrx_bias_tee": "physical",
+    "sdrx_trigger_ptt": "physical"
+  },
+  "tools": [
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Receiver, readback, VFOs, RF levels, capture status and resource owners.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_state"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Source IDs, discovered devices, gain stages, antennas, clocks, sample rates and driver limits.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_devices"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Selected source options, input devices, tuning status, sample rate and network packet loss. Airspy settings are in sdrx_devices.panel.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_frontend"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Hardware readback, timing, FFT rates, losses and receiver health.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_diagnostics"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Current audio, display, recording, demodulator, input and IF options.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_settings"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Look up local band-plan entries for a frequency in Hz.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "hz"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_band"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List tuning presets and scan options.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_bookmarks"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Available decoder keys and sample-rate limits plus mounted channels and decoded targets.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_decoders"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Latest passband detections, thresholds, candidate protocols, CFAR counts and trial results.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_signals"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Latest single-channel analysis. Poll busy and inspect synchronization and decode separately.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_analysis"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read current CFAR detections and the selected archive page.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_events"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Current instrument reading. Arrays and plots omitted unless traces is true.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "traces": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_probe"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read a single signed OFDM bin from the current snapshot.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bin": {
+            "maximum": 2047,
+            "minimum": -2048,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bin"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_ofdm_carrier"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read a horizontal or vertical cyclic spectrum slice. Select coherence or spectral correlation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "coherence": {
+            "type": "boolean"
+          },
+          "column": {
+            "type": "boolean"
+          },
+          "index": {
+            "maximum": 16383,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_scf"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "IQ history, burst recording, channel bank and SNR logging status.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_capture_state"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Inspect the IQ trigger at a fractional cursor position. Optional points are interleaved normalized power, phase and frequency.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "traces": {
+            "type": "boolean"
+          },
+          "zoom": {
+            "maximum": 10000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_trigger_view"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Live mission, queue, recording calendar, pass status and recent report summaries.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_missions"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Search all mission summaries, 100 at a time, most recent first.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_archive"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read one mission's decoded frames and positions in capture order.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_mission_events"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Retrieve mission timing, evidence and a page of IQ and audio segments. Default page size 100. Use segmentCount and audioSegmentCount for totals.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_report"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Decoded packets and positions. Search text and filter by UTC milliseconds.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "fromMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "toMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_telemetry"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Map positions at UTC milliseconds or live targets if omitted. Supply an archived mission ID to isolate its tracks, defaulting to mission end.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "utcMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_targets"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Saved observer and a page of local TLE/OMM records. Filter by NORAD or name.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "text": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_satellites"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Read computed pass windows and pointing, timed Doppler and elevation for an optional index.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_passes"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Compute azimuth and elevation for ground or airborne coordinates.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "altFt": {
+            "maximum": 98000,
+            "minimum": -1500,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "targetLat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "targetLon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "targetLat",
+          "targetLon"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_pointing"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Sun, Moon or celestial coordinates at UTC milliseconds. Right ascension in hours, declination in degrees.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "decDeg": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "raHours": {
+            "maximum": 24,
+            "minimum": 0,
+            "type": "number"
+          },
+          "target": {
+            "enum": [
+              "sun",
+              "moon",
+              "star"
+            ],
+            "type": "string"
+          },
+          "utcMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target",
+          "lat",
+          "lon"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_sky"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Compute an SGP4 position and Doppler using supplied or saved observer and elements.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "tle": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "utcMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_orbit"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Geometric satellite horizon footprint from a subpoint and altitude.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "altKm": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "altKm"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_footprint"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Great circle, horizon, free-space attenuation and single-layer MUF estimate. Heights in metres.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "criticalMHz": {
+            "maximum": 100,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "layerKm": {
+            "maximum": 1000,
+            "minimum": 10,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "rxHeight": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "targetLat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "targetLon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "terrain": {
+            "maxLength": 16384,
+            "minLength": 1,
+            "type": "string"
+          },
+          "txHeight": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "targetLat",
+          "targetLon",
+          "hz"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_propagation"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Solve for a source from three synchronized single-channel SigMF captures in the recording directory. Confirm a shared clock.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "commonClock": {
+            "type": "boolean"
+          },
+          "fileA": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          },
+          "fileB": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          },
+          "fileC": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          },
+          "latA": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "latB": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "latC": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lonA": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "lonB": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "lonC": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          }
+        },
+        "required": [
+          "fileA",
+          "latA",
+          "lonA",
+          "fileB",
+          "latB",
+          "lonB",
+          "fileC",
+          "latC",
+          "lonC",
+          "commonClock"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_tdoa"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Connected controller state and last reported antenna angles.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_rotator"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "Inspect local transmitter state and available modes. Arming requires a local operator.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_tx_state"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": true
+      },
+      "description": "List local IQ file names under the recording directory. No arbitrary file access.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_recordings"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start or stop reception. Cancel an active mission by ID before stopping.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_receive"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select a configured source ID while stopped. Demo index 0..6 selects the built-in signal.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "demo": {
+            "maximum": 6,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "source": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_source"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Configure a selected, stopped RTL-TCP receiver without starting it. Host must not include a scheme or port.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "agc": {
+            "type": "boolean"
+          },
+          "gainDb": {
+            "maximum": 60,
+            "minimum": -20,
+            "type": "number"
+          },
+          "host": {
+            "maxLength": 253,
+            "minLength": 1,
+            "type": "string"
+          },
+          "port": {
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "ppm": {
+            "maximum": 200,
+            "minimum": -200,
+            "type": "integer"
+          },
+          "rate": {
+            "maximum": 3200000,
+            "minimum": 225001,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "host",
+          "port",
+          "rate"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_rtl_tcp"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Begin device discovery while stopped. Poll devices until busy clears.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_refresh_devices"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Enumerate audio inputs or query the selected AOR IQ receiver while stopped.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_refresh_frontend"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Change one supported input option while stopped. Read sdrx_frontend first. Bias power requires sdrx_bias_tee.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "enum": [
+              "host",
+              "inputId",
+              "swap",
+              "mixer",
+              "bitpack",
+              "spyVerter",
+              "port",
+              "decimation",
+              "format",
+              "gain",
+              "rate",
+              "bits",
+              "attenuation",
+              "frequencyShiftHz",
+              "ppm",
+              "lna",
+              "ifGain",
+              "serialPort",
+              "antenna",
+              "attenuator",
+              "gainMode",
+              "gainIndex",
+              "spyVerterPpm"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_frontend_option"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Use a discovered SDR by its zero-based device index while stopped.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "maximum": 1023,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_device"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Request source sample rate in samples/s while stopped.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "rate": {
+            "maximum": 100000000,
+            "minimum": 24000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rate"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_sample_rate"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set manual RX gain in dB, optionally for a named gain stage.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "db": {
+            "maximum": 200,
+            "minimum": -200,
+            "type": "number"
+          },
+          "stage": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "db"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_gain"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set receiver hardware AGC where supported.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_agc"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set hardware frequency correction in ppm.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ppm": {
+            "maximum": 1000,
+            "minimum": -1000,
+            "type": "number"
+          }
+        },
+        "required": [
+          "ppm"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_ppm"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select an advertised receiver antenna.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_antenna"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set supported hardware receive bandwidth in Hz.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 100000000,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "hz"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_rf_bandwidth"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set one advertised hardware option while stopped. Pass PPS epoch as a decimal ns string.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "enum": [
+              "channel",
+              "referenceChannel",
+              "clock",
+              "time",
+              "ppsEpoch",
+              "tracking_filter",
+              "hdr"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_hardware_input"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set driver RX buffer mode, size or count while stopped.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "enum": [
+              "mode",
+              "size",
+              "count"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "maximum": 16777216,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_buffer"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Move receiver center frequency in Hz. Existing VFOs must fit.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "hz"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_center"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Tune the active VFO in Hz. Optional built-in mode and channel width in Hz.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "NFM",
+              "WFM",
+              "AM",
+              "USB",
+              "LSB",
+              "CW",
+              "DSB",
+              "RAW"
+            ],
+            "type": "string"
+          },
+          "width": {
+            "maximum": 80000000,
+            "minimum": 100,
+            "type": "number"
+          }
+        },
+        "required": [
+          "hz"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_tune"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Allocate and select another VFO.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_vfo_add"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select an existing VFO by zero-based index.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "vfo": {
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vfo"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_vfo_select"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Remove an unoccupied secondary VFO.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "vfo": {
+            "maximum": 15,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vfo"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_vfo_remove"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Change a scalar RX, audio, display or recording setting returned by sdrx_settings.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_setting"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Change an IF filter, blanker, AGC or noise option on the active VFO.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_if_option"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Save current channel as a preset.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_bookmark_add"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Recall a preset by zero-based index.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_bookmark_recall"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Configure the scanner in Hz. Then call sdrx_scan.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endHz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "startHz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "stepHz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "startHz",
+          "endHz",
+          "stepHz"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_scan_range"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Adjust a stopped scanner. Exclusions are comma-separated frequencies in Hz, empty clears them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "autoMode": {
+            "type": "boolean"
+          },
+          "dwellMs": {
+            "maximum": 10000,
+            "minimum": 20,
+            "type": "integer"
+          },
+          "exclusions": {
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "hangMs": {
+            "maximum": 30000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "holdSeconds": {
+            "maximum": 120,
+            "minimum": 1,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "bookmarks",
+              "range"
+            ],
+            "type": "string"
+          },
+          "peakSkip": {
+            "type": "boolean"
+          },
+          "recordOnHit": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_scan_options"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start or stop the configured scanner.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_scan"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Skip the active scan candidate.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_scan_skip"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start or stop manual IQ or audio recording. Use mission_plan for bounded automation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "iq",
+              "audio"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_record"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Load a local IQ capture by file name from sdrx_recordings.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_open_iq"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Seek the active recording to a time in seconds.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "seconds": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_seek"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Enable or disable the rolling IQ history.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_replay_buffer"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Save the current rolling IQ history to a new local WAV. Poll capture_state.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_save_buffer"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Arm or stop a live IQ trigger. Threshold is in dBFS, degrees or Hz. Up to 12 MSa/s, single shot by default.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "edge": {
+            "enum": [
+              "rising",
+              "falling",
+              "level"
+            ],
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "holdMs": {
+            "maximum": 60000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "single": {
+            "type": "boolean"
+          },
+          "threshold": {
+            "maximum": 6000000,
+            "minimum": -6000000,
+            "type": "number"
+          },
+          "track": {
+            "enum": [
+              "amplitude",
+              "phase",
+              "frequency"
+            ],
+            "type": "string"
+          },
+          "widthUs": {
+            "maximum": 500000,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_trigger"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Save a triggered IQ clip as a new local SigMF recording. Poll sdrx_trigger_view until busy clears.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_save_trigger"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start or cancel coherent IQ capture with a configured reference channel. Poll sdrx_capture_state.dual for completion.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_dual"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start or stop a bank of evenly spaced audio channels around the current VFO.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "maximum": 20,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "AM",
+              "NFM"
+            ],
+            "type": "string"
+          },
+          "spacingHz": {
+            "maximum": 48000,
+            "minimum": 6000,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_record_bank"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start or stop automatic short AM or NFM audio clips.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "limit": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "marginDb": {
+            "maximum": 50,
+            "minimum": 8,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "AM",
+              "NFM"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_bursts"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Toggle SNR CSV logging with an optional interval in seconds.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "interval": {
+            "maximum": 60,
+            "minimum": 0.1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_snr_log"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Attach a decoder. Optional RTTY parameters, ADS-B reference or VOR site, service ID, TV symbols/s or kHz, integration seconds, or LoRa SF, BW in Hz and CR index.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "baud": {
+            "maximum": 300,
+            "minimum": 30,
+            "type": "number"
+          },
+          "bw": {
+            "maximum": 500000,
+            "minimum": 125000,
+            "type": "integer"
+          },
+          "cr": {
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "declination": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "decoder": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "integration": {
+            "maximum": 120,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "newVfo": {
+            "type": "boolean"
+          },
+          "reverse": {
+            "type": "boolean"
+          },
+          "service": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sf": {
+            "maximum": 12,
+            "minimum": 7,
+            "type": "integer"
+          },
+          "shift": {
+            "maximum": 1000,
+            "minimum": 50,
+            "type": "number"
+          },
+          "symbols": {
+            "maximum": 2000000,
+            "minimum": 32000,
+            "type": "integer"
+          },
+          "tvKhz": {
+            "maximum": 10000,
+            "minimum": 1000,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decoder"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_mount"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Detach a decoder from a VFO.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "vfo": {
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "vfo"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_unmount"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Start wideband survey on a running receiver. Capture defaults off. Two sightings required.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "capture": {
+            "type": "boolean"
+          },
+          "cooldown": {
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minSnr": {
+            "maximum": 80,
+            "minimum": 6,
+            "type": "number"
+          },
+          "seconds": {
+            "maximum": 3600,
+            "minimum": 2,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_discover"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Stop surveying. Existing scheduled or active missions are retained.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_stop_discovery"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Queue analysis of an in-band channel, defaulting to active VFO. Poll sdrx_analysis.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "width": {
+            "maximum": 80000000,
+            "minimum": 100,
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_analyze"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select an instrument and optional analysis VFO. Poll sdrx_probe, use off to release.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "integrate": {
+            "type": "boolean"
+          },
+          "seconds": {
+            "maximum": 120,
+            "minimum": 0.1,
+            "type": "number"
+          },
+          "tap": {
+            "enum": [
+              "off",
+              "input",
+              "filtered",
+              "processed",
+              "audio",
+              "mpx",
+              "fine",
+              "vector",
+              "zoom",
+              "ofdm"
+            ],
+            "type": "string"
+          },
+          "vfo": {
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tap"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_probe_select"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Configure and select vector analysis. Baud 0 requests blind timing. Frequency-keyed modes require explicit baud.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "baud": {
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "bt": {
+            "maximum": 1,
+            "minimum": 0.2,
+            "type": "number"
+          },
+          "burst": {
+            "type": "boolean"
+          },
+          "equalize": {
+            "type": "boolean"
+          },
+          "filter": {
+            "enum": [
+              "none",
+              "rrc",
+              "rc"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "bpsk",
+              "qpsk",
+              "8psk",
+              "16qam",
+              "64qam",
+              "256qam",
+              "1024qam",
+              "16apsk",
+              "oqpsk",
+              "2fsk",
+              "4fsk",
+              "gmsk"
+            ],
+            "type": "string"
+          },
+          "phase": {
+            "type": "boolean"
+          },
+          "rolloff": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "timing": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_vsa"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select prefix synchronization and cyclic spectra. Use zero for automatic FFT size and prefix divisor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "divisor": {
+            "maximum": 32,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lag": {
+            "maximum": 4096,
+            "minimum": -1,
+            "type": "integer"
+          },
+          "scfBins": {
+            "maximum": 1024,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "scfFocus": {
+            "maximum": 100000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "scfZoom": {
+            "maximum": 4096,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "useful": {
+            "maximum": 4096,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_ofdm"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select narrowband spectrum measurement. Frequencies are Hz relative to the VFO.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "detector": {
+            "enum": [
+              "peak",
+              "sample",
+              "rms",
+              "average"
+            ],
+            "type": "string"
+          },
+          "measurement": {
+            "enum": [
+              "spectrum",
+              "carrier",
+              "two-tone",
+              "noise"
+            ],
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 20000000,
+            "minimum": -20000000,
+            "type": "number"
+          },
+          "rbw": {
+            "maximum": 100000,
+            "minimum": 0.01,
+            "type": "number"
+          },
+          "span": {
+            "maximum": 20000000,
+            "minimum": 10,
+            "type": "number"
+          },
+          "vbw": {
+            "maximum": 50,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "span",
+          "rbw"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_zoom"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Freeze or resume VSA or OFDM samples.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_hold"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Slice processed IF samples into bits. Select processed first. Omit baud for automatic estimation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "baud": {
+            "maximum": 50000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "freeze": {
+            "type": "boolean"
+          },
+          "fsk": {
+            "type": "boolean"
+          },
+          "level": {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_slice"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Enable or disable spectrum event detection. Stop before changing detector parameters.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "exponent": {
+            "maximum": 10,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "guard": {
+            "maximum": 64,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "holdMs": {
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "minHits": {
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "training": {
+            "maximum": 128,
+            "minimum": 4,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_cfar"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Request the previous or next page for the current event query.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "older": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "older"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_event_page"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Schedule a new observation using an eventKey from sdrx_events.active or the current history page. Keeps the original RF evidence.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "audio": {
+            "type": "boolean"
+          },
+          "decoder": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "eventKey": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "NFM",
+              "WFM",
+              "AM",
+              "USB",
+              "LSB",
+              "CW",
+              "DSB",
+              "RAW"
+            ],
+            "type": "string"
+          },
+          "seconds": {
+            "maximum": 86400,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "startMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "width": {
+            "maximum": 80000000,
+            "minimum": 100,
+            "type": "number"
+          }
+        },
+        "required": [
+          "eventKey",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_event_plan"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Select an archive page by center, span and lookback. Poll sdrx_events.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "maximum": 87600,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "span": {
+            "maximum": 20000000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_event_search"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Queue an IQ observation starting at UTC ms or now. Decoder defaults to auto. Use none to skip.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "altFt": {
+            "maximum": 98000,
+            "minimum": -1500,
+            "type": "number"
+          },
+          "audio": {
+            "type": "boolean"
+          },
+          "decoder": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "radio",
+              "adsb",
+              "ais",
+              "ax25",
+              "beacon",
+              "tdoa",
+              "vor",
+              "rs41"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "NFM",
+              "WFM",
+              "AM",
+              "USB",
+              "LSB",
+              "CW",
+              "DSB",
+              "RAW"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 96,
+            "minLength": 1,
+            "type": "string"
+          },
+          "seconds": {
+            "maximum": 86400,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "startMs": {
+            "maximum": 253402300799999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "targetId": {
+            "maxLength": 96,
+            "minLength": 1,
+            "type": "string"
+          },
+          "targetLat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "targetLon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "width": {
+            "maximum": 80000000,
+            "minimum": 100,
+            "type": "number"
+          }
+        },
+        "required": [
+          "hz",
+          "seconds"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_mission_plan"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Cancel one waiting or active mission by ID.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_mission_cancel"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Load archived IQ by mission ID and zero-based segment (default 0) and start replay.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "segment": {
+            "maximum": 99999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_mission_replay"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Save observer coordinates, downlink, mode and optional local orbital elements.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "NFM",
+              "WFM",
+              "AM",
+              "USB",
+              "LSB",
+              "CW",
+              "DSB",
+              "RAW"
+            ],
+            "type": "string"
+          },
+          "tle": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "hz",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_station"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Compute satellite windows asynchronously. Omitted values use the saved observer. Poll sdrx_passes.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "maximum": 7,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "tle": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_predict"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Queue a pass using the current sdrx_passes forecastId and index. Optional physical antenna tracking.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "audio": {
+            "type": "boolean"
+          },
+          "decoder": {
+            "maxLength": 32,
+            "minLength": 1,
+            "type": "string"
+          },
+          "forecastId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "index": {
+            "maximum": 500,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mode": {
+            "enum": [
+              "NFM",
+              "WFM",
+              "AM",
+              "USB",
+              "LSB",
+              "CW",
+              "DSB",
+              "RAW"
+            ],
+            "type": "string"
+          },
+          "rotor": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "index",
+          "forecastId"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_pass_schedule"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Track the current satellite from saved or supplied elements. Does not move the antenna.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "hz": {
+            "maximum": 9999999999,
+            "minimum": 1,
+            "type": "number"
+          },
+          "lat": {
+            "maximum": 90,
+            "minimum": -90,
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180,
+            "minimum": -180,
+            "type": "number"
+          },
+          "tle": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_doppler"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Open a desktop workspace on the attached receiver.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "page": {
+            "enum": [
+              "receiver",
+              "map",
+              "satellites",
+              "decoders",
+              "propagation",
+              "layers",
+              "missions"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_show"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Stop antenna motion and suspend mission rotator tracking.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_stop_motion"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Stop active transmission.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_stop_tx"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Point the locally connected antenna. Check mechanical limits first.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "az": {
+            "maximum": 360,
+            "minimum": 0,
+            "type": "number"
+          },
+          "el": {
+            "maximum": 90,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "az",
+          "el"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_point"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Set antenna DC power. Only enable with compatible equipment.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "type": "object"
+      },
+      "name": "sdrx_bias_tee"
+    },
+    {
+      "annotations": {
+        "readOnlyHint": false
+      },
+      "description": "Consume one existing, unexpired, locally approved, time-bounded transmission. Cannot arm.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "sdrx_trigger_ptt"
+    }
+  ]
+}

@@ -1,3 +1,20 @@
+# SDRX 2.5.0 无线电任务中心
+
+[任务中心验证记录](verification/2.5.0/mission.json)按实际执行的不同场景汇总，记录来自开发过程中的 Windows x64 Release 构建。以下为专项验证。未在本机重复运行完整套件。
+
+| 范围 | 实测结果 |
+| --- | --- |
+| 信号与同步 | 15 个独立用例、137 项断言通过。涵盖强邻道、载波与符号时钟、OFDM、突发 AIS、AX.25、ACARS、VHF DSC、Mode S 脉位结构、候选冲突、噪声和样本边界。 |
+| 桌面与任务 | 7 个离屏场景合计 19 步通过。检查宽带发现、1080×720 入队、报告、IQ 回放、本机 MCP 管道、权限、卫星窗口、短报文保留和 CFAR 事件复测。 |
+| 卫星和遥测 | 合成 APT 得到 8 行双通道图像及两份带控制点的 VRT。APRS 既覆盖延迟到达后的再次判断，也覆盖只出现一次的报文。 |
+| MCP 与网络接收 | 本机管道、独立进程、队列恢复、资源互斥、分卷、触发采集及仪表。回环 UDP 输入独立 ACARS 音频调制出的 IQ，快照 2 条、持续 8 条，IQ 掉样为 0。RS41 断流期间只记 1 轮，恢复后从新数据中识别出测试探空仪。 |
+
+没有对实际射频覆盖、真实卫星过境、天线运动、偏置供电或射频发射进行本轮实机验证。分类和解码评分没有做统计概率校准。参考[操作指南](docs/mission-center.md)与 [MCP 权限和调用说明](api/mcp.md)。
+
+## 地理空间验证
+
+[专项结果](verification/2.5.0/geo.json)按接收链路、调度和可迁移轨迹分组。Windows Release 使用内置演示源、合成轨道和文件回放。没有连接真实转台或验证在轨信号，也没有在线更新目录。2.4.0 及更早版本的记录仅供历史参考。
+
 # SDRX 2.4.0 验证记录
 
 2026-12-25，Windows 11 x64 Release，Visual Studio 2022、Qt 6.8.3、FFTW3f。本次把未知天线接收与已知输入分开记录。所有射频操作均为接收，测试没有发射、录音或播放广播内容。
@@ -188,7 +205,7 @@ $bin = "build/bin/Release"
 python tools/receiver_matrix.py "$bin/sdrx.exe" build/windows.json --case all
 python tools/audio_scenarios.py "$bin/sdrx_rx_replay.exe" build/audio.json
 python tools/noise_figure.py tools/noise_example.json build/noise.json
-$exe = "out/SDRX-2.4.0-x64-portable/sdrx.exe"
+$exe = "out/SDRX-2.5.0-x64-portable/sdrx.exe"
 python tools/verify_iq_formats.py $exe build/formats.json --require-timeline
 python tools/verify_receiver_io.py $exe build/receiver-check --usb --large-fft --cpu-fft --require-origin
 ```

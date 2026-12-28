@@ -24,6 +24,7 @@ bool validLine(std::string_view line,char number) {
     return sum%10==unsigned(line[68]-'0');
 }
 libsgp4::Tle parseOrbit(const QString& text) {
+    if (text.startsWith("OMM,")) return libsgp4::Tle::FromCsv(text.mid(4).toStdString());
     const auto lines = text.trimmed().split('\n', Qt::SkipEmptyParts);
     if (lines.size() != 2 && lines.size() != 3)
         throw std::invalid_argument("请输入同一颗卫星的两行 TLE，可含名称行");
@@ -36,6 +37,7 @@ libsgp4::Tle parseOrbit(const QString& text) {
 }
 
 }
+libsgp4::Tle parseElements(const QString& text) { return parseOrbit(text); }
 QVariantMap matchTleEpoch(const QString& archive, unsigned norad, const QDateTime& utc) {
     if (!utc.isValid() || utc.timeSpec()==Qt::LocalTime || !norad) return {{"error","请输入卫星编号及含时区的首行时间"}};
     const auto lines = archive.split('\n');
@@ -167,7 +169,7 @@ QVariantMap satellitePosition(const QString& text,double lat,double lon,double d
             result.insert("track",orbitPath);
             QVariantList pass; bool finishedPass=false;
             const auto addPassSample=[&](int t,double az,double el) {
-                pass.append(QVariantMap{{"az",az/deg},{"el",std::max(0.,el/deg)},{"time",utc.addSecs(t).toMSecsSinceEpoch()}});
+                pass.append(QVariantMap{{"doppler",-downlink*site.GetLookAngle(orbit.FindPosition(start.AddSeconds(t))).rangeRate/299792.458},{"az",az/deg},{"el",std::max(0.,el/deg)},{"time",utc.addSecs(t).toMSecsSinceEpoch()}});
             };
             bool above=look.elevation>0; bool gotLos=false,gotAos=false;
             result.insert("passInProgress",above);

@@ -14,6 +14,7 @@ ColumnLayout {
     property bool historyMode: false
     property string message: ""
     property bool invalidFilter: false
+    signal planRequested(var target)
     function query() {
         message = ""
         invalidFilter = false
@@ -260,6 +261,15 @@ ColumnLayout {
                     Note { text: app.formatFrequency(entry.modelData.frequency); color: Theme.accent; font.family: Theme.fontMono }
                     Note { text: entry.modelData.peak.toFixed(1)+" dBFS   ·   SNR "+entry.modelData.snr.toFixed(1)+" dB"; Layout.fillWidth: true }
                     Note { text: entry.modelData.utc+" UTC"; font.pixelSize: Theme.smallSize }
+                    FlatButton {
+                        objectName: "cfarPlan" + entry.index
+                        compact: true
+                        label: qsTranslate("SDRX","创建任务")
+                        onClicked: {
+                            const target = root.monitor.observation(entry.modelData.eventKey)
+                            if (target.hz) root.planRequested(target)
+                        }
+                    }
                 }
                 Note {
                     Layout.fillWidth: true; font.pixelSize: Theme.smallSize

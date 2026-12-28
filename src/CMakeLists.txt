@@ -11,8 +11,11 @@ add_library(sdrx_ft8 STATIC
 set_target_properties(sdrx_ft8 PROPERTIES AUTOMOC OFF AUTOUIC OFF)
 target_include_directories(sdrx_ft8 INTERFACE "${FT8_DIR}")
 
+add_library(sdrx_geo STATIC radio/Navigation.cpp geo/OrbitCatalog.cpp geo/GeoArchive.cpp geo/MissionDocument.cpp)
+target_include_directories(sdrx_geo PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(sdrx_geo PUBLIC Qt6::Core Qt6::Sql PRIVATE sdrx_orbit)
+
 set(SDRX_CORE_SOURCES
-    radio/Navigation.cpp
     radio/Rotator.cpp
     radio/ShuttleDial.cpp
     core/SerialPort.cpp
@@ -45,6 +48,7 @@ set(SDRX_CORE_SOURCES
     radio/BroadcastApps.cpp
     radio/GeoReceivers.cpp
     radio/NativeChannel.cpp
+    radio/SignalAnalysis.cpp
     radio/AngelVoice.cpp
     core/SampleSource.cpp
     core/RecordingTimeline.cpp
@@ -65,6 +69,7 @@ set(SDRX_CORE_SOURCES
     dsp/SpectrumEngine.cpp
     dsp/SpectrumDensity.cpp
     dsp/SpectrumEvents.cpp
+    dsp/SignalSurvey.cpp
     dsp/Fir.cpp
     dsp/Resampler.cpp
     dsp/ChannelProbe.cpp
@@ -102,7 +107,7 @@ find_package(xsimd CONFIG REQUIRED)
 add_subdirectory(analysis)
 add_library(sdrx_core STATIC ${SDRX_CORE_SOURCES})
 target_include_directories(sdrx_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${CMAKE_SOURCE_DIR}/third_party/vst3-api")
-target_link_libraries(sdrx_core PUBLIC spdlog::spdlog tomlplusplus::tomlplusplus sdrx_audio_analysis
+target_link_libraries(sdrx_core PUBLIC sdrx_geo spdlog::spdlog tomlplusplus::tomlplusplus sdrx_audio_analysis
                                   PRIVATE xsimd Qt6::Network sdrx_orbit sdrx_ft8)
 if(SDRX_WITH_LIQUID AND WIN32)
     target_compile_definitions(sdrx_core PRIVATE SDRX_WITH_LIQUID=1)
@@ -169,6 +174,12 @@ set(SDRX_QML_FILES
     "${CMAKE_SOURCE_DIR}/qml/components/NetworkCheckPanel.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/ReleasePanel.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/RadioWorkbench.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/GeoWorkspace.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/MissionCenter.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/SignalEvidence.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/DecoderHub.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/PassQueue.qml"
+    "${CMAKE_SOURCE_DIR}/qml/components/PropagationPanel.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/RotatorControls.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/StationHardware.qml"
     "${CMAKE_SOURCE_DIR}/qml/components/StationMap.qml"
@@ -213,6 +224,12 @@ qt_add_executable(sdrx
     app/AppControllerBursts.cpp
     app/AppControllerBank.cpp
     app/AppControllerRadio.cpp
+    app/GeoService.cpp
+    app/MissionSurvey.cpp
+    app/MissionCenter.cpp
+    app/MissionReport.cpp
+    app/McpServer.cpp
+    app/McpTools.cpp
     app/AppControllerCalibration.cpp
     app/AppControllerCat.cpp
     app/AppControllerBookmarks.cpp
@@ -394,16 +411,21 @@ endif()
 set(SDRX_DVBS_DIR "${CMAKE_BINARY_DIR}/dvb-modem" CACHE PATH "DVB-S helpers built by build_dvbs.py")
 if(WIN32 AND EXISTS "${SDRX_DVBS_DIR}/sdrx_dvbs_rx.exe" AND EXISTS "${SDRX_DVBS_DIR}/sdrx_dvbs_tx.exe")
     add_custom_target(sdrx_dvbs_runtime
-        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:sdrx>/licenses/dvbs"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDRX_DVBS_DIR}/sdrx_dvbs_rx.exe" "${SDRX_DVBS_DIR}/sdrx_dvbs_tx.exe" "$<TARGET_FILE_DIR:sdrx>"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/licenses/dvbs" "$<TARGET_FILE_DIR:sdrx>/licenses/dvbs" VERBATIM)
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:sdrx>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDRX_DVBS_DIR}/sdrx_dvbs_rx.exe" "${SDRX_DVBS_DIR}/sdrx_dvbs_tx.exe" "$<TARGET_FILE_DIR:sdrx>" VERBATIM)
     add_dependencies(sdrx sdrx_dvbs_runtime)
 endif()
 if(WIN32 AND EXISTS "${SDRX_DVBS_DIR}/sdrx_dvbs2_rx.exe" AND EXISTS "${SDRX_DVBS_DIR}/sdrx_dvbs2_tx.exe")
     add_custom_target(sdrx_dvbs2_runtime
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDRX_DVBS_DIR}/sdrx_dvbs2_rx.exe" "${SDRX_DVBS_DIR}/sdrx_dvbs2_tx.exe" "$<TARGET_FILE_DIR:sdrx>"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/licenses/dvbs" "$<TARGET_FILE_DIR:sdrx>/licenses/dvbs" VERBATIM)
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:sdrx>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SDRX_DVBS_DIR}/sdrx_dvbs2_rx.exe" "${SDRX_DVBS_DIR}/sdrx_dvbs2_tx.exe" "$<TARGET_FILE_DIR:sdrx>" VERBATIM)
     add_dependencies(sdrx sdrx_dvbs2_runtime)
+endif()
+if(TARGET sdrx_dvbs_runtime OR TARGET sdrx_dvbs2_runtime)
+    # DVB-S and DVB-S2 share these files. Give the directory a single writer.
+    add_custom_target(sdrx_dvbs_licenses
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/licenses/dvbs" "$<TARGET_FILE_DIR:sdrx>/licenses/dvbs" VERBATIM)
+    add_dependencies(sdrx sdrx_dvbs_licenses)
 endif()
 set(SDRX_DRM_DLL "${CMAKE_BINARY_DIR}/drm-target/release/sdrx_drm.dll" CACHE FILEPATH "Optional DRM30 runtime built by build_drm.py")
 if(WIN32 AND EXISTS "${SDRX_DRM_DLL}")

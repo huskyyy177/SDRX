@@ -16,7 +16,7 @@ struct Station {
     std::vector<cf32> samples;
 };
 QVariantMap failure(const char* error) { return {{"error",uiText(error)}}; }
-QVariantMap geo(double x,double y,double lat,double lon) {
+QVariantMap geographicPoint(double x,double y,double lat,double lon) {
     return {{"lat",lat+y/(earth*radians)}, {"lon",std::remainder(lon+x/(earth*radians*std::cos(lat*radians)),360.)}};
 }
 }
@@ -50,7 +50,7 @@ QVariantMap AppController::analyzeTdoa(const QVariantList& inputs,bool commonClo
     }
     const auto& origin=sites[0];
     QVariantList lines,delays;
-    auto coordinates=[&](double x,double y){return geo(x,y,origin.lat,origin.lon);};
+    auto coordinates=[&](double x,double y){return geographicPoint(x,y,origin.lat,origin.lon);};
     for (auto& s:sites) {
         const auto codec=iqFormat(s.meta.settings.format);
         const auto& capture=s.meta.captures[0]; const int stride=2*codec->bytes;
@@ -110,6 +110,7 @@ QVariantMap AppController::analyzeTdoa(const QVariantList& inputs,bool commonClo
             x-=(e[0]*dy[1]-dy[0]*e[1])/det; y-=(dx[0]*e[1]-e[0]*dx[1])/det;
         }
     }
-    return {{"curves",lines},{"fixes",fixes},{"delays",delays},{"center",coordinates(0,0)}};
+    return {{"curves",lines},{"fixes",fixes},{"delays",delays},{"center",coordinates(0,0)},
+            {"hz",origin.meta.settings.centerFrequency},{"rate",origin.rate}};
 }
 }

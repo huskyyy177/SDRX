@@ -1,0 +1,388 @@
+{
+  "version": "2.5.0",
+  "date": "2026-12-28",
+  "platform": "Windows x64, MSVC Release, Qt 6.8.3",
+  "scope": "Distinct focused checks during implementation, collected across builds. Synthetic and file inputs, local loopback and offscreen Qt. This is not a full CTest run.",
+  "excluded": [
+    "live satellite pass",
+    "physical antenna motion",
+    "bias power",
+    "hardware transmission",
+    "calibrated probabilities",
+    "live coverage or reception performance"
+  ],
+  "signal_analysis": {
+    "cases": 15,
+    "assertions": 137,
+    "groups": [
+      {
+        "group": "unit",
+        "passed": true,
+        "assertions": 75,
+        "cases": 6,
+        "checks": [
+          "Conflicting protocols, rate limits and output quality keep separate verdicts",
+          "Survey isolates an off-center AM carrier beside a stronger station and merges CFAR hits",
+          "OFDM prefix synchronization reports symbol duration and a fractional carrier offset",
+          "Blind classification recovers clock, frequency and bit evidence before assigning a protocol",
+          "A real AX.25 frame can override an inaccurate band hint, silence cannot",
+          "A short snapshot carries its true sample clock and stops at a gap"
+        ]
+      },
+      {
+        "group": "burst",
+        "passed": true,
+        "assertions": 17,
+        "cases": 3,
+        "checks": [
+          "A high-rate snapshot keeps enough narrow-band samples and handles missing alternatives",
+          "A short AIS transmission survives a much longer silent tail",
+          "Mode S pulse pairs early in a wide channel require valid frames"
+        ]
+      },
+      {
+        "group": "protocol",
+        "passed": true,
+        "assertions": 22,
+        "cases": 3,
+        "checks": [
+          "The independent ACARS capture supplies checked evidence beyond an AM band hint",
+          "A short off-center burst recovers the clock without mistaking all following silence for symbols",
+          "Maritime VHF DSC and Bell 202 share a bit rate but only the right receiver accepts the call"
+        ]
+      },
+      {
+        "group": "pulse",
+        "passed": true,
+        "assertions": 23,
+        "cases": 3,
+        "checks": [
+          "History cursors isolate acquisition epochs across a reset and partial page",
+          "A noisy Mode S waveform provides timing evidence even before a valid frame",
+          "Noise and lone impulses on a known RF marker do not select an aircraft decoder"
+        ]
+      }
+    ]
+  },
+  "desktop": [
+    {
+      "group": "ui",
+      "steps": [
+        {
+          "name": "open mission center and start a receive-only survey",
+          "passed": true
+        },
+        {
+          "name": "inspect multiple detected signals and create a plan from an AM observation",
+          "passed": true
+        },
+        {
+          "name": "inspect compact plan and queue",
+          "passed": true
+        },
+        {
+          "name": "record a scheduled signal with the reserved receiver",
+          "passed": true
+        },
+        {
+          "name": "review archive and load the exact captured channel",
+          "passed": true
+        },
+        {
+          "name": "connect an independent read-only MCP client through the desktop bridge",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "group": "pass",
+      "steps": [
+        {
+          "name": "decode independent AIS static reports and APRS telemetry",
+          "passed": true
+        },
+        {
+          "name": "execute a short scheduled reception in an isolated demo profile",
+          "passed": true
+        }
+      ],
+      "acquisition": {
+        "state": "completed",
+        "source": "demo",
+        "kind": "sat",
+        "sampleRate": 240000,
+        "recordedSeconds": 4.352,
+        "packets": 0,
+        "droppedSamples": 0,
+        "writerDrops": 0,
+        "sourceOverflows": 0,
+        "segments": 1,
+        "audio_segments": 1,
+        "decode_state": "not-attempted"
+      }
+    },
+    {
+      "group": "apt",
+      "steps": [
+        {
+          "name": "auto-select APT and register both orbital image strips",
+          "passed": true
+        }
+      ],
+      "acquisition": {
+        "state": "completed",
+        "source": "rtl_tcp",
+        "kind": "sat",
+        "sampleRate": 250000,
+        "recordedSeconds": 6.18,
+        "mounted": "apt",
+        "frames": 8,
+        "packets": 0,
+        "droppedSamples": 0,
+        "writerDrops": 0,
+        "sourceOverflows": 0,
+        "lines": 8,
+        "segments": 1,
+        "audio_segments": 0,
+        "decode_state": "image-lines",
+        "vrt_count": 2,
+        "image_width": 2080,
+        "strip_width": 909,
+        "geographic_crs": "EPSG:4326",
+        "subcarrier_power_fraction": 0.8792
+      }
+    },
+    {
+      "group": "packet",
+      "steps": [
+        {
+          "name": "auto-select AX.25 and archive validated APRS telemetry",
+          "passed": true
+        }
+      ],
+      "acquisition": {
+        "state": "completed",
+        "source": "rtl_tcp",
+        "kind": "radio",
+        "sampleRate": 250000,
+        "recordedSeconds": 4.76,
+        "mounted": "ax25",
+        "frames": 7,
+        "packets": 7,
+        "droppedSamples": 0,
+        "writerDrops": 0,
+        "sourceOverflows": 0,
+        "segments": 1,
+        "audio_segments": 0,
+        "decode_state": "validated-frames"
+      }
+    },
+    {
+      "group": "delayed",
+      "steps": [
+        {
+          "name": "reacquire delayed bursts and replay their individual SigMF segment",
+          "passed": true
+        }
+      ],
+      "acquisition": {
+        "state": "completed",
+        "source": "rtl_tcp",
+        "kind": "radio",
+        "sampleRate": 250000,
+        "recordedSeconds": 8.56,
+        "mounted": "ax25",
+        "frames": 13,
+        "packets": 13,
+        "archivedEvents": 13,
+        "archivedPositions": 13,
+        "droppedSamples": 0,
+        "writerDrops": 0,
+        "sourceOverflows": 0,
+        "segments": 17,
+        "audio_segments": 0,
+        "decode_state": "validated-frames",
+        "decisions": [
+          "review",
+          "validated"
+        ]
+      }
+    },
+    {
+      "group": "review",
+      "steps": [
+        {
+          "name": "prepare an English desktop and a single APRS burst",
+          "passed": true
+        },
+        {
+          "name": "keep verified snapshot evidence separate from silent streaming output",
+          "passed": true
+        },
+        {
+          "name": "plan another observation from the archived packet at compact size",
+          "passed": true
+        },
+        {
+          "name": "require explicit physical access and reset the permission on close",
+          "passed": true
+        }
+      ],
+      "acquisition": {
+        "state": "completed",
+        "source": "rtl_tcp",
+        "kind": "radio",
+        "sampleRate": 250000,
+        "recordedSeconds": 3.5,
+        "mounted": "ax25",
+        "frames": 0,
+        "packets": 0,
+        "snapshotPackets": 1,
+        "archivedEvents": 1,
+        "archivedPositions": 1,
+        "droppedSamples": 0,
+        "writerDrops": 0,
+        "sourceOverflows": 0,
+        "segments": 7,
+        "audio_segments": 0,
+        "decode_state": "no-frames",
+        "decisions": [
+          "validated"
+        ]
+      }
+    },
+    {
+      "group": "cfar",
+      "steps": [
+        {
+          "name": "create 260 events in a local capture and open the time-frequency history",
+          "passed": true
+        },
+        {
+          "name": "page past tied detection timestamps and retain stable row identities",
+          "passed": true
+        },
+        {
+          "name": "filter by frequency and reject reversed UTC intervals",
+          "passed": true
+        },
+        {
+          "name": "schedule a follow-up from the filtered CFAR row and preserve its evidence",
+          "passed": true
+        }
+      ]
+    }
+  ],
+  "desktop_steps": 19,
+  "mcp_checks": {
+    "capture": {
+      "classified": "AM",
+      "detections": [
+        [
+          100025000,
+          "FM"
+        ],
+        [
+          99950000,
+          "AM"
+        ],
+        [
+          99910000,
+          "Unknown"
+        ],
+        [
+          100065402,
+          "Unknown"
+        ],
+        [
+          99930000,
+          "CW"
+        ],
+        [
+          100095000,
+          "CW"
+        ]
+      ],
+      "state": "completed",
+      "samples": 32768,
+      "bytes": 9044612,
+      "vfo": 2,
+      "decode": "not-attempted"
+    },
+    "instruments": {
+      "processed_power": -9.18,
+      "vsa_samples": 16384,
+      "ofdm_samples": 32768,
+      "zoom_fft": 512,
+      "replay": true
+    },
+    "restart": {
+      "restored": "queued",
+      "segments": 5,
+      "stopped": "interrupted",
+      "html_escaped": true
+    },
+    "planning": {
+      "passes": 7,
+      "pointing_samples": 19,
+      "footprint": 121,
+      "protected_rotator": true,
+      "stale_rejected": true,
+      "hardware_exercised": false
+    },
+    "ownership": {
+      "duplicate_rejected": true,
+      "deferred": true,
+      "center": 144775000,
+      "start_delay": 1311,
+      "segments": 11,
+      "replay": 1,
+      "trials": 0
+    },
+    "frontend": {
+      "stopped_frontends": 5,
+      "triggered_samples": 168000,
+      "vor_reference": true,
+      "target": "LAB",
+      "archive_scope": true
+    },
+    "acarsudp": {
+      "receiver": "udp_iq",
+      "decoder": "acars",
+      "decisions": [
+        "validated"
+      ],
+      "snapshot": 2,
+      "stream": 8,
+      "dropped": 0,
+      "fixture": "acarsdec local test.wav, lane 3, AM remodulated as 25 kSa/s CF32"
+    },
+    "fresh": {
+      "stalled_rounds": 1,
+      "waiting_released": true,
+      "old_packets": 0,
+      "decoder": "rs41",
+      "observations": 2,
+      "target": "TEST0041",
+      "events": 10,
+      "fixture": "tests/data/rs41-position.hex, 48 kSa/s CF32 over loopback"
+    },
+    "installed_event_followup": {
+      "receive_tools": 97,
+      "event_key_preserved": true,
+      "modulation": "AM",
+      "frames": 0,
+      "dropped": 0,
+      "iq_bytes": 7607366,
+      "segments": 8,
+      "page_size": 2
+    }
+  },
+  "mcp_catalog": {
+    "tools": 100,
+    "read_only": 33,
+    "receive": 97,
+    "physical_controls_exercised": false,
+    "validation": "All 100 input schemas and client examples parsed. Tool names match dispatch. Installed receiver scheduled a CFAR follow-up, then returned a two-segment page."
+  }
+}

@@ -11,12 +11,15 @@ Rectangle {
     signal diagnosticsRequested()
     signal settingsRequested()
     signal mapToggleRequested()
+    signal featuresRequested()
+    signal missionRequested(bool mcpPage)
+    property bool featuresOpen:false
     property bool mapDocked: false
     signal sidebarToggleRequested()
     signal receiveToggleRequested()
     property bool sidebarVisible: true
     readonly property bool secondaryEnabled: Boolean(app.settings["secondary.enabled"])
-    readonly property bool compactLayout: width < 1210 * Theme.uiScale
+    readonly property bool compactLayout: width < 1320 * Theme.uiScale
     readonly property bool useCurve: Boolean(app.settings["display.device_curve"])
     readonly property bool calibrated: Boolean(app.settings["display.calibrated_power"]) && (!useCurve || app.powerCalibration.matched)
     readonly property real channelPower: calibrated && useCurve ? app.activeMeter.referenceDb : app.activeMeter.power
@@ -103,6 +106,7 @@ Rectangle {
         }
         PowerMeter {
             Layout.fillWidth: false
+            visible:root.width>990*Theme.uiScale
             Layout.preferredWidth: (root.compactLayout ? 96 : 150) * Theme.uiScale
             Layout.leftMargin: 6
         }
@@ -115,9 +119,18 @@ Rectangle {
         Item { visible: root.compactLayout; Layout.fillWidth: true }
         FlatButton { label: app.muted ? qsTranslate("SDRX", "取消静音") : qsTranslate("SDRX", "静音"); compact: true; checked: app.muted; hint: qsTranslate("SDRX", "切换监听静音"); onClicked: app.muted = !app.muted }
         FlatButton { visible: !root.compactLayout; label: qsTranslate("SDRX", "打开 IQ"); compact: true; ghost: true; onClicked: root.openWavRequested() }
+        FlatButton {
+            objectName:"featuresButton"; label:qsTranslate("SDRX","特色功能") + (app.mcp.listening ? " · MCP" : "")
+            compact:true; checked:root.featuresOpen || app.mcp.listening
+            accentColor: app.mcp.access === 2 ? Theme.warning : Theme.accent
+            hint: app.mcp.listening ? app.mcp.status + " · " + app.mcp.name : qsTranslate("SDRX","无线电任务中心")
+            onClicked:root.featuresRequested()
+        }
         FlatButton { label: qsTranslate("SDRX", "设置"); compact: true; onClicked: root.settingsRequested() }
         FlatButton { objectName: "moreButton"; label: qsTranslate("SDRX", "更多"); compact: true; ghost: true; onClicked: commands.open()
             Menu { id: commands; y: parent.height
+                MenuItem { objectName: "openMission"; text: qsTranslate("SDRX", "无线电任务中心"); onTriggered: root.missionRequested(false) }
+                MenuItem { text: "AI · MCP" + (app.mcp.listening ? "  ●" : ""); onTriggered: root.missionRequested(true) }
                 MenuItem { text: qsTranslate("SDRX", "打开 IQ 文件…"); onTriggered: root.openWavRequested() }
                 MenuItem { objectName: "openSignalTools"; text: qsTranslate("SDRX", "信号工具"); onTriggered: root.signalToolsRequested() }
                 MenuItem { objectName: "openAudioAnalyzer"; text: qsTranslate("SDRX", "音频分析"); onTriggered: root.audioAnalyzerRequested() }

@@ -1,5 +1,6 @@
 #include "app/UiText.h"
 #include "app/AppController.h"
+#include "app/GeoService.h"
 #include "app/AppControllerUtils.h"
 
 #include <QDateTime>
@@ -141,7 +142,7 @@ QString stateLabel(const std::string& state) {
     return uiText("未完成");
 }
 }
-std::string AppController::recordingSourceKey() const {
+QString AppController::missionSourceIdentity() const {
     const auto& s=config_.source;
     auto endpoint=[](const auto& cfg){return cfg.host+":"+std::to_string(cfg.port);};
     std::string key;
@@ -160,6 +161,10 @@ std::string AppController::recordingSourceKey() const {
     case 11: key=endpoint(s.udp); break;
     case 12: key=endpoint(s.remoteIq); break;
     }
+    return QString::fromStdString(key);
+}
+std::string AppController::recordingSourceKey() const {
+    const auto key=missionSourceIdentity().toStdString();
     // Keep private host names, serials and full paths out of the calendar.
     return sourceId().toStdString()+":"+QCryptographicHash::hash(QByteArray::fromStdString(key),QCryptographicHash::Sha256).toHex().toStdString();
 }
@@ -200,6 +205,9 @@ bool AppController::configureDaily(int minute,int seconds,const QString& frequen
     double hz=0;
     if (minute < -1 || minute >= 1440 || seconds < 1 || seconds > 86400 || weekdays<1 || weekdays>127 ||
         (!frequency.trimmed().isEmpty() && !parseFrequency(frequency,&hz))) { emit errorOccurred(uiText("计划的频率、星期或时间无效")); return false; }
+    if (geo_ && minute>=0 && geo_->conflictsDaily(minute,seconds,weekdays)) {
+        emit errorOccurred(uiText("与无线电任务中心的接收窗口重叠"));return false;
+    }
     auto& r=config_.recording;
     const auto ms=QDateTime::currentMSecsSinceEpoch();
     r.daily_minute=-1;
@@ -225,6 +233,7 @@ bool AppController::scheduleUtcWindow(const QString& start,const QString& end,co
     }
     auto& r=config_.recording;
     if (r.once_start_ms || (daily_ && daily_->once)) { emit errorOccurred(uiText("请先取消已有的一次性计划")); return false; }
+    if (geo_ && geo_->reserved(first,last)) { emit errorOccurred(uiText("与无线电任务中心的接收窗口重叠"));return false; }
     r.once_start_ms=first; r.once_end_ms=last; r.once_hz=hz;
     queueTask(r,true,recordingSourceKey(),first,last,ms);
     saveNow(); emit settingsChanged(); dailyTick(); return true;
@@ -289,7 +298,7 @@ void AppController::dailyTickAt(qint64 ms) {
             changed=true; continue;
         }
         const bool wrongSource=job->source!=recordingSourceKey();
-        if (daily_ || wrongSource || recordingIq() || recordingAudio() || scanning_ || pass_ || followingP25() ||
+        if (daily_ || (geo_ && geo_->automated()) || wrongSource || recordingIq() || recordingAudio() || scanning_ || pass_ || followingP25() ||
             bankActive() || burstArmed_ || ptt_!=Ptt::Idle || txBusy_ || iqScheduleTimer_.isActive() || reconnectPending()) {
             const auto detail=wrongSource ? uiText("等待原信号源") : uiText("接收机忙，保留剩余时段");
             if (job->state!="conflict" || job->detail!=detail.toStdString()) {
@@ -403,6 +412,10 @@ QVariantMap AppController::recordingProgress() const {
         {"gateOpen", lastStats_.audioGateOpen}, {"limit", iqLimitTimer_.isActive() ? iqLimitTimer_.interval() / 1000 : 0}};
 }
 bool AppController::scheduleIqRecording(int delaySeconds) {
+    const auto start=QDateTime::currentMSecsSinceEpoch()+1000LL*delaySeconds;
+    if (geo_ && geo_->reserved(start,start+1000LL*config_.recording.iq_duration_seconds)) {
+        emit errorOccurred(uiText("与无线电任务中心的接收窗口重叠"));return false;
+    }
     if (daily_ || recordingIq() || delaySeconds < 1 || delaySeconds > 86400 || config_.recording.iq_duration_seconds <= 0) {
         emit errorOccurred(uiText("请先设置大于零的 IQ 录制时长，再安排定时录制"));
         return false;

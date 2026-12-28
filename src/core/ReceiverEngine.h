@@ -161,6 +161,7 @@ public:
 
     bool setPlaybackLoop(bool enabled);
     bool seek(double seconds);
+    auto recordedAt(double seconds) const { return source_->recordedAt(seconds); }
     double positionSeconds() const { return source_->positionSeconds(); }
     double durationSeconds() const { return source_->durationSeconds(); }
     bool setCenterFrequency(double hz, const SoapyRetune& request={},
@@ -179,7 +180,11 @@ public:
     std::optional<SoapySourceSettings> deviceSettings();
     void setPluginsEnabled(bool enabled) { pluginsEnabled_.store(enabled, std::memory_order_release); }
     bool pluginsEnabled() const { return pluginsEnabled_.load(std::memory_order_acquire); }
-    bool startIqRecording(const std::filesystem::path& path, bool includeHistory=true);
+    auto takeIqWindows() {return iqRecorder_.takeWindows();}
+    std::uint64_t iqSession() const {return iqSession_.load();}
+    std::uint64_t audioSession() const {return audioSession_.load();}
+    bool startIqRecording(const std::filesystem::path& path, bool includeHistory=true,
+                          std::optional<int> missionVfo={},std::uint64_t* historyStart=nullptr);
     void setPreroll(unsigned seconds, AudioRoute route);
     bool startAudioRecording(const std::filesystem::path& path, AudioRoute route = AudioRoute::Mix,
                              unsigned channels = 2, WavEncoding encoding = WavEncoding::Float32, bool onSquelch = false);
@@ -196,8 +201,9 @@ public:
     void stopIqRecording();
     void stopAudioRecording();
     void enableHistory(bool enabled);
+    void enableSurvey(bool enabled);
     double historySeconds();
-    IqHistory::Frozen freezeHistory();
+    IqHistory::Frozen freezeHistory(std::size_t limit=4*1024*1024,std::uint64_t after=0);
     IqHistory::Snapshot snapshotHistory() {return freezeHistory().copy();}
 
 private:
@@ -226,6 +232,7 @@ private:
     std::shared_ptr<audio::AudioStream> analysis_, capture_;
     IqCorrection iqCorrection_;
     IqHistory history_;
+    bool replayHistory_=false, surveyHistory_=false; // dispatchMutex_
     std::shared_ptr<BurstCapture> burstCapture_;
     std::shared_ptr<IqTrigger> iqTrigger_;
     Preroll iqPrefix_, audioPrefix_;
@@ -320,6 +327,7 @@ private:
     // Serialize recording controls with seek/retune so a new recording cannot
     // begin between their continuity check and the actual source change.
     std::mutex recordingControlMutex_;
+    std::atomic<std::uint64_t> iqSession_{0},audioSession_{0};
     double sourcePpm_ = 0.0;
     RecordingOptions recordingOptions_;
     WavRecorder iqRecorder_;

@@ -10722,5 +10722,1583 @@ D  After volume and balance, before the playback queue</translation>
       <source>VSA 试算 %1 Bd</source>
       <translation>Try %1 Bd in VSA</translation>
     </message>
+    <message>
+      <source>自动判断</source>
+      <translation>Automatic</translation>
+    </message>
+    <message>
+      <source>仅录制与分析</source>
+      <translation>Record and analyze only</translation>
+    </message>
+    <message>
+      <source>待接收</source>
+      <translation>Queued</translation>
+    </message>
+    <message>
+      <source>等待资源</source>
+      <translation>Waiting for resources</translation>
+    </message>
+    <message>
+      <source>采集中</source>
+      <translation>Recording</translation>
+    </message>
+    <message>
+      <source>中断</source>
+      <translation>Interrupted</translation>
+    </message>
+    <message>
+      <source>录制不完整</source>
+      <translation>Incomplete IQ</translation>
+    </message>
+    <message>
+      <source>失败</source>
+      <translation>Failed</translation>
+    </message>
+    <message>
+      <source>错过窗口</source>
+      <translation>Window missed</translation>
+    </message>
+    <message>
+      <source>已完成</source>
+      <translation>Complete</translation>
+    </message>
+    <message>
+      <source>请输入有效频率、带宽、整秒时长和以 Z 结尾的 UTC 时间</source>
+      <translation>Enter a valid frequency, bandwidth, duration in whole seconds and UTC time ending in Z.</translation>
+    </message>
+    <message>
+      <source>请检查门限、时长、冷却和次数</source>
+      <translation>Check threshold, duration, cooldown and limit.</translation>
+    </message>
+    <message>
+      <source>无线电任务中心</source>
+      <translation>Radio Mission Center</translation>
+    </message>
+    <message>
+      <source>信号发现</source>
+      <translation>Discover</translation>
+    </message>
+    <message>
+      <source>计划与队列</source>
+      <translation>Plan &amp; queue</translation>
+    </message>
+    <message>
+      <source>任务归档</source>
+      <translation>Archive</translation>
+    </message>
+    <message>
+      <source>归档中</source>
+      <translation>Archiving</translation>
+    </message>
+    <message>
+      <source>接收未启动</source>
+      <translation>RX idle</translation>
+    </message>
+    <message>
+      <source>队列  </source>
+      <translation>Queue  </translation>
+    </message>
+    <message>
+      <source>卫星过境</source>
+      <translation>Passes</translation>
+    </message>
+    <message>
+      <source>地图</source>
+      <translation>Map</translation>
+    </message>
+    <message>
+      <source>任务</source>
+      <translation>Mission</translation>
+    </message>
+    <message>
+      <source>自动分配</source>
+      <translation>Auto assign</translation>
+    </message>
+    <message>
+      <source> 条报文</source>
+      <translation> messages</translation>
+    </message>
+    <message>
+      <source>停止任务</source>
+      <translation>Stop mission</translation>
+    </message>
+    <message>
+      <source>宽带发现</source>
+      <translation>Wideband</translation>
+    </message>
+    <message>
+      <source>第 </source>
+      <translation>Round </translation>
+    </message>
+    <message>
+      <source> 轮   ·   </source>
+      <translation>   ·   </translation>
+    </message>
+    <message>
+      <source> 个信号</source>
+      <translation> signals</translation>
+    </message>
+    <message>
+      <source>当前采样窗口</source>
+      <translation>Current passband</translation>
+    </message>
+    <message>
+      <source>分析当前 VFO</source>
+      <translation>Analyze VFO</translation>
+    </message>
+    <message>
+      <source>停止发现</source>
+      <translation>Stop survey</translation>
+    </message>
+    <message>
+      <source>开始发现</source>
+      <translation>Start survey</translation>
+    </message>
+    <message>
+      <source>门限 · dB</source>
+      <translation>Threshold · dB</translation>
+    </message>
+    <message>
+      <source>时长 · s</source>
+      <translation>Duration · s</translation>
+    </message>
+    <message>
+      <source>冷却 · s</source>
+      <translation>Cooldown · s</translation>
+    </message>
+    <message>
+      <source>任务上限</source>
+      <translation>Job limit</translation>
+    </message>
+    <message>
+      <source>自动录 IQ</source>
+      <translation>Auto IQ</translation>
+    </message>
+    <message>
+      <source>连续两轮检出后录制   ·   剩余 </source>
+      <translation>Record after two detections   ·   </translation>
+    </message>
+    <message>
+      <source> 次   ·   停止发现不会取消已排队的任务</source>
+      <translation> left   ·   Stopping the survey keeps queued missions.</translation>
+    </message>
+    <message>
+      <source>已达到本次录制上限，继续发现信号。</source>
+      <translation>Recording limit reached. The survey continues.</translation>
+    </message>
+    <message>
+      <source>自动录制整个 IQ 窗口，含已配置的预录。请检查录制目录与可用空间。</source>
+      <translation>Captures the full passband with the configured pre-roll. Check the recording folder and free space.</translation>
+    </message>
+    <message>
+      <source>仅分析，不写入 IQ。点击信号可查看调制、同步和候选协议。</source>
+      <translation>Analysis only. Select a signal to inspect modulation, timing and protocol candidates.</translation>
+    </message>
+    <message>
+      <source>采样带宽   </source>
+      <translation>Passband   </translation>
+    </message>
+    <message>
+      <source>峰值 dBFS</source>
+      <translation>Peak dBFS</translation>
+    </message>
+    <message>
+      <source>特征分类</source>
+      <translation>Modulation</translation>
+    </message>
+    <message>
+      <source>候选 / 证据</source>
+      <translation>Candidate</translation>
+    </message>
+    <message>
+      <source>未分类</source>
+      <translation>Unknown</translation>
+    </message>
+    <message>
+      <source>分析中</source>
+      <translation>Analyzing</translation>
+    </message>
+    <message>
+      <source> 待验证</source>
+      <translation> unverified</translation>
+    </message>
+    <message>
+      <source>待复核</source>
+      <translation>Review</translation>
+    </message>
+    <message>
+      <source>等待满足门限的信号…</source>
+      <translation>Waiting for signals above the threshold…</translation>
+    </message>
+    <message>
+      <source>开始发现后，此处按峰值列出通带内的信号。</source>
+      <translation>Start a survey to list signals in the passband by peak power.</translation>
+    </message>
+    <message>
+      <source>CFAR 命中 </source>
+      <translation>CFAR hits </translation>
+    </message>
+    <message>
+      <source>    ·    连续 </source>
+      <translation>    ·    </translation>
+    </message>
+    <message>
+      <source> 轮</source>
+      <translation> rounds</translation>
+    </message>
+    <message>
+      <source>    ·    冷却中</source>
+      <translation>    ·    Cooling</translation>
+    </message>
+    <message>
+      <source>手动计划也可使用当前 VFO 或地图目标</source>
+      <translation>You can also use a VFO or map target.</translation>
+    </message>
+    <message>
+      <source>调谐</source>
+      <translation>Tune</translation>
+    </message>
+    <message>
+      <source>创建任务</source>
+      <translation>Plan mission</translation>
+    </message>
+    <message>
+      <source>单次分析</source>
+      <translation>Snapshot</translation>
+    </message>
+    <message>
+      <source>信号分析</source>
+      <translation>Signal analysis</translation>
+    </message>
+    <message>
+      <source>评分为特征匹配和输出证据的相对指标，并非统计概率。判决比特可能有相位歧义。</source>
+      <translation>Scores reflect feature fit and observed output. They are not probabilities. Bit decisions may have rotational ambiguity.</translation>
+    </message>
+    <message>
+      <source>新建接收任务</source>
+      <translation>New mission</translation>
+    </message>
+    <message>
+      <source>使用当前 VFO</source>
+      <translation>Use current VFO</translation>
+    </message>
+    <message>
+      <source>目标名称</source>
+      <translation>Target name</translation>
+    </message>
+    <message>
+      <source>默认使用接收频率</source>
+      <translation>Defaults to the receive frequency</translation>
+    </message>
+    <message>
+      <source>目标   </source>
+      <translation>Target   </translation>
+    </message>
+    <message>
+      <source>录制时长 · s</source>
+      <translation>Duration · s</translation>
+    </message>
+    <message>
+      <source>开始时间 · UTC  （留空立即执行）</source>
+      <translation>Start in UTC  (leave blank for now)</translation>
+    </message>
+    <message>
+      <source>解码器</source>
+      <translation>Decoder</translation>
+    </message>
+    <message>
+      <source>同时录音</source>
+      <translation>Record audio</translation>
+    </message>
+    <message>
+      <source>文件回放中，请切换到实时源再创建任务。</source>
+      <translation>Switch to a live source to schedule a mission.</translation>
+    </message>
+    <message>
+      <source>自动判断会优先采用通过帧检查的协议。若证据不足，将保留 IQ 和候选列表供复核。</source>
+      <translation>Automatic mode gives priority to protocol-checked frames. If evidence is weak, review the saved IQ and candidate list.</translation>
+    </message>
+    <message>
+      <source>任务将按当前输入设备排队，到时分配可用 VFO 并保存完整采样窗口。</source>
+      <translation>This job uses the selected device. SDRX assigns a VFO at the start and records the full passband.</translation>
+    </message>
+    <message>
+      <source>加入任务队列</source>
+      <translation>Add to queue</translation>
+    </message>
+    <message>
+      <source>接收队列</source>
+      <translation>Reception queue</translation>
+    </message>
+    <message>
+      <source>录制日历</source>
+      <translation>Calendar</translation>
+    </message>
+    <message>
+      <source> 轮分析</source>
+      <translation> observations</translation>
+    </message>
+    <message>
+      <source>帧通过协议检查</source>
+      <translation>Protocol checks passed</translation>
+    </message>
+    <message>
+      <source>等待下一次分析</source>
+      <translation>Waiting for next sample</translation>
+    </message>
+    <message>
+      <source>按开始时间排序   ·   已检查一次性及周期录制冲突   ·   执行时请保持应用运行</source>
+      <translation>Sorted by start time. One-time and recurring schedules are checked for conflicts. Keep SDRX running.</translation>
+    </message>
+    <message>
+      <source>云台</source>
+      <translation>Rotator</translation>
+    </message>
+    <message>
+      <source>暂无待执行任务
+可从地图选择目标，也可直接输入接收参数。</source>
+      <translation>No upcoming missions
+Select a map target or enter reception settings.</translation>
+    </message>
+    <message>
+      <source>录制目录   </source>
+      <translation>Recordings   </translation>
+    </message>
+    <message>
+      <source>单次 UTC   </source>
+      <translation>One-time UTC   </translation>
+    </message>
+    <message>
+      <source>周期计划   </source>
+      <translation>Recurring   </translation>
+    </message>
+    <message>
+      <source>观测站   </source>
+      <translation>Observer   </translation>
+    </message>
+    <message>
+      <source>可在卫星过境页设置观测站</source>
+      <translation>Set the observer on the Passes page.</translation>
+    </message>
+    <message>
+      <source>规划卫星过境</source>
+      <translation>Plan a pass</translation>
+    </message>
+    <message>
+      <source>历史任务</source>
+      <translation>Past missions</translation>
+    </message>
+    <message>
+      <source>搜索目标、频率或解码器</source>
+      <translation>Target, frequency or decoder</translation>
+    </message>
+    <message>
+      <source>没有匹配的任务</source>
+      <translation>No matching missions</translation>
+    </message>
+    <message>
+      <source>任务结束后会在此列出报告。</source>
+      <translation>Completed missions appear here.</translation>
+    </message>
+    <message>
+      <source>上一页</source>
+      <translation>Previous</translation>
+    </message>
+    <message>
+      <source>下一页</source>
+      <translation>Next</translation>
+    </message>
+    <message>
+      <source>选择任务查看分析、解码结果和原始文件</source>
+      <translation>Choose a mission to inspect the analysis, decoder and files.</translation>
+    </message>
+    <message>
+      <source>查看报告</source>
+      <translation>View report</translation>
+    </message>
+    <message>
+      <source>回放 IQ</source>
+      <translation>Play IQ</translation>
+    </message>
+    <message>
+      <source>复制报告</source>
+      <translation>Copy JSON</translation>
+    </message>
+    <message>
+      <source> 条报文    ·    </source>
+      <translation> messages    ·    </translation>
+    </message>
+    <message>
+      <source> 个丢失样本</source>
+      <translation> lost samples</translation>
+    </message>
+    <message>
+      <source>回放分卷</source>
+      <translation>IQ segment</translation>
+    </message>
+    <message>
+      <source>报文与轨迹</source>
+      <translation>Messages &amp; tracks</translation>
+    </message>
+    <message>
+      <source> 行   ·   EPSG:4326</source>
+      <translation> lines   ·   EPSG:4326</translation>
+    </message>
+    <message>
+      <source>   ·   估算 UTC</source>
+      <translation>   ·   Estimated UTC</translation>
+    </message>
+    <message>
+      <source>地图 </source>
+      <translation>Map </translation>
+    </message>
+    <message>
+      <source>归档文件</source>
+      <translation>Archived files</translation>
+    </message>
+    <message>
+      <source>本机 MCP 接口</source>
+      <translation>Local MCP server</translation>
+    </message>
+    <message>
+      <source>●  监听中</source>
+      <translation>●  Listening</translation>
+    </message>
+    <message>
+      <source>○  已关闭</source>
+      <translation>○  Off</translation>
+    </message>
+    <message>
+      <source>让本机 AI 客户端使用当前 SDRX 窗口和接收机。仅允许本机当前用户连接，关闭后立即断开所有客户端。</source>
+      <translation>Connect an AI client to this window and receiver. Access is limited to your local user account. Closing the server disconnects all clients.</translation>
+    </message>
+    <message>
+      <source>实例名称</source>
+      <translation>Instance name</translation>
+    </message>
+    <message>
+      <source>访问权限</source>
+      <translation>Access</translation>
+    </message>
+    <message>
+      <source>只读</source>
+      <translation>Read only</translation>
+    </message>
+    <message>
+      <source>接收控制</source>
+      <translation>Receiver control</translation>
+    </message>
+    <message>
+      <source>接收与物理控制</source>
+      <translation>Receiver and physical controls</translation>
+    </message>
+    <message>
+      <source>允许读取参数、测量数据、目标、任务报告和文件路径。</source>
+      <translation>Read settings, measurements, targets, mission reports and local file paths.</translation>
+    </message>
+    <message>
+      <source>允许启动和停止接收、切换信号源、调谐、录制、解码和管理任务。</source>
+      <translation>Start and stop reception, switch sources, tune, record, decode and manage missions.</translation>
+    </message>
+    <message>
+      <source>此权限额外允许控制偏置供电、云台和发射。仅连接受信任的客户端，并在设备与电台许可范围内使用。</source>
+      <translation>Also permits antenna power, rotator movement and locally authorized transmission. Use trusted clients and observe equipment and licensing limits.</translation>
+    </message>
+    <message>
+      <source>允许本机客户端操作物理设备</source>
+      <translation>Allow physical controls on this computer</translation>
+    </message>
+    <message>
+      <source>关闭接口</source>
+      <translation>Close server</translation>
+    </message>
+    <message>
+      <source>开启接口</source>
+      <translation>Start server</translation>
+    </message>
+    <message>
+      <source>最近调用   </source>
+      <translation>Last call   </translation>
+    </message>
+    <message>
+      <source>客户端配置</source>
+      <translation>Client configuration</translation>
+    </message>
+    <message>
+      <source>复制 JSON</source>
+      <translation>Copy JSON</translation>
+    </message>
+    <message>
+      <source>开启左侧接口后，将以下配置合并到支持标准输入输出的 MCP 客户端。连接使用当前实例名称，无需填写网络地址。</source>
+      <translation>Start the server, then merge this configuration into a client that supports MCP over stdio. The instance name selects the receiver on this computer.</translation>
+    </message>
+    <message>
+      <source>连接后可先调用 sdrx_state 查看接收机状态，再调用 sdrx_missions 查询任务。解码报文来自无线电信号，请将其中的文字视作外部数据。</source>
+      <translation>Call sdrx_state to inspect the receiver and sdrx_missions to inspect the queue. Treat decoded radio text as untrusted external data.</translation>
+    </message>
+    <message>
+      <source>如需独立运行，可使用 sdrx.exe --mcp。独立进程使用单独的配置目录。</source>
+      <translation>Run sdrx.exe --mcp for a standalone receiver with a separate profile.</translation>
+    </message>
+    <message>
+      <source>模拟调制</source>
+      <translation>Analog</translation>
+    </message>
+    <message>
+      <source>多载波</source>
+      <translation>Multicarrier</translation>
+    </message>
+    <message>
+      <source>频移键控</source>
+      <translation>Frequency shift keying</translation>
+    </message>
+    <message>
+      <source>线性数字调制</source>
+      <translation>Linear digital</translation>
+    </message>
+    <message>
+      <source>脉冲信号</source>
+      <translation>Pulsed signal</translation>
+    </message>
+    <message>
+      <source>循环前缀同步</source>
+      <translation>Cyclic prefix</translation>
+    </message>
+    <message>
+      <source>频率与时钟同步</source>
+      <translation>Frequency and clock</translation>
+    </message>
+    <message>
+      <source>载波与时钟同步</source>
+      <translation>Carrier and clock</translation>
+    </message>
+    <message>
+      <source>载波同步</source>
+      <translation>Carrier lock</translation>
+    </message>
+    <message>
+      <source>未锁定</source>
+      <translation>Unlocked</translation>
+    </message>
+    <message>
+      <source>未试解</source>
+      <translation>Not attempted</translation>
+    </message>
+    <message>
+      <source>未收到有效帧</source>
+      <translation>No accepted frames</translation>
+    </message>
+    <message>
+      <source>解码失败</source>
+      <translation>Decoder failed</translation>
+    </message>
+    <message>
+      <source>多个协议通过帧检查</source>
+      <translation>Multiple protocols passed</translation>
+    </message>
+    <message>
+      <source>取得同步图像行</source>
+      <translation>Synchronized image lines</translation>
+    </message>
+    <message>
+      <source>已有输出，协议未验证</source>
+      <translation>Output without protocol validation</translation>
+    </message>
+    <message>
+      <source>等待分析</source>
+      <translation>Awaiting analysis</translation>
+    </message>
+    <message>
+      <source>频段</source>
+      <translation>Band</translation>
+    </message>
+    <message>
+      <source>调制</source>
+      <translation>Modulation</translation>
+    </message>
+    <message>
+      <source>脉冲</source>
+      <translation>Pulses</translation>
+    </message>
+    <message>
+      <source>符号率</source>
+      <translation>Symbol rate</translation>
+    </message>
+    <message>
+      <source>模块不可用</source>
+      <translation>Module unavailable</translation>
+    </message>
+    <message>
+      <source>采样率不足</source>
+      <translation>Sample rate too low</translation>
+    </message>
+    <message>
+      <source>速率不符</source>
+      <translation>Rate mismatch</translation>
+    </message>
+    <message>
+      <source>调制不符</source>
+      <translation>Shape mismatch</translation>
+    </message>
+    <message>
+      <source>通带不足</source>
+      <translation>Outside passband</translation>
+    </message>
+    <message>
+      <source>2.4 kHz 副载波</source>
+      <translation>2.4 kHz subcarrier</translation>
+    </message>
+    <message>
+      <source>等待信号</source>
+      <translation>Waiting for signal</translation>
+    </message>
+    <message>
+      <source>特征评分   </source>
+      <translation>Feature score   </translation>
+    </message>
+    <message>
+      <source>未取得有效信号</source>
+      <translation>No usable signal</translation>
+    </message>
+    <message>
+      <source>通带不完整</source>
+      <translation>Incomplete passband</translation>
+    </message>
+    <message>
+      <source>连续样本不足</source>
+      <translation>Too few contiguous samples</translation>
+    </message>
+    <message>
+      <source>信号源已变化</source>
+      <translation>Source changed</translation>
+    </message>
+    <message>
+      <source>频段参考  </source>
+      <translation>Band  </translation>
+    </message>
+    <message>
+      <source>同步状态</source>
+      <translation>Synchronization</translation>
+    </message>
+    <message>
+      <source>小数载波偏移</source>
+      <translation>Fractional carrier offset</translation>
+    </message>
+    <message>
+      <source>载波偏移</source>
+      <translation>Carrier offset</translation>
+    </message>
+    <message>
+      <source>占用带宽 · 99%</source>
+      <translation>99% occupied bandwidth</translation>
+    </message>
+    <message>
+      <source>载波功率占比</source>
+      <translation>Carrier power fraction</translation>
+    </message>
+    <message>
+      <source>鉴频误差</source>
+      <translation>Discriminator error</translation>
+    </message>
+    <message>
+      <source>子载波间距</source>
+      <translation>Subcarrier spacing</translation>
+    </message>
+    <message>
+      <source>循环谱峰值 α</source>
+      <translation>Cyclic peak α</translation>
+    </message>
+    <message>
+      <source>判决预览   </source>
+      <translation>Bit decisions   </translation>
+    </message>
+    <message>
+      <source>协议候选</source>
+      <translation>Candidates</translation>
+    </message>
+    <message>
+      <source>证据不足或候选接近</source>
+      <translation>Weak evidence or tie</translation>
+    </message>
+    <message>
+      <source>建议   </source>
+      <translation>Suggested   </translation>
+    </message>
+    <message>
+      <source>无明确匹配</source>
+      <translation>No clear match</translation>
+    </message>
+    <message>
+      <source>采用</source>
+      <translation>Use</translation>
+    </message>
+    <message>
+      <source>快照试解   </source>
+      <translation>Snapshot trials   </translation>
+    </message>
+    <message>
+      <source>持续解码    </source>
+      <translation>Streaming    </translation>
+    </message>
+    <message>
+      <source>解码证据    </source>
+      <translation>Evidence    </translation>
+    </message>
+    <message>
+      <source> 行</source>
+      <translation> lines</translation>
+    </message>
+    <message>
+      <source> 次输出</source>
+      <translation> outputs</translation>
+    </message>
+    <message>
+      <source>   ·   证据评分  </source>
+      <translation>   ·   Score  </translation>
+    </message>
+    <message>
+      <source>   ·   拒帧 </source>
+      <translation>   ·   Rejected </translation>
+    </message>
+    <message>
+      <source>调制与频段只用于筛选候选，未验证的协议仍需复核。</source>
+      <translation>Modulation and band narrow the list. Review any unverified protocol.</translation>
+    </message>
+    <message>
+      <source>请输入有效的 ISO 8601 时间范围</source>
+      <translation>Enter a valid ISO 8601 time range.</translation>
+    </message>
+    <message>
+      <source>站址解地面位</source>
+      <translation>Surface fixes</translation>
+    </message>
+    <message>
+      <source>挂载当前 VFO</source>
+      <translation>Attach to VFO</translation>
+    </message>
+    <message>
+      <source>新建信道</source>
+      <translation>New channel</translation>
+    </message>
+    <message>
+      <source>导出结果</source>
+      <translation>Export</translation>
+    </message>
+    <message>
+      <source> 帧</source>
+      <translation> frames</translation>
+    </message>
+    <message>
+      <source>拒帧率 —</source>
+      <translation>Reject rate —</translation>
+    </message>
+    <message>
+      <source>拒帧 </source>
+      <translation>Rejected </translation>
+    </message>
+    <message>
+      <source>返回任务</source>
+      <translation>Back to mission</translation>
+    </message>
+    <message>
+      <source>全部报文</source>
+      <translation>All messages</translation>
+    </message>
+    <message>
+      <source>协议、呼号、MMSI、ICAO、报文内容</source>
+      <translation>Protocol, call sign, MMSI, ICAO or text</translation>
+    </message>
+    <message>
+      <source>起始 UTC · ISO 8601</source>
+      <translation>From UTC · ISO 8601</translation>
+    </message>
+    <message>
+      <source>结束 UTC · ISO 8601</source>
+      <translation>To UTC · ISO 8601</translation>
+    </message>
+    <message>
+      <source>检索</source>
+      <translation>Search</translation>
+    </message>
+    <message>
+      <source>最新 </source>
+      <translation>Latest </translation>
+    </message>
+    <message>
+      <source> 条 / 上限 500    ·    </source>
+      <translation> of up to 500    ·    </translation>
+    </message>
+    <message>
+      <source>UTC   /   协议   /   标识   /   信号强度   /   报文</source>
+      <translation>UTC   /   Protocol   /   ID   /   Level   /   Message</translation>
+    </message>
+    <message>
+      <source>尚无匹配报文。请先调谐、挂载解码器并启动接收。</source>
+      <translation>No matching messages. Tune, attach a decoder and start reception.</translation>
+    </message>
+    <message>
+      <source>原始报文与字段</source>
+      <translation>Raw message and fields</translation>
+    </message>
+    <message>
+      <source>选择左侧报文查看详情</source>
+      <translation>Choose a message to inspect it.</translation>
+    </message>
+    <message>
+      <source>在地图定位此时刻</source>
+      <translation>Locate on map</translation>
+    </message>
+    <message>
+      <source>创建观测任务</source>
+      <translation>Plan observation</translation>
+    </message>
+    <message>
+      <source>过境窗口  /  UTC</source>
+      <translation>Pass window  /  UTC</translation>
+    </message>
+    <message>
+      <source>24 小时</source>
+      <translation>24 hours</translation>
+    </message>
+    <message>
+      <source>7 天</source>
+      <translation>7 days</translation>
+    </message>
+    <message>
+      <source>AOS                                   LOS                                   最大仰角</source>
+      <translation>AOS                                   LOS                                   Peak elevation</translation>
+    </message>
+    <message>
+      <source>过境中  </source>
+      <translation>In progress  </translation>
+    </message>
+    <message>
+      <source>正在计算 SGP4…</source>
+      <translation>Computing SGP4…</translation>
+    </message>
+    <message>
+      <source>选择星历和时间范围，查看过境窗口</source>
+      <translation>Select elements and a forecast period to see passes.</translation>
+    </message>
+    <message>
+      <source>仅解调</source>
+      <translation>Demodulate only</translation>
+    </message>
+    <message>
+      <source>APT 气象图</source>
+      <translation>APT image</translation>
+    </message>
+    <message>
+      <source>AX.25 遥测</source>
+      <translation>AX.25 telemetry</translation>
+    </message>
+    <message>
+      <source>加入队列</source>
+      <translation>Queue pass</translation>
+    </message>
+    <message>
+      <source>同时录制音频</source>
+      <translation>Record audio</translation>
+    </message>
+    <message>
+      <source>跟踪转台</source>
+      <translation>Track with rotator</translation>
+    </message>
+    <message>
+      <source>始终录制 IQ</source>
+      <translation>Always record IQ</translation>
+    </message>
+    <message>
+      <source>任务队列   </source>
+      <translation>Missions   </translation>
+    </message>
+    <message>
+      <source>结束任务</source>
+      <translation>End mission</translation>
+    </message>
+    <message>
+      <source>下行多普勒  /  Hz</source>
+      <translation>Downlink Doppler  /  Hz</translation>
+    </message>
+    <message>
+      <source>地理空间</source>
+      <translation>Map &amp; globe</translation>
+    </message>
+    <message>
+      <source>解码数据</source>
+      <translation>Decoders</translation>
+    </message>
+    <message>
+      <source>传播分析</source>
+      <translation>Propagation</translation>
+    </message>
+    <message>
+      <source>图层工具</source>
+      <translation>Layers</translation>
+    </message>
+    <message>
+      <source>任务中心</source>
+      <translation>Missions</translation>
+    </message>
+    <message>
+      <source>返回接收机</source>
+      <translation>Receiver</translation>
+    </message>
+    <message>
+      <source>目标</source>
+      <translation>Targets</translation>
+    </message>
+    <message>
+      <source>全部类别</source>
+      <translation>All categories</translation>
+    </message>
+    <message>
+      <source>航空</source>
+      <translation>Air</translation>
+    </message>
+    <message>
+      <source>海事</source>
+      <translation>Maritime</translation>
+    </message>
+    <message>
+      <source>地面</source>
+      <translation>Ground</translation>
+    </message>
+    <message>
+      <source>管理解码器</source>
+      <translation>Manage decoders</translation>
+    </message>
+    <message>
+      <source>加载历史轨道示例</source>
+      <translation>Show historical orbit</translation>
+    </message>
+    <message>
+      <source>目标详情</source>
+      <translation>Target details</translation>
+    </message>
+    <message>
+      <source>点选地图目标，或在解码数据中心挂载接收模块。</source>
+      <translation>Select a target on the map or attach a receiver in Decoders.</translation>
+    </message>
+    <message>
+      <source>调谐至目标</source>
+      <translation>Tune to target</translation>
+    </message>
+    <message>
+      <source>点选时联动 VFO</source>
+      <translation>Tune on selection</translation>
+    </message>
+    <message>
+      <source>卫星覆盖圈</source>
+      <translation>Footprint</translation>
+    </message>
+    <message>
+      <source>航空 AM</source>
+      <translation>Air AM</translation>
+    </message>
+    <message>
+      <source>海事 NFM</source>
+      <translation>Marine NFM</translation>
+    </message>
+    <message>
+      <source>结束音频</source>
+      <translation>Stop audio</translation>
+    </message>
+    <message>
+      <source>结束 IQ</source>
+      <translation>Stop IQ</translation>
+    </message>
+    <message>
+      <source>录 IQ</source>
+      <translation>Record IQ</translation>
+    </message>
+    <message>
+      <source>编辑站址与星历</source>
+      <translation>Observer &amp; orbit</translation>
+    </message>
+    <message>
+      <source>结束当前任务</source>
+      <translation>Stop mission</translation>
+    </message>
+    <message>
+      <source>退出历史</source>
+      <translation>Exit history</translation>
+    </message>
+    <message>
+      <source>相对时间 · 按文件位置重建</source>
+      <translation>Relative time · file position</translation>
+    </message>
+    <message>
+      <source>实时  ·  </source>
+      <translation>Live  ·  </translation>
+    </message>
+    <message>
+      <source>接收机已停止</source>
+      <translation>Receiver stopped</translation>
+    </message>
+    <message>
+      <source>历史报文可在解码数据中心定位</source>
+      <translation>Locate past messages in Decoders.</translation>
+    </message>
+    <message>
+      <source>观测站与星历</source>
+      <translation>Observer &amp; elements</translation>
+    </message>
+    <message>
+      <source>保存站址与下行</source>
+      <translation>Save observer and downlink</translation>
+    </message>
+    <message>
+      <source>更新中</source>
+      <translation>Updating</translation>
+    </message>
+    <message>
+      <source>导入</source>
+      <translation>Import</translation>
+    </message>
+    <message>
+      <source>每 6 小时更新 CelesTrak </source>
+      <translation>Update CelesTrak every 6 h  </translation>
+    </message>
+    <message>
+      <source>按 NORAD 或卫星名筛选</source>
+      <translation>NORAD ID or satellite name</translation>
+    </message>
+    <message>
+      <source>载入</source>
+      <translation>Load</translation>
+    </message>
+    <message>
+      <source>台站与海图</source>
+      <translation>Stations &amp; chart</translation>
+    </message>
+    <message>
+      <source>显示已下载的机场和中继台</source>
+      <translation>Show downloaded airports and repeaters</translation>
+    </message>
+    <message>
+      <source>附近机场</source>
+      <translation>Airports</translation>
+    </message>
+    <message>
+      <source>附近中继台</source>
+      <translation>Repeaters</translation>
+    </message>
+    <message>
+      <source>按观测站筛选 100 km 内的 OurAirports 与 HearHam 数据</source>
+      <translation>Filter OurAirports and HearHam within 100 km of the observer.</translation>
+    </message>
+    <message>
+      <source>导入台站、港口和航道</source>
+      <translation>Import stations, ports and routes</translation>
+    </message>
+    <message>
+      <source>传播路径  ·  发射端 → 观测站 </source>
+      <translation>Propagation  ·  Transmitter → observer </translation>
+    </message>
+    <message>
+      <source>发射台纬度 °</source>
+      <translation>TX latitude °</translation>
+    </message>
+    <message>
+      <source>经度 °</source>
+      <translation>Longitude °</translation>
+    </message>
+    <message>
+      <source>采用目标</source>
+      <translation>Use target</translation>
+    </message>
+    <message>
+      <source>频率 Hz</source>
+      <translation>Frequency Hz</translation>
+    </message>
+    <message>
+      <source>当前 VFO</source>
+      <translation>Current VFO</translation>
+    </message>
+    <message>
+      <source>天线离地高度 m  ·  发射 / 接收</source>
+      <translation>Antenna height above ground m  ·  TX / RX</translation>
+    </message>
+    <message>
+      <source>等距地形高程 m  ·  从发射端到接收端，包含两端，留空按平地估算</source>
+      <translation>Equally spaced terrain heights in metres from TX to RX, including both endpoints. Leave blank for flat terrain.</translation>
+    </message>
+    <message>
+      <source>例如 50, 62, 81, 45, 30</source>
+      <translation>e.g. 50, 62, 81, 45, 30</translation>
+    </message>
+    <message>
+      <source>电离层虚高 km / 临界频率 MHz</source>
+      <translation>Virtual height km / critical frequency MHz</translation>
+    </message>
+    <message>
+      <source>发射 EIRP dBm / 接收增益 dBi</source>
+      <translation>TX EIRP dBm / RX gain dBi</translation>
+    </message>
+    <message>
+      <source>计算路径</source>
+      <translation>Calculate path</translation>
+    </message>
+    <message>
+      <source>在地图显示</source>
+      <translation>Show on map</translation>
+    </message>
+    <message>
+      <source>清除路径</source>
+      <translation>Clear path</translation>
+    </message>
+    <message>
+      <source>链路估算</source>
+      <translation>Link estimate</translation>
+    </message>
+    <message>
+      <source>填写发射站位置，或从地图选取目标后计算。</source>
+      <translation>Enter the transmitter position or select a target on the map.</translation>
+    </message>
+    <message>
+      <source>大圆距离   </source>
+      <translation>Great-circle distance   </translation>
+    </message>
+    <message>
+      <source> km     初始方位   </source>
+      <translation> km     Initial bearing   </translation>
+    </message>
+    <message>
+      <source>°
+几何视距上限   </source>
+      <translation>°
+Geometric horizon   </translation>
+    </message>
+    <message>
+      <source>
+最小地形净空   </source>
+      <translation>
+Minimum terrain clearance   </translation>
+    </message>
+    <message>
+      <source>
+路径损耗   </source>
+      <translation>
+Path loss   </translation>
+    </message>
+    <message>
+      <source> dB
+预计接收功率   </source>
+      <translation> dB
+Estimated RX power   </translation>
+    </message>
+    <message>
+      <source>
+单跳路径   </source>
+      <translation>
+Single-hop path   </translation>
+    </message>
+    <message>
+      <source>
+超出该虚高的单跳范围</source>
+      <translation>
+Beyond single-hop range at this height</translation>
+    </message>
+    <message>
+      <source>采用球形地球、自由空间损耗、主障碍物单刀刃绕射和单跳正割近似。虚高和临界频率为手工输入。未校准的 dBFS 不能直接与 dBm 比较。</source>
+      <translation>Uses a spherical Earth, free-space loss, single knife-edge diffraction and a single-hop secant model. Enter virtual height and critical frequency manually. Uncalibrated dBFS cannot be compared directly with dBm.</translation>
+    </message>
+    <message>
+      <source>场强采样  ·  </source>
+      <translation>Field strength  ·  </translation>
+    </message>
+    <message>
+      <source>记录观测站场强</source>
+      <translation>Sample at observer</translation>
+    </message>
+    <message>
+      <source>显示采样分布</source>
+      <translation>Map samples</translation>
+    </message>
+    <message>
+      <source>请检查接收窗口、实时信号源、频率、解调模式和队列容量</source>
+      <translation>Check the time window, live input, frequency, mode and queue capacity.</translation>
+    </message>
+    <message>
+      <source>解码器不可用</source>
+      <translation>Decoder unavailable</translation>
+    </message>
+    <message>
+      <source>解码器至少需要 %1 Sa/s</source>
+      <translation>This decoder requires at least %1 Sa/s.</translation>
+    </message>
+    <message>
+      <source>时段冲突 · 请取消重叠计划或选择其他时间</source>
+      <translation>Conflicting window. Cancel the overlapping job or choose a different time.</translation>
+    </message>
+    <message>
+      <source>无法保存任务队列，请检查配置目录</source>
+      <translation>Could not save the queue. Check the profile folder.</translation>
+    </message>
+    <message>
+      <source>已排队 · 到点自动分配 VFO，请保持应用运行和信号源可用</source>
+      <translation>Queued. Keep SDRX running and the source available. The VFO will be assigned at the start.</translation>
+    </message>
+    <message>
+      <source>预报已更新，请重新选择窗口</source>
+      <translation>The forecast changed. Select the window again.</translation>
+    </message>
+    <message>
+      <source>请选择有完整结束时间的过境</source>
+      <translation>Select a pass with a known end time.</translation>
+    </message>
+    <message>
+      <source>请检查时长、带宽与开机时间。卫星请从过境预报选择窗口</source>
+      <translation>Check the duration, bandwidth and start time. Select satellite windows in Passes.</translation>
+    </message>
+    <message>
+      <source>目标坐标无效</source>
+      <translation>Invalid target coordinates</translation>
+    </message>
+    <message>
+      <source>手动取消</source>
+      <translation>Cancelled by operator</translation>
+    </message>
+    <message>
+      <source>排队期间取消</source>
+      <translation>Cancelled while queued</translation>
+    </message>
+    <message>
+      <source>等待原接收源和设备</source>
+      <translation>Waiting for the original input and device</translation>
+    </message>
+    <message>
+      <source>接收机忙，窗口内重试</source>
+      <translation>Receiver busy. Retrying within the window.</translation>
+    </message>
+    <message>
+      <source>启动失败</source>
+      <translation>Could not start reception</translation>
+    </message>
+    <message>
+      <source>等待接收数据</source>
+      <translation>Waiting for receiver data</translation>
+    </message>
+    <message>
+      <source>当前采样率或带宽无法执行任务</source>
+      <translation>Unsupported sample rate or bandwidth for this mission</translation>
+    </message>
+    <message>
+      <source>等待目标回到采样窗口或释放占用的信道</source>
+      <translation>Waiting for the target to return to the passband or for channels to be released</translation>
+    </message>
+    <message>
+      <source>等待空闲的任务 VFO</source>
+      <translation>Waiting for a free mission VFO</translation>
+    </message>
+    <message>
+      <source>剩余磁盘容量无法保存整个 IQ 窗口</source>
+      <translation>Not enough space for the full IQ window</translation>
+    </message>
+    <message>
+      <source>无法分配任务 VFO</source>
+      <translation>Could not allocate a mission VFO</translation>
+    </message>
+    <message>
+      <source>调谐失败</source>
+      <translation>Tuning failed</translation>
+    </message>
+    <message>
+      <source>等待调谐后的新 IQ 数据</source>
+      <translation>Waiting for new IQ after retuning</translation>
+    </message>
+    <message>
+      <source>调谐等待期间信道已改变</source>
+      <translation>Channel changed during retuning</translation>
+    </message>
+    <message>
+      <source>解码器挂载失败</source>
+      <translation>Could not mount the decoder</translation>
+    </message>
+    <message>
+      <source>多普勒跟踪失败</source>
+      <translation>Doppler tracking failed</translation>
+    </message>
+    <message>
+      <source>设备准备完成时窗口已结束</source>
+      <translation>The window ended before the device was ready</translation>
+    </message>
+    <message>
+      <source>无法录制 IQ · </source>
+      <translation>Cannot record IQ · </translation>
+    </message>
+    <message>
+      <source>任务接收中 · </source>
+      <translation>Recording · </translation>
+    </message>
+    <message>
+      <source>过境结束</source>
+      <translation>Pass ended</translation>
+    </message>
+    <message>
+      <source>接收窗口结束</source>
+      <translation>Reception window ended</translation>
+    </message>
+    <message>
+      <source>录制已中断</source>
+      <translation>Recording interrupted</translation>
+    </message>
+    <message>
+      <source>错过窗口 · </source>
+      <translation>Missed window · </translation>
+    </message>
+    <message>
+      <source>未收到有效数据</source>
+      <translation>No valid data</translation>
+    </message>
+    <message>
+      <source>接收已中断</source>
+      <translation>Reception interrupted</translation>
+    </message>
+    <message>
+      <source>等待数据超时</source>
+      <translation>Timed out waiting for data</translation>
+    </message>
+    <message>
+      <source>接收器忙</source>
+      <translation>Receiver busy</translation>
+    </message>
+    <message>
+      <source>录制、调谐或跟踪已中断</source>
+      <translation>Recording, tuning or tracking interrupted</translation>
+    </message>
+    <message>
+      <source>转台未就绪或定位失败</source>
+      <translation>Rotator unavailable or pointing failed</translation>
+    </message>
+    <message>
+      <source>转台跟踪中断，继续接收</source>
+      <translation>Rotator tracking failed. Reception continues.</translation>
+    </message>
+    <message>
+      <source>请先启动接收，检查发现门限、录制时长和次数。文件回放仅支持分析</source>
+      <translation>Start reception and check the threshold, duration and limit. File replay supports analysis only.</translation>
+    </message>
+    <message>
+      <source>请先停止当前发现任务</source>
+      <translation>Stop the current survey first.</translation>
+    </message>
+    <message>
+      <source>正在发现信号 · 连续两次检出后安排 IQ 任务</source>
+      <translation>Survey running. Two consecutive detections schedule an IQ mission.</translation>
+    </message>
+    <message>
+      <source>正在分析整个采样通带</source>
+      <translation>Surveying the full passband</translation>
+    </message>
+    <message>
+      <source>宽带发现已停止</source>
+      <translation>Wideband survey stopped</translation>
+    </message>
+    <message>
+      <source>信号源发生变化</source>
+      <translation>Input changed</translation>
+    </message>
+    <message>
+      <source>请启动接收并选择采样通带内的有效频率与带宽</source>
+      <translation>Start reception and choose a frequency and width inside the passband.</translation>
+    </message>
+    <message>
+      <source>正在收集连续 IQ 样本</source>
+      <translation>Collecting contiguous IQ</translation>
+    </message>
+    <message>
+      <source>未能取得足够的连续 IQ</source>
+      <translation>Not enough contiguous IQ</translation>
+    </message>
+    <message>
+      <source>自动选择的解码器未能挂载</source>
+      <translation>Could not mount the automatically selected decoder</translation>
+    </message>
+    <message>
+      <source>分析中止 · </source>
+      <translation>Analysis interrupted · </translation>
+    </message>
+    <message>
+      <source>分析完成 · </source>
+      <translation>Analysis complete · </translation>
+    </message>
+    <message>
+      <source>缺少可靠的首行 UTC</source>
+      <translation>No reliable UTC for the first line</translation>
+    </message>
+    <message>
+      <source>上一次运行非正常结束</source>
+      <translation>The previous session ended unexpectedly</translation>
+    </message>
+    <message>
+      <source>IQ 写入不完整</source>
+      <translation>Incomplete IQ write</translation>
+    </message>
+    <message>
+      <source>采集期间出现溢出或丢样</source>
+      <translation>Input overflows or sample loss during reception</translation>
+    </message>
+    <message>
+      <source>无法保存同步图像行</source>
+      <translation>Could not save synchronized image lines</translation>
+    </message>
+    <message>
+      <source>未能恢复原调谐</source>
+      <translation>Could not restore the previous tuning</translation>
+    </message>
+    <message>
+      <source> · 报告写入失败</source>
+      <translation> · Could not write the report</translation>
+    </message>
+    <message>
+      <source> · 索引更新失败</source>
+      <translation> · Could not update the index</translation>
+    </message>
+    <message>
+      <source>无法打开本地任务报告</source>
+      <translation>Could not open the local mission report</translation>
+    </message>
+    <message>
+      <source>找不到指定的 IQ 分卷</source>
+      <translation>IQ segment not found</translation>
+    </message>
+    <message>
+      <source>接收器忙或原始 IQ 不存在</source>
+      <translation>Receiver busy or original IQ unavailable</translation>
+    </message>
+    <message>
+      <source>SigMF 元数据不可用</source>
+      <translation>SigMF metadata unavailable</translation>
+    </message>
+    <message>
+      <source>无法加载录制</source>
+      <translation>Could not load the recording</translation>
+    </message>
+    <message>
+      <source>无法恢复录制时的调谐</source>
+      <translation>Could not restore the recorded channel</translation>
+    </message>
+    <message>
+      <source>正在回放 · </source>
+      <translation>Replaying · </translation>
+    </message>
+    <message>
+      <source>录制回放启动失败</source>
+      <translation>Could not start replay</translation>
+    </message>
+    <message>
+      <source>预报完成 · %1 次过境</source>
+      <translation>Forecast ready · %1 passes</translation>
+    </message>
+    <message>
+      <source>退出程序</source>
+      <translation>Application exit</translation>
+    </message>
+    <message>
+      <source> · 缓冲丢失 %1 条</source>
+      <translation> · %1 events lost</translation>
+    </message>
+    <message>
+      <source>没有可用的 TLE / OMM 记录，保留原目录</source>
+      <translation>No valid TLE / OMM records. The existing catalog was kept.</translation>
+    </message>
+    <message>
+      <source>已载入 %1 颗卫星</source>
+      <translation>Loaded %1 satellites</translation>
+    </message>
+    <message>
+      <source>已关闭自动更新</source>
+      <translation>Automatic updates off</translation>
+    </message>
+    <message>
+      <source>请检查观测站坐标和下行频率</source>
+      <translation>Check observer coordinates and downlink frequency.</translation>
+    </message>
+    <message>
+      <source>请提供单颗卫星的有效星历</source>
+      <translation>Supply valid elements for a single satellite.</translation>
+    </message>
+    <message>
+      <source>已保存站址和下行参数</source>
+      <translation>Observer and downlink saved</translation>
+    </message>
+    <message>
+      <source>已导出 %1 条 · %2</source>
+      <translation>Exported %1 rows · %2</translation>
+    </message>
+    <message>
+      <source>轨迹保存失败 · </source>
+      <translation>Could not save the track · </translation>
+    </message>
+    <message>
+      <source>请启动接收并填写有效站址</source>
+      <translation>Start reception and enter a valid observer position.</translation>
+    </message>
+    <message>
+      <source>已记录当前站址与信号强度</source>
+      <translation>Recorded site and signal level</translation>
+    </message>
+    <message>
+      <source>请检查频率，并先停止扫描或过境跟踪</source>
+      <translation>Check the frequency and stop scanning or tracking first.</translation>
+    </message>
+    <message>
+      <source>请检查站址、天线高度和频率</source>
+      <translation>Check site coordinates, antenna heights and frequency.</translation>
+    </message>
+    <message>
+      <source>请选择不同且非对跖的起止点</source>
+      <translation>Choose distinct, non-antipodal endpoints.</translation>
+    </message>
+    <message>
+      <source>地形剖面应为等距高程（米）</source>
+      <translation>Enter equally spaced terrain elevations in metres.</translation>
+    </message>
+    <message>
+      <source>剖面至少需要两端和一个中间高程</source>
+      <translation>The profile needs both endpoints and at least one intermediate elevation.</translation>
+    </message>
+    <message>
+      <source>已载入 %1 个台站、港口或航道</source>
+      <translation>Loaded %1 stations, ports or routes</translation>
+    </message>
+    <message>
+      <source>请输入 1–48 位字母、数字、下划线或短横线</source>
+      <translation>Use 1–48 letters, digits, underscores or hyphens.</translation>
+    </message>
+    <message>
+      <source>本地接口不可用或名称已占用</source>
+      <translation>Local interface unavailable or name already taken</translation>
+    </message>
+    <message>
+      <source>已开启 · 仅限本机当前用户</source>
+      <translation>Listening · current local user only</translation>
+    </message>
+    <message>
+      <source>此接收窗口的配置目录正在使用或不可写</source>
+      <translation>The receiver profile is in use or not writable.</translation>
+    </message>
+    <message>
+      <source>与无线电任务中心的接收窗口重叠</source>
+      <translation>Overlaps a Radio Mission Center window.</translation>
+    </message>
+    <message>
+      <source>脉位同步</source>
+      <translation>Pulse-position sync</translation>
+    </message>
+    <message>
+      <source>Mode S 前导与脉位</source>
+      <translation>Mode S preamble and PPM</translation>
+    </message>
+    <message>
+      <source>脉位结构不符</source>
+      <translation>Pulse-position mismatch</translation>
+    </message>
+    <message>
+      <source>缓冲区未保留 %1 条报文</source>
+      <translation>%1 messages omitted by buffer limits</translation>
+    </message>
   </context>
 </TS>

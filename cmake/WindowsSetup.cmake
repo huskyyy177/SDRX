@@ -34,7 +34,9 @@ if(SDRX_WITH_SOAPY AND SoapySDR_FOUND)
     install(FILES "${SDRX_RTLSDR_MODULE}" DESTINATION "${sdrx_module_subdir}" RENAME rtlsdrSupport.dll CONFIGURATIONS Release COMPONENT Runtime OPTIONAL)
     install(DIRECTORY "${CMAKE_SOURCE_DIR}/licenses/rtl-sdr" DESTINATION licenses CONFIGURATIONS Release COMPONENT Runtime)
 endif()
-install(FILES "${CMAKE_SOURCE_DIR}/api/receiver.proto" DESTINATION api CONFIGURATIONS Release COMPONENT Runtime)
+install(FILES "${CMAKE_SOURCE_DIR}/api/receiver.proto" "${CMAKE_SOURCE_DIR}/api/mcp.md"
+    "${CMAKE_SOURCE_DIR}/api/mcp-client.json" "${CMAKE_SOURCE_DIR}/api/mcp-tools.json"
+    DESTINATION api CONFIGURATIONS Release COMPONENT Runtime)
 install(FILES "${CMAKE_SOURCE_DIR}/tools/rx-bench.json" "${CMAKE_SOURCE_DIR}/tools/audio-bench.json"
     "${CMAKE_SOURCE_DIR}/tools/fc0013-signals.json"
     "${CMAKE_SOURCE_DIR}/tools/tdoa_export.py" "${CMAKE_SOURCE_DIR}/tools/read_shared_iq.py" DESTINATION tools CONFIGURATIONS Release COMPONENT Runtime)
@@ -64,6 +66,7 @@ install(DIRECTORY "${CMAKE_SOURCE_DIR}/release/" DESTINATION release CONFIGURATI
 install(DIRECTORY "${CMAKE_SOURCE_DIR}/verification/2.0.0" "${CMAKE_SOURCE_DIR}/verification/2.1.0"
     "${CMAKE_SOURCE_DIR}/verification/2.2.0"
     "${CMAKE_SOURCE_DIR}/verification/2.3.0"
+    "${CMAKE_SOURCE_DIR}/verification/2.4.0"
     "${CMAKE_SOURCE_DIR}/verification/${PROJECT_VERSION}"
     DESTINATION verification CONFIGURATIONS Release COMPONENT Runtime
     FILES_MATCHING PATTERN "*.json" PATTERN "*.csv")

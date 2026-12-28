@@ -10,14 +10,17 @@
 #include <QTextStream>
 #include <QUuid>
 #include <QtConcurrentRun>
+#include <algorithm>
 #include <cmath>
 
 namespace sdrx {
 namespace {
-QVariantMap eventRow(const SpectrumEvent& e) {
+QVariantMap eventRow(const SpectrumEvent& e,const QString& session) {
     return {{"utc",QDateTime::fromMSecsSinceEpoch(e.utcMs,Qt::UTC).toString("yyyy-MM-dd HH:mm:ss.zzz")},
         {"frequency",e.peakHz},{"peak",e.peakDb},{"snr",e.snrDb},{"width",e.widthHz},{"duration",e.seconds()},
-        {"observed",e.observed/e.rate},{"hits",qulonglong(e.hits)},{"ended",e.ended},{"bin",e.binHz}};
+        {"observed",e.observed/e.rate},{"hits",qulonglong(e.hits)},{"ended",e.ended},{"bin",e.binHz},
+        {"center",e.centerHz},{"rate",e.rate},{"eventId",qulonglong(e.id)},{"timeMs",qlonglong(e.utcMs)},
+        {"eventKey",session+"/"+QString::number(e.id)}};
 }
 }
 SpectrumMonitor::SpectrumMonitor(const QString& dir,QObject* parent):QObject(parent),
@@ -85,11 +88,25 @@ void SpectrumMonitor::collect() {
     // this row by (session,id), including the final observation on stop.
     const bool checkpoint=(++ticks_%25)==0;
     for (auto& e:live) if (e.hits>=tracker_->settings.minHits) {
-        live_.append(eventRow(e));
+        live_.append(eventRow(e,session_));
         if (checkpoint) append(e);
     }
     stats_={{"windows",qulonglong(windows)},{"dropped",qulonglong(dropped+overflow_)},
         {"excluded",qulonglong(excluded+missed_.load())},{"pending",qulonglong(backlog_.size())}};
+}
+QVariantMap SpectrumMonitor::observation(const QString& eventKey) const {
+    // Resolve stable session/event IDs. An index could refer to another
+    // emitter after the live list changes or a history page is fetched.
+    if (eventKey.isEmpty()) return {};
+    for (const auto* items:{&live_,&history_}) for (const auto& item:*items) {
+        const auto event=item.toMap();
+        if (event["eventKey"]!=eventKey) continue;
+        const auto hz=event["frequency"].toDouble();
+        return {{"id",QString("CFAR · %1 Hz").arg(hz,0,'f',0)},{"targetId",eventKey},
+                {"time",event["timeMs"]},{"kind","cfar"},{"hz",hz},{"mode","RAW"},
+                {"width",std::clamp(1.45*event["width"].toDouble(),3000.,8e7)},{"spectrumEvent",event}};
+    }
+    return {};
 }
 void SpectrumMonitor::tick() {
     collect();
@@ -203,7 +220,7 @@ SpectrumMonitor::Result SpectrumMonitor::store(const QString& path,const std::ve
             }
             if (!db.commit()) return {db.lastError().text(),{}};
         }
-        if (!q.prepare("SELECT utc_ms,hz,peak,snr,width,duration,observed,hits,ended,bin,rowid FROM events "
+        if (!q.prepare("SELECT utc_ms,hz,peak,snr,width,duration,observed,hits,ended,bin,rowid,session,id,center,rate FROM events "
                        "WHERE hz BETWEEN ? AND ? AND utc_ms>=? AND utc_ms<? AND (utc_ms,rowid)<(?,?) "
                        "ORDER BY utc_ms DESC,rowid DESC LIMIT 251"))
             return {q.lastError().text(),{}};
@@ -219,6 +236,8 @@ SpectrumMonitor::Result SpectrumMonitor::store(const QString& path,const std::ve
             if (result.history.size()==250) {result.more=true;break;}
             result.history.append(QVariantMap{
                 {"timeMs",q.value(0)},{"row",q.value(10)},
+                {"eventKey",q.value(11).toString()+"/"+q.value(12).toString()},{"eventId",q.value(12)},
+                {"center",q.value(13)},{"rate",q.value(14)},
                 {"utc",QDateTime::fromMSecsSinceEpoch(q.value(0).toLongLong(),Qt::UTC).toString("yyyy-MM-dd HH:mm:ss.zzz")},
                 {"frequency",q.value(1)},{"peak",q.value(2)},{"snr",q.value(3)},{"width",q.value(4)},
                 {"duration",q.value(5)},{"observed",q.value(6)},{"hits",q.value(7)},{"ended",q.value(8).toBool()},

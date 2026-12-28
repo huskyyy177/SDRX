@@ -1,6 +1,8 @@
 #include "app/UiText.h"
 #include <set>
 #include "app/AppController.h"
+#include "app/GeoService.h"
+#include "app/McpServer.h"
 #include "app/AudioAnalyzerModel.h"
 #include "app/SpectrumMonitor.h"
 #include <QTimeZone>
@@ -55,8 +57,9 @@ QString levelTag(int level) {
 QObject* AppController::audioAnalyzer() const { return audioAnalyzer_; }
 QObject* AppController::spectrumMonitor() const { return spectrumMonitor_; }
 
-AppController::AppController(QString configDirectory, QString logDirectory, QObject* parent, bool enableAudio)
-    : QObject(parent), configDirectory_(std::move(configDirectory)), logDirectory_(std::move(logDirectory)), enableAudio_(enableAudio) {
+AppController::AppController(QString configDirectory, QString logDirectory, QObject* parent, bool enableAudio, bool inspectOnly)
+    : QObject(parent), configDirectory_(std::move(configDirectory)), logDirectory_(std::move(logDirectory)),
+      enableAudio_(enableAudio), inspectOnly_(inspectOnly) {
     audioAnalyzer_ = new AudioAnalyzerModel(this);
     spectrumMonitor_ = new SpectrumMonitor(configDirectory_,this);
     connect(this,&AppController::runningChanged,this,[this]{if (!running_) spectrumMonitor_->stop();});
@@ -102,9 +105,12 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     });
     retryTimer_.setSingleShot(true);
     connect(&retryTimer_,&QTimer::timeout,this,[this] { if (reconnectWanted_) start(); });
-    initializeRecordingTimers();
+    if (!inspectOnly_) initializeRecordingTimers();
     initializeCat();
     initializeWorkbench();
+    geo_=new GeoService(*this,configDirectory_);
+    mcp_=new McpServer(*this);
+    if (inspectOnly_) return;
     loadPlugins(); createEngine();
     if (sourceIndex() == 6 || sourceIndex() == 8 || sourceIndex() == 9) refreshFrontend();
     statsTimer_.setInterval(200);
@@ -123,7 +129,11 @@ AppController::AppController(QString configDirectory, QString logDirectory, QObj
     refreshDiagnostics();
     spdlog::info("SDRX {} initialized; config={}", version().toStdString(), configPath_.toStdString());
 }
+QObject* AppController::geo() const { return geo_; }
+QObject* AppController::mcp() const { return mcp_; }
 AppController::~AppController() {
+    delete mcp_; mcp_=nullptr;
+    delete geo_; geo_=nullptr;
     cancelTriggerExport();
     if (workspaceScan_) *workspaceScan_=true;
     if (bandWrite_) {
@@ -140,7 +150,8 @@ AppController::~AppController() {
     }
     sharpRig_.reset(); rig_.reset(); cat_.reset();
     statsTimer_.stop(); saveTimer_.stop(); diagnosticsTimer_.stop(); spectrumTimer_.stop(); scanTimer_.stop();
-    destroyEngine(); saveConfig();
+    destroyEngine();
+    if (!inspectOnly_) saveConfig();
 }
 QString AppController::version() const {
     return QCoreApplication::applicationVersion();
@@ -319,6 +330,7 @@ void AppController::loadPlugins() {
     pluginSummary_ = uiText(pluginManager_.summary().c_str());
 }
 void AppController::destroyEngine() {
+    if(geo_) geo_->receiverClosing();
     spectrumMonitor_->stop();
     cancelDual();
     stopTrigger();
@@ -339,7 +351,7 @@ void AppController::destroyEngine() {
     ++engineGeneration_;
     density_.store({});
     audioAnalyzer_->setRunning(false);
-    if (engine_) { engine_->stop(); engine_.reset(); }
+    if (engine_) { engine_->stop(); if(geo_) geo_->collect(); engine_.reset(); }
     frameCoalescer_.reset();
     if (spectrumItem_) spectrumItem_->clearHistory();
     running_ = false; lastStats_ = {}; lastStats_.receiverId=receiverId_; powerHistory_.clear(); historySamples_=0;
@@ -1362,6 +1374,19 @@ void AppController::saveConfig() {
     if (!config_.writable) return;
     std::string error;
     auto persistent=config_;
+    if (geo_ && geo_->automated()) {
+        const auto job=geo_->task();
+        if (job.contains("oldCenter") && !job.contains("closing")) {
+            persistent.display.view_offset_hz=job["oldView"].toDouble();
+            if (job["temporary"].toBool()) persistent.extraVfos.erase(job["vfo"].toInt());
+            else if (job["vfo"].toInt()==0) {
+                persistent.source.center_frequency=job["oldCenter"].toDouble();
+                persistent.demod.offset_hz=job["oldHz"].toDouble()-persistent.source.center_frequency;
+                persistent.demod.mode=job["oldMode"].toString().toStdString();
+                persistent.demod.bandwidth_hz=job["oldWidth"].toDouble();
+            }
+        }
+    }
     if (daily_ && daily_->tuned) {
         persistent.source.center_frequency=daily_->center;
         persistent.demod.offset_hz=daily_->offset;
