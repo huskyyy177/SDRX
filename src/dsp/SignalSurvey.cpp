@@ -75,11 +75,11 @@ std::vector<SurveyPeak> findSignals(std::span<const cf32> iq, double rate, doubl
     return result;
 }
 
-Baseband isolateSignal(std::span<const cf32> iq,double rate,double shift,double width,double minimumRate) {
+Baseband isolateSignal(std::span<const cf32> iq,double rate,double shift,double width,double minimumRate,SnapshotEdges edges) {
     if (iq.empty() || !(rate>=1000 && rate<=1e8 && width>0 && minimumRate>=0 &&
         minimumRate<=rate && std::abs(shift)+width*.5<=rate*.5)) return {};
     // Decimate in stages. Do not discard a decoder's minimum input rate
-    // simply because a carrier is narrow. Strip filter startup transients.
+    // simply because a carrier is narrow.
     const double target=std::max({minimumRate,12000.,width*2.4});
     double firstSeconds=0;
     std::vector<cf32> buffers[2];
@@ -93,8 +93,18 @@ Baseband isolateSignal(std::span<const cf32> iq,double rate,double shift,double 
     auto filter=[&](unsigned taps,double cutoff,unsigned factor) {
         ComplexDecimator stage(designLowpass(taps,cutoff,WindowType::BlackmanHarris),factor);
         stage.process(iq.data(),iq.size(),buffers[next]);
+        // Measurements exclude FIR transients. A decoder needs the header
+        // and final symbols even when a packet fills the capture exactly.
+        // Flush the group delay and retain only timestamps inside the input.
+        const auto delay=(taps-1)/2;
+        const bool full=edges==SnapshotEdges::FullWindow;
+        if (full) {
+            std::vector<cf32> zeros(delay),tail;
+            stage.process(zeros.data(),zeros.size(),tail);
+            buffers[next].insert(buffers[next].end(),tail.begin(),tail.end());
+        }
         iq=buffers[next];
-        const auto trimmed=std::min<std::size_t>((taps-1+factor-1)/factor,iq.size());
+        const auto trimmed=std::min<std::size_t>(((full ? delay : taps-1)+factor-1)/factor,iq.size());
         iq=iq.subspan(trimmed);
         firstSeconds+=(trimmed*factor-.5*(taps-1))/rate;
         next^=1;

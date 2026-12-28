@@ -20,8 +20,9 @@ struct Baseband {
     std::vector<cf32> samples;
     double firstSeconds=0;
 };
+enum class SnapshotEdges { SteadyState, FullWindow };
 // Select a contiguous channel without folding adjacent channels into it.
 // The rate floor allows a decoder to request its native minimum sample rate.
 Baseband isolateSignal(std::span<const cf32> iq, double rate, double shift, double width,
-                       double minimumRate=0);
+                       double minimumRate=0,SnapshotEdges edges=SnapshotEdges::SteadyState);
 } // namespace sdrx

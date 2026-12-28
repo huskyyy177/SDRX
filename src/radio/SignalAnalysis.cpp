@@ -171,7 +171,7 @@ void tryFrames(QVariantMap& row,std::span<const cf32> iq,double rate,double cent
     const auto hz=request.hz;
     if (!frameChecked(key) || !row["usable"].toBool()) return;
     const auto* m=module(key);
-    auto selected=isolateSignal(iq,rate,hz-center,m->bandwidth,m->minimumRate);
+    auto selected=isolateSignal(iq,rate,hz-center,m->bandwidth,m->minimumRate,SnapshotEdges::FullWindow);
     if (selected.samples.empty()) return;
     NativeChannel decoder(m->kind);
     auto samples=std::span<const cf32>(selected.samples);
@@ -360,8 +360,10 @@ QString selectDecoder(const QVariantList& candidates) {
 }
 
 QVariantMap identifySignal(std::span<const cf32> iq,double rate,double center,const SignalRequest& request) {
+    const auto overlap=std::min(request.overlapSamples,iq.size());
     QVariantMap out{{"hz",request.hz},{"width",request.width},{"band",request.band},
         {"modulation","Unknown"},{"classificationScore",0.},{"synchronization","unlocked"},
+        {"inputSamples",qulonglong(iq.size())},{"overlapSamples",qulonglong(overlap)},
         {"decode",decodeEvidence({},0)}};
     if (!(request.hz>0 && request.hz<1e10 && request.width>=10 && rate>=1000 && rate<=1e8 &&
           std::abs(request.hz-center)+.5*request.width<=rate*.5)) {
@@ -371,15 +373,20 @@ QVariantMap identifySignal(std::span<const cf32> iq,double rate,double center,co
     // full decimation. Keep extra time samples for the feature estimators.
     const double rateFloor=rate*std::min(1.,8192./std::max(1.,double(iq.size())));
     auto base=isolateSignal(iq,rate,request.hz-center,request.width,rateFloor);
-    const auto size=std::min<std::size_t>(32768,base.samples.size());
-    if (size<4096) {out["error"]="insufficient-samples";return out;}
+    if (base.samples.size()<4096) {out["error"]="insufficient-samples";return out;}
+    // A steady carrier in a previous observation can be slightly stronger
+    // than a newly arrived packet. Map the fresh input boundary through the
+    // decimator and keep at least one classifier block when the tail is short.
+    const auto newAt=std::max(0.,overlap/rate-base.firstSeconds)*base.rate;
+    const auto first=std::min(base.samples.size()-4096,std::size_t(std::ceil(newAt)));
+    const auto size=std::min<std::size_t>(32768,base.samples.size()-first);
     // Compare overlapping time windows in linear power. Brief packets may
     // finish well before the end of the snapshot. All frame trials below
     // still use the full contiguous input, not just the feature window.
     const auto channel=std::span<const cf32>(base.samples);
     std::size_t begin=0;
     double best=-1;
-    for (std::size_t pos=0;;pos=std::min(pos+size/2,channel.size()-size)) {
+    for (std::size_t pos=first;;pos=std::min(pos+size/2,channel.size()-size)) {
         double energy=0;
         for (auto value:channel.subspan(pos,size)) energy+=std::norm(value);
         if (!std::isfinite(energy)) {out["error"]="no-signal";return out;}
@@ -393,7 +400,6 @@ QVariantMap identifySignal(std::span<const cf32> iq,double rate,double center,co
     out["rate"]=base.rate;
     out["basebandStartSeconds"]=base.firstSeconds;
     out["featureOffsetSamples"]=qulonglong(begin);
-    out["inputSamples"]=qulonglong(iq.size());
     out["samples"]=int(size);
     out["dbfs"]=10*std::log10(power/size);
     // For complex Gaussian noise the fourth moment ratio approaches two.

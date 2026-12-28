@@ -240,7 +240,8 @@ QJsonArray McpServer::list() const {
 QVariantMap McpServer::state() const {
     const auto& c=app_;
     return {{"version",c.version()},{"access",access_},{"source",c.sourceId()},{"running",c.running()},
-        {"ready",c.receiveReady()},{"centerHz",c.centerFrequency()},{"sampleRate",c.sampleRate()},
+        {"ready",c.receiveReady()},{"lastIqAgeMs",c.running() ? c.receiverStats().lastBlockAgeMs : -1.},
+        {"centerHz",c.centerFrequency()},{"sampleRate",c.sampleRate()},
         {"vfo",c.activeVfo()},{"frequencyHz",c.activeFrequency()},{"mode",c.activeModeName()},
         {"bandwidthHz",c.activeBandwidth()},{"vfos",c.vfos()},{"meter",c.activeMeter()},
         {"scan",c.scanning()},{"recordingIq",c.recordingIq()},{"recordingAudio",c.recordingAudio()},

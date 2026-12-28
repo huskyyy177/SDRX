@@ -139,11 +139,16 @@ void GeoService::finish(const QString& reason) {
     if (job.contains("started") && c.engine_ && generation_==c.engineGeneration_) {
         if (job.contains("tracking") && c.pass_ && c.pass_->tle==job["tle"].toString()) c.stopPassTracking();
         if (job.contains("iq") && c.engine_->iqSession()==job["iqSession"].toULongLong()) {
+            // Sample the host arrival age before waiting on disk I/O. A UDP
+            // receiver may still be open after the sender stopped entirely.
+            const auto lastIqAgeMs=c.engine_->stats().lastBlockAgeMs;
+            if (lastIqAgeMs>=0) job["lastIqAgeMs"]=lastIqAgeMs;
             c.engine_->stopIqRecording();
             const auto stats=c.engine_->stats();
             job["writtenBytes"]=qulonglong(stats.iqProgress.bytes);
             job["recordedSeconds"]=stats.iqProgress.seconds;
             job["writerDrops"]=qulonglong(stats.iqProgress.droppedFrames);
+            job["unknownGaps"]=qulonglong(stats.iqProgress.unknownGaps);
             job["sourceOverflows"]=qulonglong(stats.sourceOverflows-job["overflowsBefore"].toULongLong());
             job["droppedSamples"]=qulonglong(stats.samplesDropped-job["droppedBefore"].toULongLong());
             if (!stats.recordingError.empty()) job["recordingError"]=QString::fromStdString(stats.recordingError);
@@ -152,6 +157,10 @@ void GeoService::finish(const QString& reason) {
             } else if (job["state"]=="completed" &&
                        (job["sourceOverflows"].toULongLong() || job["droppedSamples"].toULongLong())) {
                 job["state"]="incomplete";job["result"]=uiText("采集期间出现溢出或丢样");
+            } else if (job["state"]=="completed" && lastIqAgeMs>1000) {
+                job["state"]="incomplete";job["result"]=uiText("超过一秒未收到 IQ");
+            } else if (job["state"]=="completed" && stats.iqProgress.unknownGaps) {
+                job["state"]="incomplete";job["result"]=uiText("采集期间存在长度未知的 IQ 中断");
             }
         }
         if (job.contains("audioFile") && c.engine_->audioSession()==job["audioSession"].toULongLong()) c.engine_->stopAudioRecording();

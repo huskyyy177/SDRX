@@ -11129,8 +11129,16 @@ Select a map target or enter reception settings.</translation>
       <translation> messages    ·    </translation>
     </message>
     <message>
-      <source> 个丢失样本</source>
-      <translation> lost samples</translation>
+      <source>已知丢样 %1</source>
+      <translation>Known sample loss %1</translation>
+    </message>
+    <message>
+      <source>长度未知的 IQ 中断 %1 次</source>
+      <translation>IQ gaps of unknown length %1</translation>
+    </message>
+    <message>
+      <source>结束前 %1 秒未收到 IQ</source>
+      <translation>No IQ in the last %1 seconds</translation>
     </message>
     <message>
       <source>回放分卷</source>
@@ -12139,6 +12147,10 @@ Beyond single-hop range at this height</translation>
     <message>
       <source>采集期间出现溢出或丢样</source>
       <translation>Input overflows or sample loss during reception</translation>
+    </message>
+    <message>
+      <source>采集期间存在长度未知的 IQ 中断</source>
+      <translation>IQ gaps of unknown length during reception</translation>
     </message>
     <message>
       <source>无法保存同步图像行</source>

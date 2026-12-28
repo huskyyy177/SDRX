@@ -507,7 +507,18 @@ ColumnLayout {
                     }
                     Note { text: [root.stateName(archive.job.state),archive.job.result,archive.job.source,archive.job.vfo >= 0 ? "VFO " + String.fromCharCode(65+archive.job.vfo) : "",archive.job.mounted].filter(Boolean).join("   ·   "); color: archive.job.state === "completed" ? Theme.accent : Theme.warning }
                     Note { text: root.utc(archive.job.start) + "   →   " + root.utc(archive.job.end) + " UTC"; font.family: Theme.fontMono }
-                    Note { visible: !!archive.job.iq; text: "IQ  " + ((archive.job.iqBytes||0)/1048576).toFixed(2) + " MiB    ·    " + Number(archive.job.recordedSeconds||0).toFixed(2) + " s    ·    " + root.messageCount(archive.job) + qsTranslate("SDRX", " 条报文    ·    ") + (archive.job.droppedSamples || 0) + qsTranslate("SDRX", " 个丢失样本") }
+                    Note {
+                        visible: !!archive.job.iq
+                        text: "IQ  " + ((archive.job.iqBytes||0)/1048576).toFixed(2) + " MiB    ·    " + Number(archive.job.recordedSeconds||0).toFixed(2) + " s    ·    " +
+                              root.messageCount(archive.job) + qsTranslate("SDRX", " 条报文    ·    ") + qsTranslate("SDRX", "已知丢样 %1").arg(archive.job.droppedSamples ?? "—")
+                    }
+                    Note {
+                        visible: !!text
+                        color: Theme.warning
+                        text: [archive.job.unknownGaps ? qsTranslate("SDRX", "长度未知的 IQ 中断 %1 次").arg(archive.job.unknownGaps) : "",
+                               archive.job.lastIqAgeMs > 1000 ? qsTranslate("SDRX", "结束前 %1 秒未收到 IQ").arg((archive.job.lastIqAgeMs/1000).toFixed(2)) : ""]
+                              .filter(Boolean).join("   ·   ")
+                    }
                     RowLayout {
                         visible: (archive.job.segments || []).length > 1
                         Note { text: qsTranslate("SDRX", "回放分卷") }

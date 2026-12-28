@@ -12,8 +12,8 @@
     "live coverage or reception performance"
   ],
   "signal_analysis": {
-    "cases": 16,
-    "assertions": 143,
+    "cases": 18,
+    "assertions": 173,
     "groups": [
       {
         "group": "unit",
@@ -69,6 +69,16 @@
         "cases": 1,
         "checks": [
           "APT rejects an isolated sync and recovers line UTC from a fractional pixel start"
+        ]
+      },
+      {
+        "group": "mission-edge",
+        "passed": true,
+        "assertions": 30,
+        "cases": 2,
+        "checks": [
+          "One complete RS41 burst survives the analysis boundary without padding a partial frame",
+          "Snapshot decimation keeps exactly the timestamps inside the captured interval"
         ]
       }
     ]
@@ -386,6 +396,25 @@
       "target": "TEST0041",
       "events": 10,
       "fixture": "tests/data/rs41-position.hex, 48 kSa/s CF32 over loopback"
+    },
+    "stalled_mission": {
+      "duration_s": 17,
+      "stalled_observations": 1,
+      "snapshot": 1,
+      "clock_breaks": [1600, 8000],
+      "time_error_ms": -19,
+      "state": "incomplete",
+      "idle_ms": 8162,
+      "fixture": "One complete 320-byte RS41 frame after two long CF32 input pauses, 48 kSa/s over loopback"
+    },
+    "resumed_sigmf": {
+      "segments": 2,
+      "utc_distance_s": 2.396,
+      "gap_at": 9600,
+      "live_gap": true,
+      "idle_ms": 13,
+      "state": "incomplete",
+      "fixture": "Raw CF32 input resumes after an unmeasurable loss and continues to close"
     },
     "installed_event_followup": {
       "receive_tools": 97,

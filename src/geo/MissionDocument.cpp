@@ -51,9 +51,13 @@ footer{margin-top:2rem;border-top:1px solid #d4e2e4;padding-top:.8rem}ul{padding
         field(tr("实际录制","Captured duration"),number(job["recordedSeconds"],3," s"));
         field(tr("窗口开始至录制","Start delay"),number(job["startDelayMs"],0," ms"));
         field(tr("原始 IQ","Raw IQ"),number(job["iqBytes"],2," MiB",1./1048576));
-        field(tr("丢失样本","Lost samples"),number(job["droppedSamples"],0,{}));
+        field(tr("已知丢样","Known sample loss"),number(job["droppedSamples"],0,{}));
         field(tr("写入丢帧","Writer drops"),number(job["writerDrops"],0,{}));
         field(tr("信号源溢出","Input overflows"),number(job["sourceOverflows"],0,{}));
+        if (job.contains("unknownGaps"))
+            field(tr("长度未知的 IQ 中断","IQ gaps of unknown length"),number(job["unknownGaps"],0,{}));
+        if (job.contains("lastIqAgeMs"))
+            field(tr("结束时距最后一块 IQ","Time since last IQ at close"),number(job["lastIqAgeMs"],1," ms"));
     }
     if (job.contains("lat")) field(tr("观测站","Observer"),number(job["lat"],5,"° / ")+number(job["lon"],5,"°"));
     if (job.contains("targetLat")) field(tr("目标坐标","Target"),number(job["targetLat"],5,"° / ")+number(job["targetLon"],5,"°"));
@@ -85,6 +89,9 @@ footer{margin-top:2rem;border-top:1px solid #d4e2e4;padding-top:.8rem}ul{padding
             field(tr("99% 占用带宽","99% occupied bandwidth"),number(analysis["occupiedHz"],1," Hz"));
             field(tr("采样时间","Sample time"),analysis["utcEstimated"].toBool() ? tr("估算 UTC","Estimated UTC") :
                   analysis.contains("windowUtcMs") ? tr("输入时间戳","Input timestamp") : tr("无 UTC","No UTC"));
+            if (analysis.contains("windowUtcMs"))
+                field(tr("样本窗口起点","First sample in window"),
+                      QDateTime::fromMSecsSinceEpoch(analysis["windowUtcMs"].toLongLong()).toUTC().toString(Qt::ISODateWithMs));
             if (analysis.contains("evmPercent")) field("EVM",number(analysis["evmPercent"],2,"%"));
             if (analysis.contains("frequencyErrorHz")) field(tr("鉴频误差","Discriminator error"),number(analysis["frequencyErrorHz"],2," Hz"));
             if (analysis.contains("subcarrierHz")) field(tr("子载波间距","Subcarrier spacing"),number(analysis["subcarrierHz"],2," Hz"));
@@ -94,12 +101,15 @@ footer{margin-top:2rem;border-top:1px solid #d4e2e4;padding-top:.8rem}ul{padding
         const auto observations=job["observationsLog"].toList();
         if (observations.size()>1) {
             title(tr("识别过程","Identification history"));
-            doc+="<table><tr><th>UTC</th><th>"+tr("调制","Modulation")+"</th><th>"+tr("判断","Decision")+"</th><th>"+
+            doc+="<table><tr><th>"+tr("分析时间 UTC","Analysis UTC")+"</th><th>"+tr("本轮新样本","New samples")+
+                 "</th><th>"+tr("调制","Modulation")+"</th><th>"+tr("判断","Decision")+"</th><th>"+
                  tr("解码器","Decoder")+"</th></tr>";
             for (const auto& item:observations) {
                 const auto obs=item.toMap();
                 const auto at=QDateTime::fromMSecsSinceEpoch(obs["time"].toLongLong()).toUTC().toString(Qt::ISODateWithMs);
-                doc+="<tr><td>"+at+"</td><td>"+escape(obs.value("modulation","—"))+"</td><td>"+
+                const auto fresh=obs.contains("inputSamples") ?
+                    QString::number(obs["inputSamples"].toLongLong()-obs["overlapSamples"].toLongLong()) : QString("—");
+                doc+="<tr><td>"+at+"</td><td>"+fresh+"</td><td>"+escape(obs.value("modulation","—"))+"</td><td>"+
                     escape(obs.value("decision",obs["error"]))+"</td><td>"+escape(obs.value("decoder","—"))+"</td></tr>";
             }
             doc+="</table>";

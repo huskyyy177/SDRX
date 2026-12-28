@@ -320,6 +320,7 @@ bool GeoService::record(qint64 t) {
     if (!c.engine_->startIqRecording(std::filesystem::path(path.toStdU16String()),j["kind"]=="discovery",vfo,&missionCursor_)) {
         finish(uiText("无法录制 IQ · ")+QString::fromStdString(c.engine_->lastError()));return false;
     }
+    lastObservationCursor_=missionCursor_;
     j["iq"]=path;j["iqSession"]=qulonglong(c.engine_->iqSession());
     j["recordingStartedUtc"]=iso(j["recordingMs"].toLongLong());j["state"]="recording";
     c.recordingStatus_=path;c.refreshStats();emit c.recordingChanged();

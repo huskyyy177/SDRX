@@ -4,6 +4,7 @@
 #include <catch2/catch_approx.hpp>
 #include "core/SampleSource.h"
 #include "radio/NativeChannel.h"
+#include "radio/SignalAnalysis.h"
 #include "radio/Transmit.h"
 #include "radio/PaddleKeyer.h"
 #include "radio/PacketTrial.h"
@@ -12,6 +13,7 @@
 #include "radio/Navigation.h"
 #include "radio/RemoteFrames.h"
 #include <QByteArray>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 
 using namespace sdrx;
@@ -153,6 +155,56 @@ TEST_CASE("AX.25 PER measures decoded sequence numbers after channel noise", "[w
     CHECK(noisy.sent == 6); CHECK(noisy.received == 0);
     cancel = true;
     CHECK(measurePacketErrors(6, 32, 1234, cancel).sent == 0);
+}
+
+TEST_CASE("One complete RS41 burst survives the analysis boundary without padding a partial frame", "[mission-edge]") {
+    std::ifstream input(std::filesystem::path(SDRX_TEST_DATA_DIR)/"rs41-position.hex");
+    const std::string encoded((std::istreambuf_iterator<char>(input)),{});
+    const auto frame=hex(encoded.c_str());
+    REQUIRE(frame.size()==320);
+    SignalRequest request{400e6,14000,{},{"rs41","ax25","ais","dsc_vhf"}};
+    request.windowUtcMs=1700000000000LL;
+    std::vector<cf32> samples;
+    bool partial=false;
+    SECTION("the packet fills the entire capture") {}
+    SECTION("the old CW carrier and half of the sync word were in the last observation") {
+        samples.resize(8000,cf32(.5f,0));
+        request.overlapSamples=samples.size()+320;
+    }
+    SECTION("a missing final byte is never synthesized") {partial=true;}
+    double phase=0;
+    for (auto v:frame) for (unsigned b=0;b<8;++b) {
+        const double step=kTwoPi*(v & (1<<b) ? 2400. : -2400.)/48000;
+        for (int n=0;n<10;++n) {phase+=step;samples.push_back(std::polar(.5f,float(phase)));}
+    }
+    if (partial) samples.resize(samples.size()-80);
+    const auto result=identifySignal(samples,48000,400e6,request);
+    INFO(QJsonDocument::fromVariant(result).toJson(QJsonDocument::Compact).toStdString());
+    CHECK(result["inputSamples"].toULongLong()==samples.size());
+    CHECK(result["overlapSamples"].toULongLong()==request.overlapSamples);
+    CHECK(result["attempts"].toInt()>0);
+    if (partial) {
+        CHECK(result["decision"]!="validated");
+        CHECK(result["trialEvents"].toList().isEmpty());
+        return;
+    }
+    REQUIRE(result["decision"]=="validated");
+    CHECK(result["decoder"]=="rs41");
+    CHECK(result["decode"].toMap()["frames"].toInt()==1);
+    CHECK(result["decode"].toMap()["target"]=="TEST0041");
+    const auto events=result["trialEvents"].toList();
+    REQUIRE(events.size()==1);
+    const auto elapsed=events.front().toMap()["time"].toLongLong()-*request.windowUtcMs;
+    CHECK(elapsed==Catch::Approx(samples.size()/48.).margin(6));
+}
+
+TEST_CASE("Snapshot decimation keeps exactly the timestamps inside the captured interval","[mission-edge]") {
+    const std::vector<cf32> samples(131075,cf32(.25f,0));
+    const auto base=isolateSignal(samples,3072000.,0,14000,48000,SnapshotEdges::FullWindow);
+    REQUIRE(base.rate==48000);
+    CHECK(base.firstSeconds==0.);
+    CHECK(base.samples.size()==(samples.size()+63)/64);
+    CHECK(std::abs(base.samples[base.samples.size()/2])==Catch::Approx(.25).margin(.00001));
 }
 
 TEST_CASE("RS41 stream yields only CRC-valid GNSS fixes across callback boundaries", "[workbench][map]") {

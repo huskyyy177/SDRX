@@ -16,6 +16,8 @@ struct SignalRequest {
     // Only a mission can ask for the checked frame log. Times are tied
     // to the actual contiguous capture, never to the worker's wall clock.
     std::optional<qint64> windowUtcMs={};
+    // Keep the overlap for frame trials but rank fresh modulation first.
+    std::size_t overlapSamples=0;
 };
 
 QVariantMap messageFields(const Message& m);

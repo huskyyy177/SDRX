@@ -451,8 +451,7 @@ def event_followup(exe, profile):
         cli.close()
 
 
-def fresh_iq(exe, profile):
-    """A stopped UDP stream must not confirm stale samples or leak old packets into a mission."""
+def rs41_burst():
     import math
     frame = bytes.fromhex((Path(__file__).parent / "data/rs41-position.hex").read_text(encoding="ascii"))
     assert len(frame) == 320
@@ -465,6 +464,134 @@ def fresh_iq(exe, profile):
             for _ in range(10):
                 phase += step
                 burst.extend(sample.pack(.5*math.cos(phase), .5*math.sin(phase)))
+    return burst
+
+
+def wait_udp(cli, feed, dest, block):
+    # The worker binds asynchronously. Make sure the receiver has read
+    # actual samples before requesting a timed observation.
+    ready_by = time.monotonic()+4
+    while not cli.call("state")["ready"]:
+        assert time.monotonic() < ready_by, "No UDP input"
+        feed.sendto(block, dest)
+        time.sleep(1/60)
+
+
+def resumed_sigmf(exe, profile):
+    """A recovered stream is live at close, but its two UTC epochs must stay separate."""
+    (profile / "config.toml").write_text('recording_directory = ' + json.dumps(profile.as_posix()) + '\n', encoding="utf-8")
+    cli = Client(exe, "--mcp", "--config-dir", str(profile))
+    feed = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        cli.initialize()
+        cli.call("setting", key="recording.sigmf", value=True)
+        cli.call("setting", key="display.language", value="en")
+        dest = udp_source(cli, 48000, 400000000)
+        tone = struct.pack("<ff", .5, 0)*800
+        wait_udp(cli, feed, dest, tone)
+        job = cli.call("mission_plan", hz=400000000, mode="RAW", width=14000, seconds=6, name="Two UTC epochs")
+        cli.until("missions", lambda m: m["active"].get("state") == "recording")
+        for _ in range(12):
+            feed.sendto(tone, dest)
+        stalled = cli.until("state", lambda s: s["lastIqAgeMs"] > 2100, timeout=4)
+        assert stalled["recordingIq"] and stalled["capture"]["iq"]["unknownGaps"] == 0, stalled
+        resumed = time.time()
+        saw_gap = False
+        for i in range(360):
+            feed.sendto(tone, dest)
+            if i % 10 == 0:
+                live = cli.call("state")
+                if not live["recordingIq"]:
+                    break
+                if live["lastIqAgeMs"] < 500 and live["capture"]["iq"]["unknownGaps"] == 1:
+                    saw_gap = True
+            time.sleep(1/60)
+        assert saw_gap, live
+        cli.until("missions", lambda m: m["reports"] and m["reports"][0]["id"] == job["id"])
+        report = cli.call("report", id=job["id"])
+        assert report["state"] == "incomplete" and report["lastIqAgeMs"] < 1000, report
+        assert report["unknownGaps"] == 1 and not report["droppedSamples"] and not report["writerDrops"]
+        assert report["segmentCount"] == 2, report["segments"]
+        parts = [json.loads(Path(p["metadata"]).read_text(encoding="utf-8")) for p in report["segments"]]
+        stamps = [datetime.datetime.fromisoformat(p["captures"][0]["core:datetime"].replace("Z", "+00:00")).timestamp() for p in parts]
+        assert stamps[1]-stamps[0] > 2 and abs(stamps[1]-resumed) < 1, stamps
+        boundary = parts[1]["annotations"][0]
+        assert boundary["core:sample_start"] == 0 and boundary["sdrx:rf"]["session_frame"] == 9600, boundary
+        assert boundary["sdrx:rf"]["unknown_length"] and boundary["sdrx:rf"]["gap_reason"] == "clock_jump"
+        html = Path(report["html"]).read_text(encoding="utf-8")
+        assert "IQ gaps of unknown length" in html and "Time since last IQ at close" in html
+        assert "First sample in window" in html and "New samples" in html
+        print(json.dumps(dict(segments=len(parts), utc_distance_s=round(stamps[1]-stamps[0], 3),
+                              gap_at=boundary["sdrx:rf"]["session_frame"], live_gap=saw_gap,
+                              idle_ms=round(report["lastIqAgeMs"]), state=report["state"])))
+    finally:
+        feed.close()
+        cli.close()
+
+
+def stalled_mission(exe, profile):
+    """A long input pause cannot exhaust the retry budget or count as a complete recording."""
+    (profile / "config.toml").write_text('recording_directory = ' + json.dumps(profile.as_posix()) + '\n', encoding="utf-8")
+    cli = Client(exe, "--mcp", "--config-dir", str(profile))
+    feed = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        cli.initialize()
+        dest = udp_source(cli, 48000, 400000000)
+        tone = struct.pack("<ff", .5, 0)*800
+        wait_udp(cli, feed, dest, tone)
+        job = cli.call("mission_plan", hz=400000000, mode="RAW", width=14000, seconds=17, name="Intermittent input")
+        cli.until("missions", lambda m: m["active"].get("state") == "recording")
+        feed.sendto(tone, dest)
+        feed.sendto(tone, dest)
+        cli.call("analyze")
+        # A manual query must end after its own timeout. The mission still
+        # has time left and should keep waiting for its first usable window.
+        cli.until("analysis", lambda s: s["result"].get("error") == "insufficient-samples", timeout=9)
+        active = cli.call("missions")["active"]
+        assert not active.get("analysis") and not active.get("observationsLog"), active
+        for _ in range(8):
+            feed.sendto(tone, dest)
+        cli.until("missions", lambda m: m["active"].get("observationsLog"), timeout=3)
+        time.sleep(2.1)  # The first retry is due, with no new samples yet.
+        first = cli.call("missions")["active"]["observationsLog"]
+        assert len(first) == 1 and not first[0].get("decoder"), first
+        burst = rs41_burst()
+        resumed = time.time_ns() // 1_000_000
+        for p in range(0, len(burst), 6400):
+            feed.sendto(burst[p:p+6400], dest)
+        cli.until("missions", lambda m: m["reports"] and m["reports"][0]["id"] == job["id"])
+        report = cli.call("report", id=job["id"])
+        history = report["observationsLog"]
+        ends = [int(item["sourceIndex"]) + item["inputSamples"] for item in history]
+        assert all(a < b for a, b in zip(ends, ends[1:])), history
+        assert report.get("mounted") == "rs41" and report.get("snapshotPackets") == 1, history
+        assert abs(history[-1]["windowUtcMs"]-resumed) < 1000, history
+        assert history[-1]["inputSamples"] == len(burst)//8, history
+        assert report["state"] == "incomplete" and report["lastIqAgeMs"] > 1000, report
+        assert report["recordedSeconds"] > 0 and report["droppedSamples"] == 0 and report["unknownGaps"] == 2
+        saved = json.loads(Path(report["report"]).read_text(encoding="utf-8"))
+        assert saved["unknownGaps"] == 2 and saved["lastIqAgeMs"] == report["lastIqAgeMs"]
+        gaps = []
+        for part in saved["segments"]:
+            metadata = json.loads(Path(part["metadata"]).read_text(encoding="utf-8"))
+            for event in metadata.get("rf_events", metadata.get("annotations", [])):
+                rf = event.get("sdrx:rf", {})
+                if "clock_jump" in rf.get("gap_reason", ""):
+                    assert rf["unknown_length"] and not rf["source_index_exact"] and not rf["known_lost_samples"], rf
+                    gaps.append(rf["session_frame"])
+        assert gaps == [1600, 8000], gaps
+        print(json.dumps(dict(stalled_observations=len(first), samples=ends, snapshot=report["snapshotPackets"],
+                              clock_breaks=gaps, time_error_ms=history[-1]["windowUtcMs"]-resumed,
+                              state=report["state"], idle_ms=round(report["lastIqAgeMs"]))))
+    finally:
+        feed.close()
+        cli.close()
+
+
+def fresh_iq(exe, profile):
+    """A stopped UDP stream must not confirm stale samples or leak old packets into a mission."""
+    sample = struct.Struct("<ff")
+    burst = rs41_burst()
     capture = profile / "sonde"
     capture.mkdir()
     (profile / "config.toml").write_text('recording_directory = ' + json.dumps(capture.as_posix()) + '\n', encoding="utf-8")
@@ -568,7 +695,8 @@ def acars_udp(exe, profile):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("exe", type=Path)
-    checks = (standalone, recovery, instruments, planning, ownership, frontends, fresh_iq, acars_udp, event_followup)
+    checks = (standalone, recovery, instruments, planning, ownership, frontends, fresh_iq, acars_udp, event_followup,
+              stalled_mission, resumed_sigmf)
     p.add_argument("--check", choices=["all", *(check.__name__ for check in checks)], default="all")
     args = p.parse_args()
     for check in checks:

@@ -127,7 +127,7 @@ private:
     QList<QPair<double,qint64>> cooldowns_;
     qint64 nextSurvey_=0;
     quint64 surveyGeneration_=0;
-    std::uint64_t surveyCursor_=0,missionCursor_=0,surveyRf_=0;
+    std::uint64_t surveyCursor_=0,missionCursor_=0,lastObservationCursor_=0,surveyRf_=0;
     int surveyOffset_=0;
     int finalizing_=0;
     QString cfarSession_;

@@ -402,7 +402,9 @@ QVariantMap AppController::recordingProgress() const {
         return QVariantMap{{"bytes", static_cast<double>(progress.bytes)},
             {"seconds", progress.seconds}, {"dropped", static_cast<double>(progress.droppedFrames)}};
     };
-    return {{"iq", status(lastStats_.iqProgress)}, {"audio", status(lastStats_.audioProgress)},
+    auto iq=status(lastStats_.iqProgress);
+    iq["unknownGaps"]=qulonglong(lastStats_.iqProgress.unknownGaps);
+    return {{"iq", iq}, {"audio", status(lastStats_.audioProgress)},
         {"dailyActive",bool(daily_)},{"preIQ",lastStats_.iqPrerollSeconds},{"preAudio",lastStats_.audioPrerollSeconds},
         {"onceActive",daily_ && daily_->once},
         {"udpQueueMs",double(udpMonitor_.queueUs.load())/1000.},

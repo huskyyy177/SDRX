@@ -48,6 +48,7 @@ struct RecordingProgress {
     std::uint64_t queueBytes=0,peakQueueBytes=0;
     double catchupMs=0;
     std::int64_t lastLossNs=0;
+    std::uint64_t unknownGaps=0;
 };
 
 namespace wav_detail {
@@ -265,7 +266,7 @@ public:
             error_.clear();head_=tail_=packets_=queuedBytes_=peakBytes_=0;catchupMs_=0;lastLossNs_=0;
             annotations_.clear(); annotationsOmitted_ = 0;
             lastControls_.clear(); controlUpdatesOmitted_ = 0;
-            acceptedFrames_ = 0; droppedFrames_ = 0;lossAccounted_=false;
+            acceptedFrames_ = 0; droppedFrames_ = 0;unknownGaps_=0;lossAccounted_=false;
             if (!std::isfinite(rate) || rate < 1000.0 || rate > 100.0e6
                 || (channels != 1 && channels != 2) || std::isinf(centerFrequency)
                 || (std::isfinite(centerFrequency)
@@ -370,7 +371,7 @@ public:
     RecordingProgress progress() const {
         std::lock_guard lock(mutex_);
         const auto bytes = bytesWritten();
-        return {bytes,droppedFrames_,static_cast<double>(bytes/frameBytes_)/inputRate_,queuedBytes_,peakBytes_,catchupMs_,lastLossNs_};
+        return {bytes,droppedFrames_,static_cast<double>(bytes/frameBytes_)/inputRate_,queuedBytes_,peakBytes_,catchupMs_,lastLossNs_,unknownGaps_};
     }
     std::string lastError() const { std::lock_guard lock(mutex_); return error_; }
 
@@ -428,6 +429,8 @@ private:
         tail_=(tail_+bytes)%capacity;
         queuedBytes_+=bytes;
         peakBytes_=std::max(peakBytes_,queuedBytes_);
+        // A discontinuity before the first recorded frame is outside this recording.
+        if (acceptedFrames_ && rf && rf->gap.unknown) ++unknownGaps_;
         acceptedFrames_+=frames;
         wake_.notify_one();return true;
     }
@@ -672,6 +675,9 @@ private:
     // Subtract integer epochs before converting, keeping nanosecond resolution
     // even for absolute timestamps near the int64 limits.
     bool clockBreak(const RfBlockState& previous, const RfBlockState& next, std::size_t frames) const {
+        // A reader of standard SigMF may ignore SDRX annotations. Open a
+        // new dataset with its own core:datetime after an untimed outage.
+        if (sigmf_ && next.gap.has(Gap::Clock) && next.gap.unknown && next.captureUtcNs) return true;
         if (previous.deviceTimeNs.has_value() != next.deviceTimeNs.has_value()) return true;
         if (!next.deviceTimeNs) return false;
         const auto a = *previous.deviceTimeNs, b = *next.deviceTimeNs;
@@ -827,7 +833,7 @@ private:
     RecordingOptions options_;
     std::filesystem::path rootPath_, currentPath_;
     std::uint64_t segmentIndex_ = 1, segmentBytes_ = 0, segmentStartFrame_ = 0;
-    std::uint64_t acceptedFrames_ = 0, droppedFrames_ = 0, annotationsOmitted_ = 0;
+    std::uint64_t acceptedFrames_ = 0, droppedFrames_ = 0, annotationsOmitted_ = 0, unknownGaps_=0;
     std::uint64_t controlUpdatesOmitted_ = 0;
     std::string startedUtc_;
     std::uint64_t dataBytes_ = 0;

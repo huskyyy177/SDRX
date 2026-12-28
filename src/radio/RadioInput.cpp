@@ -158,6 +158,8 @@ void RadioInput::receiveUdp(){
     QUdpSocket socket;QHostAddress addr;if(!addr.setAddress(QString::fromStdString(settings_.host)) || !socket.bind(addr,quint16(settings_.port)))fail(socket.errorString());
     socket.setSocketOption(QAbstractSocket::ReceiveBufferSizeSocketOption,4*1024*1024);
     QByteArray data(65536,0);std::vector<cf32> block;RemoteDecoder remote;
+    QElapsedTimer lastValid;
+    std::size_t previousSamples=0;
     while(!stop_){if(!socket.hasPendingDatagrams() && !socket.waitForReadyRead(30))continue;
         auto n=socket.readDatagram(data.data(),data.size());if(n<=0)continue;
         if(kind_==Input::Remote){remote.push({reinterpret_cast<const std::uint8_t*>(data.constData()),std::size_t(n)},[&](auto iq,double rate,double hz){
@@ -173,7 +175,29 @@ void RadioInput::receiveUdp(){
             losses_.restarts=remote.restarts;
             publishLocked(iq);
         });continue;}
-        if(n%8)continue;block.resize(n/8);bool valid=true;for(std::size_t i=0;i<block.size();++i){auto* p=data.constData()+8*i;float a=std::bit_cast<float>(qFromLittleEndian<quint32>(p)),b=std::bit_cast<float>(qFromLittleEndian<quint32>(p+4));if(!std::isfinite(a)||!std::isfinite(b)){valid=false;break;}block[i]={a,b};}if (valid) { std::lock_guard lock(mutex_); publishLocked(block); }
+        if (n%8) continue;
+        block.resize(n/8);
+        bool valid=true;
+        for (std::size_t i=0;i<block.size();++i) {
+            const auto* p=data.constData()+8*i;
+            const float a=std::bit_cast<float>(qFromLittleEndian<quint32>(p));
+            const float b=std::bit_cast<float>(qFromLittleEndian<quint32>(p+4));
+            if (!std::isfinite(a) || !std::isfinite(b)) {valid=false;break;}
+            block[i]={a,b};
+        }
+        if (!valid) continue;
+        std::lock_guard lock(mutex_);
+        // Raw CF32 datagrams carry neither timestamps nor sequence numbers.
+        // Re-anchor UTC after a long outage without inventing a sample count.
+        const auto timeout=std::max(2000.,3000.*std::max(previousSamples,block.size())/rate_.load());
+        if (ready_ && lastValid.isValid() && lastValid.elapsed()>timeout) {
+            SampleGap gap;
+            gap.add(Gap::Clock);
+            queue_.mark(gap);
+        }
+        lastValid.start();
+        previousSamples=block.size();
+        publishLocked(block);
     }
 }
 void RadioInput::receiveKiwi() {

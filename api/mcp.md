@@ -62,7 +62,7 @@ args = ["--mcp-connect", "rx1"]
 | 4 | `sdrx_discover` | `{"minSnr":12,"capture":true,"seconds":10,"cooldown":120,"limit":1}`。省略 `capture` 只做发现。 |
 | 5 | `sdrx_signals` | 读取 `survey.rounds`、`signals`、每项的 `analysis` 和 `cfarHits`。自动入队需要两轮独立样本。 |
 | 6 | `sdrx_missions` | 获取 `active.id` 或队列中的 ID。任务完成后等待 `finalizing` 为 0，再查 `sdrx_archive`。 |
-| 7 | `sdrx_report` | `{"id":"任务编号"}`。分别检查 `state`、`droppedSamples`、`analysis.decision`、`analysis.decode` 和持续 `decode`。 |
+| 7 | `sdrx_report` | `{"id":"任务编号"}`。分别检查 `state`、`droppedSamples`、`unknownGaps`、`lastIqAgeMs`、`analysis.decision`、`analysis.decode` 和持续 `decode`。 |
 | 8 | `sdrx_stop_discovery` | `{}`，停止后不会撤销已创建的任务。完成后可用 `sdrx_receive` 停收。 |
 
 只分析一个频点可调用 `sdrx_analyze`，例如 `{"hz":99950000,"width":8000}`，轮询 `sdrx_analysis` 直到 `result` 非空。`review` 表示仍需复核。`trial` 表示可尝试，`validated` 表示有单一候选通过协议帧检查。`analysis.decode` 对应短窗试解，`decode` 对应持续接收。候选评分和解码评分都不能当作概率。未取得协议帧时不要根据频段或调制强行宣称协议成立。
@@ -76,6 +76,9 @@ args = ["--mcp-connect", "rx1"]
 - `sdrx_record` 管理手动 IQ 或音频录制。`sdrx_trigger` 可按幅度、相位或瞬时频率触发，`sdrx_trigger_view` 检查采样标记，`sdrx_save_trigger` 保存 SigMF。`sdrx_dual` 要求已配置的相干参考通道。`sdrx_capture_state` 同时显示回溯、突发录制、并行信道和 SNR 日志状态。
 
 ### 任务、地图与过境
+
+- `sdrx_state.ready` 表示输入已就绪。要判断流是否停顿，请查看 `lastIqAgeMs`（负数表示没有可用的到达时间）和 `capture.iq.unknownGaps`。任务结束后查 `sdrx_report`，`incomplete` 的任务仍可能含有效报文。已知丢样为零不能排除未知长度的中断。
+- `observationsLog` 的 `time` 为分析完成时刻，`windowUtcMs` 为样本窗口起点。每轮 `inputSamples` 包含用于连续验帧的 `overlapSamples`。当 `indexExact` 为假时，不能用 `sourceIndex` 跨中断推算 UTC。详见[采集完整性](../docs/mission-center.md#核对采集完整性)。
 
 - `sdrx_mission_plan` 可传 `{"hz":144800000,"width":12500,"mode":"NFM","seconds":30,"decoder":"auto","name":"本地复测"}`。实际频率以本地频段表为准。省略开始时间表示立即开始。`decoder` 也可填 `none` 或本机可用解码器键。`targetId`、`targetLat`、`targetLon` 和 `altFt` 可保存原目标参考。
 - 用 `sdrx_events` 查实时事件或当前历史页。`sdrx_event_search` 支持按频段和小时数筛选，`sdrx_event_page` 翻页。把可见记录的 `eventKey` 和 `seconds` 传给 `sdrx_event_plan` 可复测同一频率，原始信号证据会进入报告。

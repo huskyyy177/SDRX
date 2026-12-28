@@ -33,6 +33,7 @@ QVariantMap surveyWindow(const IqHistory::Frozen& frozen,const QVariantMap& requ
     const double rate=capture.rate,center=capture.center;
     auto identify=[&](double hz,double width) {
         radio::SignalRequest channel{hz,width,contextFor(bands,hz),available,request.value("trials",true).toBool()};
+        channel.overlapSamples=request.value("overlapSamples").toUInt();
         if (request["type"]=="mission" && capture.first && capture.first->captureUtcNs)
             channel.windowUtcMs=qint64(*capture.first->captureUtcNs/1000000);
         auto result=radio::identifySignal(capture.iq,rate,center,channel);
@@ -188,8 +189,15 @@ void GeoService::surveyTick() {
         if (!surveyOptions_.isEmpty() || !manual_.isEmpty()) {manual_.clear();stopSurvey();}
         return;
     }
-    if (!inFlight_.isEmpty() || !c.receiveReady()) return;
     const auto now=QDateTime::currentMSecsSinceEpoch();
+    // A manual request has a short timeout even if a scheduled acquisition
+    // is waiting on an input outage. The mission stays armed until its end.
+    if (!manual_.isEmpty() && now-manual_.value("requested").toLongLong()>6000) {
+        manual_.clear();analysis_={{"error","insufficient-samples"}};
+        message(uiText("未能取得足够的连续 IQ"));emit analysisChanged();emit surveyChanged();
+        resetSurveyHistory();
+    }
+    if (!inFlight_.isEmpty() || !c.receiveReady()) return;
     QVariantMap request;
     const bool retry=active_.contains("retryAnalysis") && now>=active_.value("retryAnalysis").toLongLong();
     if (active_.contains("iq") && (!active_.contains("analysis") || (retry && manual_.isEmpty()))) {
@@ -210,19 +218,15 @@ void GeoService::surveyTick() {
     const bool mission=request["type"]=="mission";
     if (mission && elapsed<650 && elapsed*c.sampleRate()*.001<wanted) return;
     auto frozen=c.engine_->freezeHistory(limit,survey ? surveyCursor_ : mission ? missionCursor_ : 0);
-    if (frozen.count<4096 || (frozen.count<wanted &&
-        (survey ? frozen.count<std::min(16384.,.5*c.sampleRate()) : elapsed<1200))) {
-        if (!survey && elapsed>6000) {
-            if (request["type"]=="manual") {
-                manual_.clear();analysis_={{"error","insufficient-samples"}};message(uiText("未能取得足够的连续 IQ"));emit analysisChanged();emit surveyChanged();
-            } else {
-                active_.remove("retryAnalysis");
-                if (!active_.contains("analysis")) active_["analysis"]=QVariantMap{{"error","insufficient-samples"}};
-            }
-            resetSurveyHistory();
-        }
-        return;
+    // A retry may overlap an earlier window to catch a split packet, but
+    // wall time alone cannot create new evidence or consume the retry budget.
+    if (mission && frozen.cursor<=lastObservationCursor_) return;
+    if (mission) {
+        const auto fresh=std::min<std::uint64_t>(frozen.count,frozen.cursor-lastObservationCursor_);
+        request["overlapSamples"]=qulonglong(frozen.count-fresh);
     }
+    if (frozen.count<4096 || (frozen.count<wanted &&
+        (survey ? frozen.count<std::min(16384.,.5*c.sampleRate()) : elapsed<1200))) return;
     if (request["type"]=="manual") manual_.clear();
     if (survey) nextSurvey_=now+1500;
     std::vector<SurveyPeak> events;
@@ -265,6 +269,7 @@ void GeoService::surveyFinished() {
             updateDiscovery(result["rows"].toList());
         }
     } else if (current && job["type"]=="mission" && automated() && active_["id"]==job["id"]) {
+        lastObservationCursor_=job["cursor"].toULongLong();
         active_.remove("retryAnalysis");
         archiveSnapshot(result.take("trialEvents").toList());
         const auto omitted=result.value("decode").toMap().value("omittedEvents").toULongLong();
@@ -272,7 +277,8 @@ void GeoService::surveyFinished() {
         const auto now=QDateTime::currentMSecsSinceEpoch();
         auto observations=active_.value("observationsLog").toList();
         QVariantMap evidence{{"time",now}};
-        for (auto k:{"modulation","classificationScore","decoder","decision","error","windowUtcMs","symbolRate","attempts"})
+        for (auto k:{"modulation","classificationScore","decoder","decision","error","windowUtcMs","utcEstimated",
+                    "sourceIndex","indexExact","inputSamples","overlapSamples","symbolRate","attempts"})
             if (result.contains(k)) evidence[k]=result[k];
         observations<<evidence;
         active_["observationsLog"]=observations;
