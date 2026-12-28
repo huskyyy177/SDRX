@@ -106,6 +106,7 @@ public:
     GrantBatch grantsAfter(std::uint64_t cursor) const { std::lock_guard lock(mutex_);return grants_.after(cursor); }
     bool renderSpeech(std::vector<float>& stereo); // DSP worker
     void followDoppler(bool enabled) { doppler_=enabled; }
+    bool tracksStep(double before,double after,double bandwidth) const;
     void setChirp(ChirpSettings settings) { chirp_=settings; } // before mounting
     void setSurfaceReference(double lat,double lon) { surfaceReference_={{lat,lon}}; }
     void configureTrunk(StreamMode mode,TrunkOptions options) { trunkMode_=mode; trunk_=std::move(options); } // before mounting
@@ -148,7 +149,7 @@ private:
     void updateSpeechStats();
     std::deque<Bytes> rows_;
     std::deque<std::int64_t> aptRowTimes_;
-    std::vector<float> pixels_;
+    std::vector<float> halfPixels_;
     bool aptLocked_ = false, fileClosed_ = false;
     cf32 previous_{};
     std::complex<double> carrier_{1,0}, rotation_{1,0}, envelope_{};

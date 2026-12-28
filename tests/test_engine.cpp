@@ -212,6 +212,41 @@ TEST_CASE("A blocked demodulator discards old LO data and resets exactly at mark
     cf32 first[2]; REQUIRE(wav.read(first,2)==2);
     CHECK(first[1].imag()<-.09f);
 }
+TEST_CASE("Doppler tracking preserves the IF already being read and fences a station change","[engine][mission][doppler]") {
+    auto source=std::make_unique<GatedSource>(125000);
+    auto* gate=source.get();
+    DemodParams p;
+    p.mode=DemodMode::Raw; p.bandwidthHz=40000; p.offsetHz=10000; p.tunedHz=100010000;
+    auto image=std::make_shared<radio::NativeChannel>(radio::RxKind::Apt);
+    image->followDoppler(true);
+    ReceiverEngine engine(std::move(source),{},p,nullptr);
+    REQUIRE(engine.setNativeChannel(0,image));
+    REQUIRE(engine.start(false));
+    gate->release(1);
+    REQUIRE(waitUntil([&]{return gate->readsEntered>=2 && image->reading().samples==2500;}));
+
+    // Read 2 has already started at the old frequency. Apply the correction
+    // on read 3, keeping the data and sample clock of both blocks.
+    const auto original=p.tunedHz;
+    p.tunedHz-=64; p.offsetHz-=64;
+    engine.setDemodParams(p);
+    gate->release(2);
+    REQUIRE(waitUntil([&]{return gate->readsEntered>=3 && image->reading().samples==5000;}));
+    CHECK(image->reading().frequency==original);
+    gate->release(3);
+    REQUIRE(waitUntil([&]{return gate->readsEntered>=4 && image->reading().samples==7500;}));
+    CHECK(image->reading().frequency==p.tunedHz);
+    CHECK(engine.stats().staleIq==0);
+    CHECK(engine.stats().dspResets==0);
+
+    p.tunedHz-=25000; p.offsetHz-=25000;
+    engine.setDemodParams(p);
+    gate->release(5);
+    REQUIRE(waitUntil([&]{return image->reading().frequency==p.tunedHz && image->reading().samples==2500;}));
+    CHECK(engine.stats().staleIq==2500);
+    CHECK(engine.stats().dspResets==1);
+    engine.stop();
+}
 TEST_CASE("Changing B under backlog cannot close or truncate an independent file receiver on A","[engine][gaps]") {
     EngineTemp tmp;
     auto source=std::make_unique<GatedSource>(48000);

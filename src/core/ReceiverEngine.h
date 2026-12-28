@@ -255,6 +255,9 @@ private:
         // Pair its parameters with the minimum admissible source version.
         std::mutex control;
         std::uint64_t acceptFrom=0, moduleFrom=0;
+        // In-flight reads retain the offset in effect when each read began.
+        struct DopplerStep { std::uint64_t version; double priorOffset; };
+        std::deque<DopplerStep> dopplerSteps;
         // Audio processing edits split measurement windows without resetting RF.
         unsigned audioRevision = 0; // Protected by control
         std::atomic<unsigned> revision{1}, published{0};
@@ -264,6 +267,7 @@ private:
         std::vector<float> bus;
         MixCarry pending;
     };
+    void publishTuning(Channel& channel,const DemodParams& before,const DemodParams& after);
     using Channels = std::array<std::shared_ptr<Channel>, kMaxVfos>;
     Channels channels_; // A and the legacy B slot live for the engine's lifetime.
     mutable std::mutex channelsMutex_;

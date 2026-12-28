@@ -20,6 +20,9 @@ namespace sdrx {
 namespace {
 enum Op : unsigned { Hello, Audio, Channel, ResetAll, ResetAudio, ResetChannel, Quit, Dsp, VstHello, VstAudio, VstReset };
 constexpr unsigned capacity = 8192;
+bool finiteSamples(std::span<const float> output) {
+    return std::all_of(output.begin(),output.end(),[](float value){return std::isfinite(value);});
+}
 struct Packet {
     uint32_t op, frames, channel, caps, count;
     int32_t result;
@@ -64,10 +67,8 @@ struct PluginWorker::State : Handles {
     std::vector<float> scratch;
     // A downstream processor can see only a complete, finite reply.
     bool validate(std::span<const float> output) {
-        for (auto v:output) if (!std::isfinite(v)) {
-            ++faults;++bypassed;failed=true;TerminateProcess(process,2);return false;
-        }
-        return true;
+        if (finiteSamples(output)) return true;
+        ++faults;++bypassed;failed=true;TerminateProcess(process,2);return false;
     }
     void mix(float* dst,const float* src,std::size_t frames,unsigned channels,bool silence=false) {
         for (std::size_t i=0;i<frames;++i) {
@@ -382,7 +383,16 @@ int PluginWorker::serve(const QString& directory, const QString& mapping, const 
         case Quit: SetEvent(ipc.reply); return 0;
         default: return 2;
         }
+        // A late reply is deliberately discarded by the host. Detect bad
+        // samples here as well, so a timeout cannot revive a faulty worker.
         if (plugins.faulted()) b.result=-1;
+        if (b.result>=0) {
+            std::span<const float> output;
+            if (b.op==Audio) output={b.samples,b.frames};
+            else if (b.op==VstAudio || (b.op==Dsp && !b.wantMono)) output={b.samples,2*b.frames};
+            else if (b.op==Dsp && b.result) output={b.mono,b.frames};
+            if (!finiteSamples(output)) b.result=-1;
+        }
         } catch (...) {b.result=-1;}
         const bool failed=b.result<0;
         if (!SetEvent(ipc.reply) || failed) return 2;

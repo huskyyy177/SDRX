@@ -936,7 +936,9 @@ QJsonObject receiveMissionFixture(const QString& directory,bool image,bool delay
         const auto p=radio::satellitePosition(tle,0,0,hz,utc,false);
         require(p.contains("lat"),"Generated orbit unavailable");
         QSettings settings(dir.filePath("geo.ini"),QSettings::IniFormat);
-        settings.setValue("jobs",QVariantList{QVariantMap{{"start",t+100},{"end",t+6500},{"mode","NFM"},
+        // Include receiver startup, automatic classification and several
+        // tracked frequency updates even on a software-rendered CI desktop.
+        settings.setValue("jobs",QVariantList{QVariantMap{{"start",t+100},{"end",t+9500},{"mode","NFM"},
             {"source","rtl_tcp"},{"lat",p["lat"]},{"lon",p["lon"]},{"hz",hz},{"kind","sat"},{"decoder","auto"},
             {"tle",tle},{"audio",false},{"name","Synthetic APT"}}});
         settings.sync();
@@ -957,8 +959,16 @@ QJsonObject receiveMissionFixture(const QString& directory,bool image,bool delay
     if (image) {
         const auto layers=job["registered"].toList();
         const QImage scan(job["image"].toString());
+        QVariantMap diagnostics{{"notified",notified},{"width",scan.width()},{"height",scan.height()},
+                                {"layers",layers.size()},{"decode",evidence}};
+        for (auto key:{"recordedSeconds","startDelayMs","decoderStartedUtc","firstLineUtc","decoderStatus",
+                      "minDopplerHz","maxDopplerHz","imageError","registrationError"})
+            if (job.contains(key)) diagnostics[key]=job[key];
         require(notified && scan.width()==2080 && scan.height()>=3 && layers.size()==2 &&
-                !evidence["validated"].toBool() && evidence["state"]=="image-lines","Missing APT image or registration"+detail);
+                job["minDopplerHz"].toDouble()<job["maxDopplerHz"].toDouble() &&
+                !evidence["validated"].toBool() && evidence["state"]=="image-lines",
+                "Missing APT image, tracking or registration · "+
+                QString::fromUtf8(QJsonDocument::fromVariant(diagnostics).toJson(QJsonDocument::Compact))+detail);
         int channel=0;
         for (const auto& layer:layers) {
             QXmlStreamReader xml(readBytes(layer.toString()));

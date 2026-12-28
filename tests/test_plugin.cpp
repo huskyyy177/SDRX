@@ -89,7 +89,7 @@ TEST_CASE("Isolated effects bypass stalls and crashes without damaging a second 
     const std::filesystem::path dir(temp.path().toStdWString());
     std::filesystem::copy_file(SDRX_TEST_SLOW_PLUGIN,dir/"a_slow.dll");
     std::filesystem::copy_file(SDRX_TEST_GAIN_PLUGIN,dir/"b_healthy.dll");
-    for (int command:{3,20,150,800,-1,-2,-3}) {
+    for (int command:{3,20,150,800,-1,-2,-3,-4}) {
         CAPTURE(command);
         PluginManager manager;
         REQUIRE(manager.scanIsolated(dir)==2);
@@ -105,7 +105,7 @@ TEST_CASE("Isolated effects bypass stalls and crashes without damaging a second 
         CHECK(data.back()==.5f);
         auto status=manager.health().front();
         REQUIRE(status.bypassed>0);
-        if (command>0) {
+        if (command>0 || command==-4) {
             CHECK(status.timeouts==1);
             CHECK(status.peakMs>0);
         }
@@ -119,7 +119,8 @@ TEST_CASE("Isolated effects bypass stalls and crashes without damaging a second 
             REQUIRE(manager.processAudio(data.data(),data.size()));
             CHECK(data.front()==.5f);CHECK(data[120]>.125f);CHECK(data[120]<.5f);CHECK(data.back()==.125f);
         } else {
-            // Process shutdown can finish after the 1 ms audio deadline.
+            // Shutdown and the delayed non-finite reply can both finish
+            // after the 1 ms audio deadline, without another audio call.
             const auto deadline=std::chrono::steady_clock::now()+500ms;
             while (manager.health().front().alive && std::chrono::steady_clock::now()<deadline)
                 std::this_thread::sleep_for(1ms);

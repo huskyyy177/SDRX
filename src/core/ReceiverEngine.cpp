@@ -220,6 +220,23 @@ void ReceiverEngine::stop() {
 void ReceiverEngine::setFrameCallback(FrameCallback callback) {
     std::lock_guard lock(callbackMutex_); frameCallback_ = std::move(callback);
 }
+void ReceiverEngine::publishTuning(Channel& c,const DemodParams& before,const DemodParams& after) {
+    // Caller holds control. A small in-band Doppler correction can use the
+    // phase-continuous NCO. Dropping an in-flight read here would mark a DSP
+    // gap and clear the decoder's accumulated image on every tracking tick.
+    const auto version=++dspVersion_;
+    const auto module=c.native.load();
+    if (module && before.mode==after.mode && before.pluginMode==after.pluginMode &&
+        before.bandwidthHz==after.bandwidthHz && c.dopplerSteps.size()<dspPages &&
+        std::abs((before.tunedHz-before.offsetHz)-(after.tunedHz-after.offsetHz))<.01 &&
+        module->tracksStep(before.tunedHz,after.tunedHz,after.bandwidthHz)) {
+        c.dopplerSteps.push_back({version,before.offsetHz});
+        return;
+    }
+    c.dopplerSteps.clear();
+    ++c.revision;
+    c.acceptFrom=version;
+}
 void ReceiverEngine::setDemodParams(const DemodParams& params) {
     auto& primary=*channels_[0];
     std::unique_lock control(primary.control);
@@ -230,7 +247,7 @@ void ReceiverEngine::setDemodParams(const DemodParams& params) {
     primary.demod.setParams(params);
     if (previous.offsetHz!=params.offsetHz || previous.mode!=params.mode || previous.tunedHz!=params.tunedHz ||
         previous.bandwidthHz!=params.bandwidthHz || previous.pluginMode!=params.pluginMode) {
-        ++primary.revision; primary.acceptFrom=++dspVersion_;
+        publishTuning(primary,previous,params);
     }
     control.unlock();
     const auto annotate = [&](const char* name, const std::string& value) {
@@ -310,7 +327,7 @@ bool ReceiverEngine::setChannelParams(int id, const DemodParams& params, double 
     const std::string key = std::string("vfo_") + char('a' + id);
     if (before.mode != adjusted.mode || before.bandwidthHz != adjusted.bandwidthHz
         || before.offsetHz != adjusted.offsetHz || before.tunedHz != adjusted.tunedHz) {
-        ++c->revision; c->acceptFrom=++dspVersion_;
+        publishTuning(*c,before,adjusted);
         audioRecorder_.annotate(key + ".parameters", std::string(demodModeName(adjusted.mode)) + ",offset_hz="
             + std::to_string(adjusted.offsetHz) + ",bandwidth_hz=" + std::to_string(adjusted.bandwidthHz));
     }
@@ -1031,6 +1048,9 @@ void ReceiverEngine::dspLoop(std::stop_token stop) {
                     revisions[id]=c->revision;
                     audioRevisions[id]=c->audioRevision;
                     requests[id]=c->demod.params();
+                    auto& steps=c->dopplerSteps;
+                    while (!steps.empty() && tag.version>=steps.front().version) steps.pop_front();
+                    if (!steps.empty()) requests[id].offsetHz=steps.front().priorOffset;
                     if (tag.version>=c->moduleFrom) modules[id]=c->native.load();
                 }
                 auto& p=requests[id];

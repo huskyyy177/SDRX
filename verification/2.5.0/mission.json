@@ -12,8 +12,8 @@
     "live coverage or reception performance"
   ],
   "signal_analysis": {
-    "cases": 15,
-    "assertions": 137,
+    "cases": 16,
+    "assertions": 143,
     "groups": [
       {
         "group": "unit",
@@ -61,7 +61,25 @@
           "A noisy Mode S waveform provides timing evidence even before a valid frame",
           "Noise and lone impulses on a known RF marker do not select an aircraft decoder"
         ]
+      },
+      {
+        "group": "aptclock",
+        "passed": true,
+        "assertions": 6,
+        "cases": 1,
+        "checks": [
+          "APT rejects an isolated sync and recovers line UTC from a fractional pixel start"
+        ]
       }
+    ]
+  },
+  "receiver_regression": {
+    "passed": true,
+    "cases": 2,
+    "assertions": 100,
+    "checks": [
+      "Doppler tracking preserves the IF already being read and fences a station change",
+      "Isolated effects bypass stalls and crashes without damaging a second processor"
     ]
   },
   "desktop": [
@@ -134,14 +152,16 @@
         "source": "rtl_tcp",
         "kind": "sat",
         "sampleRate": 250000,
-        "recordedSeconds": 6.18,
+        "recordedSeconds": 9.18,
         "mounted": "apt",
-        "frames": 8,
+        "frames": 15,
+        "minDopplerHz": -445.89,
+        "maxDopplerHz": -16.91,
         "packets": 0,
         "droppedSamples": 0,
         "writerDrops": 0,
         "sourceOverflows": 0,
-        "lines": 8,
+        "lines": 15,
         "segments": 1,
         "audio_segments": 0,
         "decode_state": "image-lines",

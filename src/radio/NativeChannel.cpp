@@ -1,5 +1,6 @@
 #include "radio/NativeChannel.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <chrono>
 
@@ -47,7 +48,7 @@ void NativeChannel::resetFormat() {
     sampleCount_=expiredSpeechFrames_=0;firstClock_={};finished_=failed_=false;
     droneBurstCount_=0; droneBursts_.reset(); stream_.reset(); acars_.reset(); clock_.reset(); psk31_.reset(); ils_.reset(); weatherFax_.reset();
     previous_={}; carrier_={1,0}; envelope_={}; pixelPhase_=pixelEnergy_=0; pixelCount_=0;
-    pixels_.clear(); aptLocked_=false;
+    halfPixels_.clear(); aptLocked_=false;
     if (observatory_) { cleanup.retire(observatory_); fileClosed_=true; }
     if (video_ || terrestrial_) {video_.reset(); cleanup.retire(terrestrial_); fileClosed_=true;}
     if (recorder_) { cleanup.retire(recorder_); fileClosed_=true; }
@@ -141,10 +142,14 @@ void NativeChannel::record(Message message) {
         }
     }
 }
+bool NativeChannel::tracksStep(double before,double after,double bandwidth) const {
+    return doppler_.load(std::memory_order_relaxed) && std::abs(after-before)<=.25*bandwidth;
+}
 void NativeChannel::feed(std::span<const cf32> iq, double rate, double frequency, double bandwidth,const RfBlockState& clock) {
     if (iq.empty() || fileClosed_ || finished_) return;
     // Keep the decoder's channel plan, slot and home frequency through its own rigctl retunes.
-    if (((kind==RxKind::Trunk && stream_) || doppler_.load(std::memory_order_relaxed)) && rate==rate_ && width_==bandwidth && frequency_!=frequency) {
+    if (frequency_!=frequency && rate==rate_ && width_==bandwidth &&
+        ((kind==RxKind::Trunk && stream_) || tracksStep(frequency_,frequency,bandwidth))) {
         frequency_=frequency;
         std::lock_guard lock(mutex_);
         reading_.frequency=frequency;
@@ -382,33 +387,57 @@ bool NativeChannel::renderSpeech(std::vector<float>& stereo) {
     return true;
 }
 void NativeChannel::apt(std::span<const cf32> iq) {
+    // An arbitrary IF block can begin halfway through a pixel. Keep two
+    // envelope samples per pixel so both clock phases can be searched.
+    constexpr int width=2080, line=2*width, guard=16;
+    constexpr double tickRate=2.*4160, threshold=.72;
     double alpha=-std::expm1(-kTwoPi*1700/rate_);
     for (auto s : iq) {
         auto differential=s*std::conj(previous_); previous_=s;
         envelope_+=alpha*(carrier_*double(std::arg(differential))-envelope_);
         carrier_*=rotation_; pixelEnergy_+=std::abs(envelope_); ++pixelCount_;
-        if ((pixelPhase_+=4160/rate_)<1) continue;
-        pixelPhase_-=1; pixels_.push_back(float(pixelEnergy_/pixelCount_)); pixelEnergy_=0; pixelCount_=0;
+        if ((pixelPhase_+=tickRate/rate_)<1) continue;
+        pixelPhase_-=1; halfPixels_.push_back(float(pixelEnergy_/pixelCount_)); pixelEnergy_=0; pixelCount_=0;
     }
-    // Find the seven four-word sync-A cycles, then follow the 0.5 s line clock.
+    const auto pixel=[&](int at) {return .5f*(halfPixels_[at]+halfPixels_[at+1]);};
+    // Seven four-word sync-A cycles after four leading pixels. Require a
+    // second marker half a second later before trusting a new line clock.
+    constexpr int syncTicks=2*(4+28), drift=2;
+    const auto correlation=[&](int start) {
+        double sum=0,var=0,cross=0;
+        for (int i=0;i<28;++i) {
+            const double x=pixel(start+2*(4+i));
+            sum+=x; var+=x*x; cross+=(i%4<2 ? 1:-1)*x;
+        }
+        return cross/std::sqrt(std::max(1e-14,28*var-sum*sum));
+    };
     const auto stamp=advanceRf(firstClock_,sampleCount_,rate_).captureUtcNs;
-    while (pixels_.size()>=4160) {
+    while (halfPixels_.size()>=std::size_t(aptLocked_ ? line+2*guard : 2*line+syncTicks+drift)) {
         int best=0; double score=0;
-        int stop=aptLocked_ ? 17 : 2080;
+        const int stop=aptLocked_ ? 2*guard+1 : line;
         for (int start=0;start<stop;++start) {
-            double sum=0,var=0,cross=0;
-            for (int i=0;i<28;++i) { double x=pixels_[start+4+i]; sum+=x; var+=x*x; cross+=((i%4)<2 ? 1:-1)*x; }
-            double corr=cross/std::sqrt(std::max(1e-14,28*var-sum*sum));
+            double corr=correlation(start);
+            if (!aptLocked_ && corr>=threshold) {
+                double next=0;
+                for (int d=-drift;d<=drift;++d) next=std::max(next,correlation(start+line+d));
+                corr=std::min(corr,next);
+            }
             if (corr>score) { score=corr; best=start; }
         }
-        if (score<.72) { aptLocked_=false; pixels_.erase(pixels_.begin(),pixels_.begin()+stop); continue; }
+        if (score<threshold) {
+            aptLocked_=false;
+            halfPixels_.erase(halfPixels_.begin(),halfPixels_.begin()+stop);
+            continue;
+        }
         const bool reacquired = !aptLocked_;
         aptLocked_=true;
-        auto first=pixels_.begin()+best; std::vector<float> sorted(first,first+2080);
-        std::sort(sorted.begin(),sorted.end()); float lo=sorted[20], hi=std::max(lo+1e-8f,sorted[2058]);
-        Bytes row(2080);
-        for (unsigned i=0;i<2080;++i) row[i]=std::uint8_t(std::clamp((first[i]-lo)/(hi-lo),0.f,1.f)*255);
-        const auto rowCenterMs=stamp ? *stamp/1000000-std::llround((double(pixels_.size())+pixelPhase_-best-1040)*1000/4160.) : 0;
+        std::array<float,width> sorted;
+        for (int i=0;i<width;++i) sorted[i]=pixel(best+2*i);
+        std::sort(sorted.begin(),sorted.end());
+        const float lo=sorted[20], hi=std::max(lo+1e-8f,sorted[2058]);
+        Bytes row(width);
+        for (int i=0;i<width;++i) row[i]=std::uint8_t(std::clamp((pixel(best+2*i)-lo)/(hi-lo),0.f,1.f)*255);
+        const auto rowCenterMs=stamp ? *stamp/1000000-std::llround((double(halfPixels_.size())+pixelPhase_-best-line/2)*1000/tickRate) : 0;
         {
             std::lock_guard lock(mutex_);
             if (reacquired) { rows_.clear(); aptRowTimes_.clear(); }
@@ -416,7 +445,7 @@ void NativeChannel::apt(std::span<const cf32> iq) {
             if (rows_.size()==4096) { rows_.pop_front(); aptRowTimes_.pop_front(); }
             rows_.push_back(std::move(row)); aptRowTimes_.push_back(rowCenterMs); ++reading_.frames;
         }
-        pixels_.erase(pixels_.begin(),first+2072);
+        halfPixels_.erase(halfPixels_.begin(),halfPixels_.begin()+best+line-guard);
     }
 }
 } // namespace sdrx::radio

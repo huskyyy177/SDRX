@@ -19,6 +19,11 @@ void process(void*,float* data,uint32_t count) {
     if (command==-1) std::_Exit(42);
     if (command==-2) throw std::runtime_error("test exception");
     if (command==-3) {data[0]=std::numeric_limits<float>::infinity();return;}
+    if (command==-4) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+        data[count-1]=std::numeric_limits<float>::quiet_NaN();
+        return;
+    }
     if (command>1) std::this_thread::sleep_for(std::chrono::milliseconds(command));
     for (uint32_t i=0;i<count;++i) data[i]*=.25f;
 }

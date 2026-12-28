@@ -5,6 +5,7 @@
 #include <QtEndian>
 #include <cstdlib>
 #include "radio/SignalAnalysis.h"
+#include "radio/NativeChannel.h"
 #include "radio/Transmit.h"
 #include "dsp/Constellation.h"
 #include <catch2/catch_test_macros.hpp>
@@ -71,6 +72,39 @@ TEST_CASE("A short snapshot carries its true sample clock and stops at a gap","[
     CHECK(capture.first->captureUtcNs==2375000000);
     CHECK(capture.first->deviceTimeNs==1382000000);
     CHECK(capture.first->revision==44);
+}
+
+TEST_CASE("APT rejects an isolated sync and recovers line UTC from a fractional pixel start","[mission][aptclock]") {
+    constexpr int fs=125000, skip=15638;
+    constexpr std::int64_t originMs=1770000000000;
+    RfBlockState clock;
+    clock.captureUtcNs=originMs*1000000;
+    NativeChannel receiver(RxKind::Apt);
+    receiver.followDoppler(true);
+    std::vector<cf32> iq(3179);
+    double phase=0;
+    for (int pos=0;pos<fs*3+fs/4;) {
+        const int count=std::min(int(iq.size()),fs*3+fs/4-pos);
+        for (int i=0;i<count;++i) {
+            const int sample=pos+i+skip;
+            const int column=int(sample*4160LL/fs%2080);
+            const bool sync=column>=4 && column<32 && sample/(fs/2)!=2;
+            const double level=sync ? (column%4<2 ? 1. : .03) : .22+.58*(column%1040)/1040.;
+            phase+=kTwoPi*(170+13000*level*std::sin(kTwoPi*2400*sample/fs))/fs;
+            iq[i]=cf32(std::polar(.8,phase));
+        }
+        receiver.feed(std::span(iq).first(count),fs,137100000.-38*(pos/fs),40000,advanceRf(clock,pos,fs));
+        pos+=count;
+        if (pos>=fs*6/5 && pos-count<fs*6/5) CHECK(receiver.reading().frames==0);
+    }
+    int rows=0,width=0;
+    std::int64_t first=0;
+    const auto scan=receiver.image(rows,&width,&first);
+    REQUIRE(rows==3);
+    CHECK(width==2080);
+    CHECK(scan.size()==3*2080);
+    CHECK(std::abs(first-originMs-1625)<=2);
+    CHECK(receiver.reading().frames==3);
 }
 
 TEST_CASE("Blind classification recovers clock, frequency and bit evidence before assigning a protocol","[mission][clock]") {
