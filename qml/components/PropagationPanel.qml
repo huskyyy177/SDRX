@@ -7,6 +7,9 @@ ScrollView {
     id:root;clip:true;contentWidth:availableWidth
     property double siteLat:0
     property double siteLon:0
+    readonly property bool siteValid: Number.isFinite(siteLat) && Number.isFinite(siteLon)
+    onSiteLatChanged: result=({})
+    onSiteLonChanged: result=({})
     property var target:null
     property var result:({})
     signal showPath()
@@ -16,7 +19,7 @@ ScrollView {
         width:root.availableWidth;spacing:22
         ColumnLayout {
             Layout.preferredWidth:root.width*.48;Layout.alignment:Qt.AlignTop;spacing:10
-            Caption {text:qsTranslate("SDRX", "传播路径  ·  发射端 → 观测站 ")+root.siteLat.toFixed(4)+"°, "+root.siteLon.toFixed(4)+"°";font.bold:true}
+            Caption {text:qsTranslate("SDRX", "传播路径  ·  发射端 → 观测站 ")+(root.siteValid?root.siteLat.toFixed(4)+"°, "+root.siteLon.toFixed(4)+"°":"—");font.bold:true}
             RowLayout {
                 InputField {id:latitude;Layout.fillWidth:true;placeholderText:qsTranslate("SDRX", "发射台纬度 °")}
                 InputField {id:longitude;Layout.fillWidth:true;placeholderText:qsTranslate("SDRX", "经度 °")}
@@ -45,7 +48,7 @@ ScrollView {
                 InputField {id:gain;text:"0";Layout.preferredWidth:82}
             }
             RowLayout {
-                FlatButton {label:qsTranslate("SDRX", "计算路径");enabled:!!latitude.text.trim() && !!longitude.text.trim()
+                FlatButton {label:qsTranslate("SDRX", "计算路径");enabled:root.siteValid && !!latitude.text.trim() && !!longitude.text.trim()
                     onClicked:root.result=app.geo.link(Number(latitude.text),Number(longitude.text),root.siteLat,root.siteLon,Number(freq.text),Number(tx.text),Number(rx.text),Number(layer.text),Number(critical.text),profile.text)}
                 FlatButton {label:qsTranslate("SDRX", "在地图显示");enabled:!!root.result.path;onClicked:root.showPath()}
                 FlatButton {label:qsTranslate("SDRX", "清除路径");onClicked:root.result=({})}
@@ -66,7 +69,7 @@ ScrollView {
             Caption {text:qsTranslate("SDRX", "采用球形地球、自由空间损耗、主障碍物单刀刃绕射和单跳正割近似。虚高和临界频率为手工输入。未校准的 dBFS 不能直接与 dBm 比较。");color:Theme.textMuted}
             Caption {text:qsTranslate("SDRX", "场强采样  ·  ")+app.formatFrequency(app.activeFrequency)+"   "+app.signalDbfs.toFixed(1)+" dBFS";font.bold:true}
             RowLayout {
-                FlatButton {label:qsTranslate("SDRX", "记录观测站场强");enabled:app.receiveReady && !app.playbackDuration;onClicked:{app.geo.measure(root.siteLat,root.siteLon);root.sampled()}}
+                FlatButton {label:qsTranslate("SDRX", "记录观测站场强");enabled:root.siteValid && app.receiveReady && !app.playbackDuration;onClicked:{app.geo.measure(root.siteLat,root.siteLon);root.sampled()}}
                 FlatButton {label:qsTranslate("SDRX", "显示采样分布");onClicked:{root.sampled();root.showPath()}}
             }
         }

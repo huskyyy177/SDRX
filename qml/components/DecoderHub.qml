@@ -20,10 +20,10 @@ ColumnLayout {
         refresh()
         events.positionViewAtBeginning()
     }
-    property var site:({})
+    property var site:null
     function mount(parallel) {
         const key=modulePick.model[modulePick.currentIndex].key
-        const reference=key==="adsb" && referenceSite.checked?site:{}
+        const reference=key==="adsb" && referenceSite.checked && site?site:{}
         app.mountReceiver(key,parallel,45.45,170,false,reference)
     }
     property var rows:[]
@@ -53,7 +53,7 @@ ColumnLayout {
         Layout.fillWidth:true
         visible: !root.filtered
         SelectField {id:modulePick;Layout.fillWidth:true;model:app.rxModules;textRole:"label"}
-        CheckBox {id:referenceSite;text:qsTranslate("SDRX", "站址解地面位");visible:modulePick.currentIndex>=0 && modulePick.model[modulePick.currentIndex].key==="adsb"}
+        CheckBox {id:referenceSite;text:qsTranslate("SDRX", "站址解地面位");enabled:!!root.site;visible:modulePick.currentIndex>=0 && modulePick.model[modulePick.currentIndex].key==="adsb"}
         FlatButton {label:qsTranslate("SDRX", "挂载当前 VFO");enabled:!app.geo.automated;onClicked:root.mount(false)}
         FlatButton {label:qsTranslate("SDRX", "新建信道");enabled:!app.geo.automated;onClicked:root.mount(true)}
         SelectField {id:format;model:["CSV","JSON","GeoJSON"];Layout.preferredWidth:125*Theme.uiScale}

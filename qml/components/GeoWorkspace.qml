@@ -30,6 +30,11 @@ Rectangle {
     }
     readonly property bool playback:app.playbackDuration>0
     readonly property bool recorded:archiveTime>0 || playback
+    // Empty text converts to zero in JS. Only make an observer from two
+    // explicit, valid coordinates, including when viewing recorded targets.
+    readonly property bool siteValid: !!lat.text.trim() && !!lon.text.trim() &&
+                                      Math.abs(Number(lat.text))<=90 && Math.abs(Number(lon.text))<=180
+    readonly property var siteFix: siteValid ? ({lat:Number(lat.text),lon:Number(lon.text)}) : null
     readonly property var selected:stationChart.selected
     signal dockRequested()
     signal closeRequested()
@@ -66,7 +71,7 @@ Rectangle {
         Qt.callLater(()=>{ if(row.lat!==undefined) stationChart.focusFix(row) })
     }
     function predict(days) {
-        if(app.geo.computing || !lat.text.trim() || !lon.text.trim()) return
+        if(app.geo.computing || !siteValid) return
         resetForecast()
         requestedOrbit=JSON.stringify([tle.text,lat.text,lon.text,downlink.text])
         requestedForecast=app.geo.predict(tle.text,Number(lat.text),Number(lon.text),Number(downlink.text),days)
@@ -203,14 +208,16 @@ Rectangle {
                         skyObjects:root.skyObjects
                         markers: {
                             if (!root.visible && !docked && !rotor.following) return []
-                            const site={uid:"observer",kind:"site",id:qsTranslate("SDRX","观测站"),lat:Number(lat.text),lon:Number(lon.text)}
-                            if(root.archiveTime) return Array.from(root.frozen).concat(Array.from(root.localObjects),[site])
-                            if(root.playback && !root.exampleOrbit.name) return Array.from(app.geo.history).concat(Array.from(root.localObjects),[site])
-                            const result=Array.from(root.localObjects).concat(Array.from(root.strength),root.showNearby?Array.from(app.nearby.geoMarkers):[])
+                            const local=Array.from(root.localObjects)
+                            if (root.siteValid)
+                                local.push({uid:"observer",kind:"site",id:qsTranslate("SDRX","观测站"),lat:root.siteFix.lat,lon:root.siteFix.lon})
+                            for (const [index,p] of (root.tdoaResult.fixes || []).entries())
+                                local.push({uid:"tdoa/"+index,kind:"tdoa",id:"TDOA "+(index+1),hz:root.tdoaResult.hz,lon:p.lon,lat:p.lat,source:qsTranslate("SDRX","时差交点")})
+                            if(root.archiveTime) return Array.from(root.frozen).concat(local)
+                            if(root.playback && !root.exampleOrbit.name) return Array.from(app.geo.history).concat(local)
+                            const result=local.concat(Array.from(root.strength),root.showNearby?Array.from(app.nearby.geoMarkers):[])
                             for (const channel of app.radioChannels)
                                 for (const target of channel.targets) result.push(target)
-                            for (const [index,p] of (root.tdoaResult.fixes || []).entries())
-                                result.push({uid:"tdoa/"+index,kind:"tdoa",id:"TDOA "+(index+1),hz:root.tdoaResult.hz,lon:p.lon,lat:p.lat,source:qsTranslate("SDRX","时差交点")})
                             const satellite=root.mapSatellite
                             if (satellite.lat!==undefined && (!root.playback || root.exampleOrbit.name)) {
                                 const sample=!!root.exampleOrbit.name
@@ -218,8 +225,6 @@ Rectangle {
                                              lat:satellite.lat,lon:satellite.lon,altKm:satellite.alt,hz:sample?0:app.geo.task.kind==="sat"?app.geo.task.hz:Number(downlink.text),mode:queue.mode,
                                              source:sample ? qsTranslate("SDRX", "历史星历") : "SGP4"})
                             }
-                            if (lat.text.trim() && lon.text.trim() && Math.abs(Number(lat.text))<=90 && Math.abs(Number(lon.text))<=180)
-                                result.push({uid:"observer",kind:"site",id:qsTranslate("SDRX", "观测站"),lat:Number(lat.text),lon:Number(lon.text)})
                             return root.playback?result:result.concat(Array.from(app.aprsNetwork.targets))
                         }
                     }
@@ -256,7 +261,7 @@ Rectangle {
                             FlatButton {compact:true;label:app.recordingAudio?qsTranslate("SDRX", "结束音频"):qsTranslate("SDRX", "录音");checked:app.recordingAudio;enabled:!app.geo.automated;onClicked:app.toggleAudioRecording()}
                             FlatButton {compact:true;label:app.recordingIq?qsTranslate("SDRX", "结束 IQ"):qsTranslate("SDRX", "录 IQ");checked:app.recordingIq;enabled:!app.geo.automated;onClicked:app.toggleIqRecording()}
                         }
-                        Note {text:qsTranslate("SDRX", "观测站   ")+lat.text+"°, "+lon.text+"°"}
+                        Note {text:qsTranslate("SDRX", "观测站   ")+(root.siteValid?lat.text+"°, "+lon.text+"°":"—")}
                         FlatButton {label:qsTranslate("SDRX", "编辑站址与星历");onClicked:root.page=1}
                         FlatButton {visible:app.geo.automated;label:qsTranslate("SDRX", "结束当前任务");onClicked:app.geo.cancel(-1)}
                     }
@@ -283,7 +288,7 @@ Rectangle {
                         RowLayout {
                             Heading {text:qsTranslate("SDRX", "观测站与星历")}
                             Item {Layout.fillWidth:true}
-                            FlatButton {objectName:"saveStation";compact:true;label:qsTranslate("SDRX", "保存站址与下行");enabled:!!lat.text.trim() && !!lon.text.trim();onClicked:app.geo.remember(Number(lat.text),Number(lon.text),tle.text,Number(downlink.text),queue.mode)}
+                            FlatButton {objectName:"saveStation";compact:true;label:qsTranslate("SDRX", "保存站址与下行");enabled:root.siteValid;onClicked:app.geo.remember(Number(lat.text),Number(lon.text),tle.text,Number(downlink.text),queue.mode)}
                         }
                         RowLayout { Layout.fillWidth: true; Note { text: qsTranslate("SDRX", "观测站纬度 / 经度 °") } InputField { id: lat; objectName:"siteLatitude"; onTextChanged:root.resetForecast(); text: "0"; Layout.preferredWidth: 85 } InputField { id: lon; objectName:"siteLongitude"; onTextChanged:root.resetForecast(); text: "0"; Layout.preferredWidth: 85 } }
                         ColumnLayout {
@@ -332,7 +337,7 @@ Rectangle {
                         TextArea { id: tle; objectName:"satelliteTle"; onTextChanged: {root.resetForecast();root.satellite=({});if(activeFocus)root.selectedNorad=""} Layout.fillWidth: true; Layout.preferredHeight: 86; placeholderText: qsTranslate("SDRX", "输入卫星的两行 TLE"); wrapMode: TextEdit.WrapAnywhere; selectByMouse: true; font.family: Theme.fontMono }
                         RowLayout { Layout.fillWidth: true
                             InputField { id: downlink; onTextChanged:root.resetForecast(); Component.onCompleted:text=String(Math.round(app.activeFrequency)); Layout.fillWidth: true; Accessible.name: qsTranslate("SDRX", "卫星下行频率 Hz") }
-                            FlatButton { enabled:!app.geo.computing; label: qsTranslate("SDRX", "预报 24 小时"); onClicked: {root.predict(1)} }
+                            FlatButton { enabled:root.siteValid && !app.geo.computing; label: qsTranslate("SDRX", "预报 24 小时"); onClicked: {root.predict(1)} }
                         }
                         Note { visible:!!text; text:root.forecast.error || (root.forecast.track ? ("AOS  " + (root.forecast.aos || "—") + "     LOS  " + (root.forecast.los || "—")) : "") }
                         Note { visible: text.length > 0; text: root.satellite.az===undefined ? "" : qsTranslate("SDRX", "方位 ") + root.satellite.az.toFixed(1)+qsTranslate("SDRX", "°   仰角 ")+root.satellite.el.toFixed(1)+qsTranslate("SDRX", "°   多普勒 ")+root.satellite.doppler.toFixed(0)+qsTranslate("SDRX", " Hz   星历年龄 ")+root.satellite.age.toFixed(1)+qsTranslate("SDRX", " 天") }
@@ -345,6 +350,7 @@ Rectangle {
                                 Accessible.name: qsTranslate("SDRX", "AOS 预设")
                             }
                             FlatButton { label: app.passTracking.active ? qsTranslate("SDRX", "停止过境调谐") : qsTranslate("SDRX", "启用过境调谐")
+                                enabled:app.passTracking.active || root.siteValid
                                 onClicked: {
                                     if (app.passTracking.active) app.stopPassTracking()
                                     else app.startPassTracking(tle.text, Number(lat.text), Number(lon.text), Number(downlink.text), passPreset.currentIndex-1)
@@ -354,17 +360,17 @@ Rectangle {
                         Note { text: app.passTracking.status; visible: text.length>0 }
                         Heading { text: qsTranslate("SDRX", "天线云台") }
                         RotatorControls { id: rotor; sky:root.sky; satellite:root.satellite; aircraft:stationChart.selected
-                            siteLatitude:lat.text.trim() ? Number(lat.text) : NaN; siteLongitude:lon.text.trim() ? Number(lon.text) : NaN }
+                            siteLatitude:root.siteValid ? Number(lat.text) : NaN; siteLongitude:root.siteValid ? Number(lon.text) : NaN }
                     }
                 }
             }
             Panel {
                 Layout.fillWidth:true
-                PassQueue {id:queue;anchors.fill:parent;anchors.margins:12;prediction:root.forecast;onForecastRequested:days=>root.predict(days)}
+                PassQueue {id:queue;anchors.fill:parent;anchors.margins:12;prediction:root.forecast;siteValid:root.siteValid;onForecastRequested:days=>root.predict(days)}
             }
         }
         DecoderHub {
-            id:decoded; objectName:"missionHub"; site:({lat:lat.text,lon:lon.text});visible:root.page===2;Layout.fillHeight:true;Layout.fillWidth:true
+            id:decoded; objectName:"missionHub"; site:root.siteFix;visible:root.page===2;Layout.fillHeight:true;Layout.fillWidth:true
             onLocate:row=>root.showEvent(row)
             onPlan:row=>{
                 if (row.kind==="sat") root.page=1
@@ -384,7 +390,7 @@ Rectangle {
         }
         PropagationPanel {
             id:propagation;visible:root.page===3;Layout.fillHeight:true;Layout.fillWidth:true
-            siteLat:Number(lat.text);siteLon:Number(lon.text);target:root.selected
+            siteLat:root.siteValid ? Number(lat.text) : NaN;siteLon:root.siteValid ? Number(lon.text) : NaN;target:root.selected
             onShowPath:root.page=0
             onSampled:root.strength=app.geo.query('"kind":"sample"',0,0)
         }
@@ -397,8 +403,8 @@ Rectangle {
                     Heading {text:qsTranslate("SDRX", "台站与海图")}
                     CheckBox {text:qsTranslate("SDRX", "显示已下载的机场和中继台");checked:root.showNearby;onClicked:root.showNearby=checked}
                     RowLayout {
-                        FlatButton {label:qsTranslate("SDRX", "附近机场");enabled:!app.nearby.busy;onClicked:app.nearby.select("OurAirports",Number(lat.text),Number(lon.text),100,true)}
-                        FlatButton {label:qsTranslate("SDRX", "附近中继台");enabled:!app.nearby.busy;onClicked:app.nearby.select("Hearham",Number(lat.text),Number(lon.text),100,true)}
+                        FlatButton {label:qsTranslate("SDRX", "附近机场");enabled:root.siteValid && !app.nearby.busy;onClicked:app.nearby.select("OurAirports",Number(lat.text),Number(lon.text),100,true)}
+                        FlatButton {label:qsTranslate("SDRX", "附近中继台");enabled:root.siteValid && !app.nearby.busy;onClicked:app.nearby.select("Hearham",Number(lat.text),Number(lon.text),100,true)}
                     }
                     Note {text:app.nearby.status||qsTranslate("SDRX", "按观测站筛选 100 km 内的 OurAirports 与 HearHam 数据")}
                     RowLayout {
@@ -501,7 +507,7 @@ Rectangle {
                         RowLayout {
                             Note { text:qsTranslate("SDRX", "观测站半径 km") }
                             NumberField { id:aprsRadius; from:1; to:1000; value:50 }
-                            FlatButton { label:app.aprsNetwork.active ? qsTranslate("SDRX", "断开网关") : qsTranslate("SDRX", "连接网关"); onClicked:app.aprsNetwork.active ? app.aprsNetwork.close() : app.aprsNetwork.open(aprsServer.text,aprsCall.text,Number(lat.text),Number(lon.text),aprsRadius.value) }
+                            FlatButton { label:app.aprsNetwork.active ? qsTranslate("SDRX", "断开网关") : qsTranslate("SDRX", "连接网关"); enabled:app.aprsNetwork.active || root.siteValid; onClicked:app.aprsNetwork.active ? app.aprsNetwork.close() : app.aprsNetwork.open(aprsServer.text,aprsCall.text,Number(lat.text),Number(lon.text),aprsRadius.value) }
                         }
                         Note { text:app.aprsNetwork.status; visible:text.length>0 }
                         Note { text:app.aprsNetwork.messages.slice(0,4).join("\n"); visible:text.length>0; Layout.fillWidth:true; wrapMode:Text.WrapAnywhere }
@@ -571,7 +577,7 @@ Rectangle {
     }
     Timer { interval: 1000; running: (root.visible && root.page<=1) || (root.mapHost && root.mapHost.pinned) || rotor.following; repeat: true; triggeredOnStart: true
         onTriggered: {
-            if (!lat.text.trim() || !lon.text.trim() || !(Math.abs(Number(lat.text))<=90 && Math.abs(Number(lon.text))<=180)) {
+            if (!root.siteValid) {
                 root.sky=({});root.skyObjects=[];root.satellite=({});return
             }
             root.sky = app.observeSky(["sun","moon","star"][skyPick.currentIndex],Number(lat.text),Number(lon.text),Number(ra.text),Number(dec.text))

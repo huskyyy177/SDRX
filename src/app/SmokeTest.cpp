@@ -70,6 +70,7 @@
 #include <atomic>
 #include <bit>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <thread>
 #include <functional>
@@ -209,6 +210,12 @@ struct Report {
             ++failed;
             result.insert("passed", false);
             result.insert("error", "Unknown exception");
+        }
+        if (!result.value("passed").toBool()) {
+            // Expose the failed step to CTest even when only the CI console
+            // is available. Keep the full diagnostics in the JSON report.
+            std::fprintf(stderr, "SDRX check failed [%s] %s\n", qUtf8Printable(name),
+                         qUtf8Printable(result.value("error").toString()));
         }
         result.insert("elapsed_ms", static_cast<double>(elapsed.elapsed()));
         cases.append(result);
@@ -5921,36 +5928,45 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             require(available + 1 >= needed, QStringLiteral("Elided %1 in %2 (%3 px, needs %4)").arg(text, name).arg(available).arg(needed));
         };
         for (bool english : {false, true}) for (double scale : {1., 1.5}) {
-            add(30, "select language and open workbench features", [english,scale](UiSmokeState& s) {
+            add(30, "select language and open the satellite controls", [english,scale](UiSmokeState& s) {
                 auto* dialog = uiObject(s,"settingsDialog"); dialog->setProperty("pageIndex",0); invokeUi(dialog,"open");
                 activateCombo(s, "languageSetting", english ? 1 : 0);
                 s.controller->setSetting("display.ui_scale", scale);
                 require(s.controller->uiLanguage() == (english ? "en" : "zh_CN"), "Language setting was not applied");
-                dialog->setProperty("pageIndex",6); uiObject(s,"geoWorkspace")->setProperty("page",4);
+                invokeUi(dialog,"close");
+                auto* workspace=uiObject(s,"geoWorkspace");
+                if (!workspace->property("visible").toBool()) invokeUi(uiObject(s,"featuresButton"),"clicked");
+                invokeUi(uiObject(s,"geoPages1"),"clicked");
+                require(workspace->property("visible").toBool() && workspace->property("page").toInt()==1,
+                        "Satellite controls did not open");
                 uiObject(s,"skyTargetPicker")->setProperty("currentIndex",2);
-                uiObject(s,"stationHardwareToggle")->setProperty("checked",true);
-                uiObject(s,"mapFileControlsToggle")->setProperty("checked",true);
-                uiObject(s,"aptBandPicker")->setProperty("currentIndex",1);
                 uiObject(s,"rotatorProtocolChoice")->setProperty("currentIndex",2);
                 uiObject(s,"rotatorTargetChoice")->setProperty("currentIndex",3);
-                uiObject(s,"stationAttenuationChoice")->setProperty("currentIndex",7);
                 return QJsonObject{};
             });
-            add(120, "measure feature selector and open RF metrics", [english,checkChoice](UiSmokeState& s) {
+            add(120, "measure satellite and rotator controls, then open layers", [english,checkChoice](UiSmokeState& s) {
                 if (english) {
                     require(uiObject(s,"sourceSelector")->property("displayText").toString() == "Demo source", "Source menu did not switch to English");
                     require(s.controller->bandPlanStatus() == "Using built-in band labels" && s.controller->deviceStatus() == "No device search yet",
                             "Saved status text did not switch to English");
                 }
                 checkChoice(s,"skyTargetPicker",english ? QStringLiteral("Equatorial radio source") : QStringLiteral("赤道坐标射电源"));
-                checkChoice(s,"aptBandPicker",english ? QStringLiteral("Image B") : QStringLiteral("图像 B"));
                 checkChoice(s,"passPresetChoice",english ? QStringLiteral("Keep current mode and downlink") : QStringLiteral("沿用当前模式与下行频率"));
                 checkChoice(s,"rotatorProtocolChoice",QStringLiteral("SPID ROT2Prog"));
                 checkChoice(s,"rotatorTargetChoice",english ? QStringLiteral("Selected ADS-B aircraft") : QStringLiteral("选中的 ADS-B 飞机"));
+                invokeUi(uiObject(s,"geoPages4"),"clicked");
+                uiObject(s,"stationHardwareToggle")->setProperty("checked",true);
+                uiObject(s,"mapFileControlsToggle")->setProperty("checked",true);
+                uiObject(s,"aptBandPicker")->setProperty("currentIndex",1);
+                uiObject(s,"stationAttenuationChoice")->setProperty("currentIndex",7);
+                return QJsonObject{};
+            });
+            add(100, "measure layer and hardware selectors and open RF metrics", [english,checkChoice](UiSmokeState& s) {
+                checkChoice(s,"aptBandPicker",english ? QStringLiteral("Image B") : QStringLiteral("图像 B"));
                 checkChoice(s,"stationDeviceChoice",english ? QStringLiteral("LimeRFE receive front end") : QStringLiteral("LimeRFE 接收前端"));
                 checkChoice(s,"stationBandChoice",english ? QStringLiteral("Wideband low") : QStringLiteral("宽带低段"));
                 checkChoice(s,"stationAttenuationChoice",QStringLiteral("14 dB"));
-                invokeUi(uiObject(s,"settingsDialog"),"close");
+                invokeUi(uiObject(s,"geoWorkspace"),"closeRequested");
                 invokeUi(uiObject(s,"openSignalTools"),"triggered");
                 invokeUi(uiObject(s,"signalToolPage13"),"clicked");
                 return QJsonObject{};
@@ -6188,11 +6204,22 @@ void scheduleUiSmoke(AppController* controller, QQuickWindow* window,
             require(original.contains("111") && original.contains("90.0"),"Wrong bearing across the date line");
             wb->setProperty("tdoaResult",QVariantMap{{"fixes",QVariantList{
                 QVariantMap{{"lat",30.},{"lon",10.}},QVariantMap{{"lat",31.},{"lon",11.}}}}});
+            auto fixes=[&] {
+                const auto markers=map->property("shown").value<QJSValue>().toVariant().toList();
+                return std::count_if(markers.cbegin(),markers.cend(),[](const auto& item){return item.toMap()["kind"]=="tdoa";});
+            };
+            require(fixes()==2, "Computed fixes missing from the replay map");
             require(range()==original, "A TDOA result took ownership of the map reference");
             map->setProperty("hiddenKinds", QVariantList{"site"});
             require(range()==original, "Hiding the observer changed the range");
             lat->setProperty("text","");
-            require(range().isEmpty(), "A TDOA candidate filled in for an absent observer");
+            require(range().isEmpty() && fixes()==2 && !uiObject(s,"weekForecast")->property("enabled").toBool(),
+                    "A TDOA candidate filled in for an absent observer");
+            lat->setProperty("text","91");
+            require(range().isEmpty() && !wb->property("siteValid").toBool(),"Invalid observer latitude was accepted");
+            lat->setProperty("text","0");
+            lon->setProperty("text"," ");
+            require(range().isEmpty() && !wb->property("siteValid").toBool(),"Empty longitude became a Greenwich fix");
             wb->setProperty("tdoaResult",QVariantMap{});
             map->setProperty("hiddenKinds", QVariantList{});
             lat->setProperty("text",oldLat); lon->setProperty("text",oldLon);

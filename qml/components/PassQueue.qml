@@ -6,6 +6,7 @@ import SDRX 1.0
 ScrollView {
     id:root
     required property var prediction
+    required property bool siteValid
     readonly property string mode:modePick.currentText
     readonly property var passes:prediction.passes||[]
     readonly property var selected:passes[passList.currentIndex]||({})
@@ -19,8 +20,8 @@ ScrollView {
         width:root.availableWidth;spacing:9
         RowLayout {
             LabelText {Layout.fillWidth:true;text:qsTranslate("SDRX", "过境窗口  /  UTC");font.bold:true}
-            FlatButton {label:qsTranslate("SDRX", "24 小时");compact:true;enabled:!app.geo.computing;onClicked:root.forecastRequested(1)}
-            FlatButton {objectName:"weekForecast";label:qsTranslate("SDRX", "7 天");compact:true;enabled:!app.geo.computing;onClicked:root.forecastRequested(7)}
+            FlatButton {label:qsTranslate("SDRX", "24 小时");compact:true;enabled:root.siteValid && !app.geo.computing;onClicked:root.forecastRequested(1)}
+            FlatButton {objectName:"weekForecast";label:qsTranslate("SDRX", "7 天");compact:true;enabled:root.siteValid && !app.geo.computing;onClicked:root.forecastRequested(7)}
         }
         LabelText {text:qsTranslate("SDRX", "AOS                                   LOS                                   最大仰角");color:Theme.textMuted;font.pixelSize:Theme.smallSize}
         ListView {
