@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  WINDOWS_DEPS_KEY: sdrx-vs2022-x64-release-2.5-v1
+
 jobs:
   cpu:
     name: Linux CPU / demo and file
@@ -26,17 +29,39 @@ jobs:
           cmake --build build --parallel 3
           ctest --test-dir build --output-on-failure
 
+  windows-deps:
+    name: Windows x64 / Release dependencies
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgJsonGlob: vcpkg.json
+      - uses: actions/cache@v4
+        with:
+          path: build/vcpkg_installed
+          key: ${{ env.WINDOWS_DEPS_KEY }}
+      - name: Install the manifest for both Windows profiles
+        shell: pwsh
+        run: |
+          $options = @(
+            "--triplet=x64-windows-release", "--host-triplet=x64-windows-release",
+            "--overlay-triplets=$env:GITHUB_WORKSPACE/cmake/triplets", "--x-install-root=$env:GITHUB_WORKSPACE/build/vcpkg_installed"
+          )
+          & "$env:VCPKG_ROOT/vcpkg.exe" install @options
+
   windows:
     name: Windows x64 / ${{ matrix.profile }}
+    needs: windows-deps
     runs-on: windows-2022
-    timeout-minutes: 100
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         profile: [minimal, full]
     env:
       QSG_RHI_PREFER_SOFTWARE_RENDERER: "1"
-      CL: /MP2
     steps:
       - uses: actions/checkout@v4
       - uses: jurplel/install-qt-action@v4
@@ -48,6 +73,11 @@ jobs:
       - uses: lukka/run-vcpkg@v11
         with:
           vcpkgJsonGlob: vcpkg.json
+      # Leave manifest mode on so a cache miss or a changed port is repaired.
+      - uses: actions/cache/restore@v4
+        with:
+          path: build/vcpkg_installed
+          key: ${{ env.WINDOWS_DEPS_KEY }}
       - name: Restore optional Windows drivers and codecs
         if: matrix.profile == 'full'
         shell: pwsh
@@ -76,15 +106,39 @@ jobs:
           $full = if ('${{ matrix.profile }}' -eq 'full') { 'ON' } else { 'OFF' }
           $options = @(
             "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake",
+            "-DVCPKG_TARGET_TRIPLET=x64-windows-release", "-DVCPKG_HOST_TRIPLET=x64-windows-release",
+            "-DVCPKG_OVERLAY_TRIPLETS=$env:GITHUB_WORKSPACE/cmake/triplets", "-DCMAKE_CONFIGURATION_TYPES=Release",
             "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR", "-DSDRX_BUILD_TESTS=ON", "-DSDRX_RELEASE_IPO=OFF",
             "-DSDRX_WITH_SOAPY=$full", "-DSDRX_DEPLOY_QT=$full", "-DSDRX_WITH_LIQUID=$full", "-DSDRX_REQUIRE_BUNDLED=$full"
           )
           cmake -S . -B build -G "Visual Studio 17 2022" -A x64 @options
       - name: Build app, fixtures and benchmarks
+        id: build
+        env:
+          CL: /MP2
         run: cmake --build build --config Release --parallel 3 --target sdrx_tests sdrx_spectrum_bench
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
-      - name: Test Python tools
+        shell: pwsh
         run: |
+          $report = "$env:GITHUB_WORKSPACE/build/ctest.xml"
+          ctest --test-dir build -C Release --output-on-failure --output-junit $report
+          $result = $LASTEXITCODE
+          if (Test-Path -LiteralPath $report) {
+            $suite = ([xml](Get-Content -Raw -LiteralPath $report)).testsuite
+            "$($suite.tests) tests, $($suite.failures) failed, $($suite.skipped) skipped" >> $env:GITHUB_STEP_SUMMARY
+            foreach ($test in $suite.testcase) {
+              if ($test.status -ne 'fail' -and !$test.failure) { continue }
+              $detail = [string]$test.'system-out'
+              $detail = $detail.Substring(0,[Math]::Min(2600, $detail.Length))
+              $detail = $detail.Replace('%','%25').Replace("`r",'%0D').Replace("`n",'%0A')
+              Write-Output "::error title=$($test.name)::$detail"
+            }
+          }
+          exit $result
+      - name: Test Python tools
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.profile == 'full' }}
+        run: |
+          $env:SDRX_TEST_EXE = (Resolve-Path build/bin/Release/sdrx.exe).Path
           python -m pip install numpy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -m unittest discover -s tests -p "test_*.py"
